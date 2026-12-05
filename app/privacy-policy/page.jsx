@@ -35,17 +35,26 @@ export default function PrivacyPolicy() {
             interest, and your stated fitness goals.
           </li>
           <li>
-            <strong>Calculator and Transformation inputs:</strong> Age, sex,
-            height, weight, waist circumference, activity level, and fitness
-            goals are processed in your browser to generate estimates. These
-            values are stored locally in <code>sessionStorage</code> (for the
-            Transformation snapshot) and <code>localStorage</code> (for theme
-            preference). They are not transmitted to our servers unless you
-            explicitly share them.
+            <strong>Standalone calculator inputs:</strong> Inputs you enter in
+            standalone calculators (BMI, Calories, Macros, 1RM, Reference
+            Weight, Water Intake, Heart Rate) are held in page state while you
+            use the calculator and are used to generate estimates in your
+            browser. They are not saved to browser storage by the calculator
+            pages and are not transmitted to our servers by the calculator
+            itself.
+          </li>
+          <li>
+            <strong>Transformation Snapshot:</strong> If you complete the
+            Fitness &amp; Health Snapshot, the inputs you provided and the
+            unit selection needed to restore that snapshot are saved in your
+            browser&apos;s <code>sessionStorage</code>. This is used to restore
+            the completed snapshot during the same browser session. It is not
+            transmitted to our servers by the snapshot feature.
           </li>
           <li>
             <strong>Theme preference:</strong> Your light/dark mode choice is
-            stored in <code>localStorage</code> and persisted across visits.
+            stored in <code>localStorage</code> on your device and applied on
+            later visits.
           </li>
         </ul>
       </section>
@@ -57,11 +66,12 @@ export default function PrivacyPolicy() {
         <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
           <li>To respond to coaching enquiries and provide information about
             our services.</li>
-          <li>To generate fitness-related estimates (energy needs, macro
-            distributions, heart-rate zones, etc.) in your browser.</li>
-          <li>To remember your theme preference and Transformation session
-            between page loads.</li>
-          <li>To operate and improve the website (see Analytics below).</li>
+          <li>To generate fitness-related estimates in your browser.</li>
+          <li>To restore a completed Transformation Snapshot during the same
+            browser session, if you completed it.</li>
+          <li>To remember your theme preference on your device.</li>
+          <li>To operate and understand general website usage (see Analytics
+            below).</li>
         </ul>
       </section>
 
@@ -70,12 +80,14 @@ export default function PrivacyPolicy() {
           3. Browser-based calculator processing
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
-          All standalone calculators (BMI, Calories, Macros, 1RM, Reference
-          Weight, Water Intake, Heart Rate) and the Transformation Snapshot
-          perform calculations entirely in your browser using standard web APIs.
-          No personal measurement data leaves your device unless you use the
-          &ldquo;Share Result&rdquo; feature, which generates a client-side PNG image and
-          optional text that you choose to share.
+          Standalone calculators (BMI, Calories, Macros, 1RM, Reference
+          Weight, Water Intake, Heart Rate) and the Fitness &amp; Health
+          Snapshot perform calculations in your browser using the information
+          you enter. Standalone calculator inputs are held in page state while
+          you use the page. No personal measurement data is transmitted to our
+          servers by these calculator features unless you choose to submit the
+          separate coaching enquiry form or use a sharing action that sends
+          content to a service you select.
         </p>
       </section>
 
@@ -84,11 +96,13 @@ export default function PrivacyPolicy() {
           4. Transformation session storage
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
-          If you complete the Fitness & Health Snapshot, the inputs and
-          computed results are saved to <code>sessionStorage</code> so the
-          snapshot can be restored on return visits. This storage is cleared
-          when you use &ldquo;Adjust Inputs&rdquo; or close the browser session. It is not
-          sent to our servers.
+          If you complete the Fitness &amp; Health Snapshot, the inputs you
+          provided and the selected unit system are saved to your browser&apos;s
+          <code>sessionStorage</code> so the completed snapshot can be restored
+          during the same browser session. This stored data is cleared when you
+          use &ldquo;Adjust Inputs&rdquo;, when invalid or incompatible stored
+          data is detected, or when the browser session ends. It is not sent to
+          our servers by the snapshot feature.
         </p>
       </section>
 
@@ -97,9 +111,10 @@ export default function PrivacyPolicy() {
           5. Theme preference storage
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
-          Your light/dark mode selection is stored in <code>localStorage</code>
-          and applied on subsequent visits. This preference is not transmitted
-          to our servers.
+          Your light/dark mode selection is stored in your browser&apos;s
+          <code>localStorage</code> and applied on later visits from the same
+          browser/device. It is not transmitted to our servers by the theme
+          feature.
         </p>
       </section>
 
@@ -108,17 +123,17 @@ export default function PrivacyPolicy() {
           6. Hosting and service providers
         </h2>
         <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li><strong>Hosting:</strong> Vercel (vercel.com)</li>
-          <li><strong>Database (enquiries):</strong> Neon PostgreSQL via @neondatabase/serverless (neon.tech)</li>
-          <li><strong>Analytics:</strong> Vercel Web Analytics (analytics.vercel.com)</li>
-          <li><strong>Fonts:</strong> Self-hosted / Google Fonts (fonts.googleapis.com, fonts.gstatic.com)</li>
-          <li><strong>Icons:</strong> Font Awesome (cdnjs.cloudflare.com / use.fontawesome.com)</li>
-          <li><strong>Enquiry forwarding (optional):</strong> Google Apps Script (script.google.com) &mdash; only when <code>GOOGLE_APPS_SCRIPT_URL</code> is configured and the enquiry is not a replay. The local database remains the source of truth.</li>
+          <li><strong>Hosting:</strong> Vercel (application hosting and deployment).</li>
+          <li><strong>Database (enquiries):</strong> Neon PostgreSQL (enquiry records and related anti-spam/idempotency records).</li>
+          <li><strong>Analytics:</strong> Vercel Web Analytics (when enabled by the deployed site configuration).</li>
+          <li><strong>Fonts:</strong> Google Fonts delivered through Next.js font optimization (<code>fonts.gstatic.com</code> font assets may be requested by the browser).</li>
+          <li><strong>Icons:</strong> Font Awesome icon packages bundled into the application build (not loaded from a Font Awesome CDN at runtime by the current code).</li>
+          <li><strong>Optional enquiry forwarding:</strong> Google Apps Script webhook forwarding may be used only when the required server-side configuration is present. The Neon database remains the source of truth for enquiry records shown in the admin dashboard.</li>
         </ul>
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-          <strong>Owner action required:</strong> Confirm the above providers
-          and add any others in use. Add data processing agreement (DPA) status
-          for each.
+          <strong>Owner action required:</strong> Confirm which providers are
+          active for the production deployment, whether enquiry forwarding is
+          enabled, and what agreements/terms apply to each provider.
         </p>
       </section>
 
@@ -127,12 +142,16 @@ export default function PrivacyPolicy() {
           7. Sharing functionality and external platforms
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
-          When you use &ldquo;Share Result&rdquo;, a PNG is generated client-side. If you
-          choose the native share dialog or a social platform (Pinterest,
-          Facebook, WhatsApp, Instagram, Snapchat), the image and/or a text
-          summary with a link to the calculator are sent to that platform. We
-          do not control their data practices; please review their privacy
-          policies.
+          When you use &ldquo;Share Result&rdquo;, the site generates a result
+          image on your device. Depending on the option you choose, the site
+          may download the image, copy a summary link/text to your clipboard,
+          open a sharing URL for a platform you selected (such as Pinterest,
+          Facebook, WhatsApp, Instagram, or Snapchat), or use your device&apos;s
+          native share dialog where available. The shared content can include
+          the result summary and a link to the calculator page, and may reveal
+          personal or fitness-related information you entered. We do not
+          control how third-party platforms handle information you choose to
+          share with them.
         </p>
       </section>
 
@@ -141,12 +160,15 @@ export default function PrivacyPolicy() {
           8. Analytics
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
-          We use Vercel Web Analytics to understand aggregate site usage (page
-          views, referrers, device type). Events from admin routes and
-          <code>/expert-connect</code> query parameters are excluded. The
-          analytics script does not intentionally collect personal identifiers,
-          but standard analytics data (IP address, user agent, referrer) may be
-          processed by Vercel as part of the service.
+          The site includes Vercel Web Analytics in the application layout. The
+          current implementation excludes admin routes from analytics events and
+          removes query parameters from <code>/expert-connect</code> page/event
+          URLs before sending. Analytics behavior also depends on deployment and
+          provider configuration. Standard technical data handled by analytics
+          or hosting providers may include information such as page URL/path,
+          referrer, device/browser information, and IP address. The exact data
+          processed by the provider should be confirmed against the provider&apos;s
+          official documentation and account settings.
         </p>
       </section>
 
@@ -155,16 +177,18 @@ export default function PrivacyPolicy() {
           9. Security safeguards
         </h2>
         <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li>HTTPS enforced via Vercel.</li>
-          <li>Enquiry submissions use idempotency keys to prevent duplicate
-            processing.</li>
-          <li>Anti-spam honeypot field on the enquiry form.</li>
-          <li>Referral-source identifiers are validated against an allowlist.</li>
-          <li>Safe-return navigation uses an allowlist to prevent open
-            redirects.</li>
-          <li>Enquiry duplicate detection uses HMAC-SHA256 fingerprints of
+          <li>HTTPS is expected in deployed hosting environments.</li>
+          <li>Enquiry submissions use client-generated idempotency keys and
+            server-side idempotency checks.</li>
+          <li>The enquiry form includes a hidden honeypot field.</li>
+          <li>Referral/source values and goal/category values are validated
+            against allowlists.</li>
+          <li>Safe-return navigation uses an allowlist to reduce open-redirect
+            risk.</li>
+          <li>Duplicate enquiry detection uses HMAC-based fingerprints of
             normalized contact data; raw contact details are not stored in the
             fingerprint table.</li>
+          <li>Admin access uses server-side authentication controls.</li>
         </ul>
       </section>
 
@@ -174,18 +198,24 @@ export default function PrivacyPolicy() {
         </h2>
         <p className="text-gray-700 dark:text-gray-300">
           <strong>Owner action required:</strong> Define and document retention
-          periods for:
+          periods and deletion handling for:
         </p>
         <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5 mt-2">
-          <li>Enquiry records in Neon PostgreSQL</li>
-          <li>Analytics data in Vercel</li>
-          <li>Any backup or log retention</li>
+          <li>Enquiry records stored in Neon PostgreSQL.</li>
+          <li>Closed enquiries, Trash handling, and permanent deletion.</li>
+          <li>Anti-spam/idempotency records (the code applies time windows for
+            duplicate/idempotency checks; retention/cleanup policy should be
+            confirmed).</li>
+          <li>Analytics data held by the analytics provider.</li>
+          <li>Hosting logs, backups, and any externally forwarded enquiry data.</li>
         </ul>
         <p className="mt-2 text-gray-700 dark:text-gray-300">
-          Visitors may request deletion of their enquiry data by contacting us
-          (see Contact below). Deletion from the primary database does not
-          automatically remove data from backups, analytics, or third-party
-          services already shared with.
+          Visitors may request access, correction, or deletion by contacting the
+          business using the published privacy contact channel. Requests should
+          be handled according to the owner-approved process. Deleting an
+          enquiry from the primary database does not automatically remove data
+          from backups, logs, analytics systems, or external systems that may
+          have already received it.
         </p>
       </section>
 
