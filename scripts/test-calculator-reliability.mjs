@@ -483,26 +483,26 @@ test("heart-rate: valid inputs produce finite predicted max HR", () => {
 // 04E-2A Scientific applicability tests
 // ---------------------------------------------------------------------------
 
-test("04E-2A: BMI age 19 → no adult category (pediatric)", () => {
-  const result = classifyBMI(22, 19);
+test("04E-2A: BMI not adult → no adult category (pediatric)", () => {
+  const result = classifyBMI(22, false);
   assert.equal(result.category, "pediatric");
   assert.equal(result.label, "—");
   assert.ok(result.note);
 });
 
-test("04E-2A: BMI age 20 → adult category", () => {
-  const result = classifyBMI(22, 20);
+test("04E-2A: BMI adult → adult category", () => {
+  const result = classifyBMI(22, true);
   assert.equal(result.category, "normal");
   assert.equal(result.label, "Healthy Weight");
 });
 
-test("04E-2A: BMI age 15 → pediatric, no adult category", () => {
-  const result = classifyBMI(18.5, 15);
+test("04E-2A: BMI not adult → pediatric, no adult category", () => {
+  const result = classifyBMI(18.5, false);
   assert.equal(result.category, "pediatric");
 });
 
-test("04E-2A: BMI under 2 → no category interpretation", () => {
-  const result = classifyBMI(20, 1);
+test("04E-2A: BMI not adult → no category interpretation", () => {
+  const result = classifyBMI(20, false);
   assert.equal(result.category, "pediatric");
 });
 

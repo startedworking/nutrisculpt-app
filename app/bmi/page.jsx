@@ -40,7 +40,9 @@ const conversions = {
 export default function BmiCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
   // No calculation-affecting defaults: every input starts blank/unselected.
-  const [age, setAge] = useState(null);
+  // Age is not part of the BMI formula; adult eligibility is confirmed via
+  // an explicit checkbox rather than a numerical age field.
+  const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
 
@@ -94,20 +96,20 @@ export default function BmiCalculator() {
     return calculateBMI(weight.kg, height.cm);
   }, [weight.kg, height.cm]);
 
+  const isAdult = eligibilityConfirmed;
+
   const classification = useMemo(() => {
     if (bmi == null) return { label: "—", color: "text-gray-500" };
-    return classifyBMI(bmi, age);
-  }, [bmi, age]);
+    return classifyBMI(bmi, isAdult);
+  }, [bmi, isAdult]);
   const { label, color, obesityClass } = classification;
   const healthyRange = useMemo(() => {
     if (height.cm == null) return null;
     return bmiHealthyRange(height.cm);
   }, [height.cm]);
 
-  const isAdult = Number.isFinite(age) && age >= 20;
-
-  // Prepare share data for BMI results. Adult share requires age >= 20 so
-  // that youth BMI (which exists internally) never leaks into adult sharing.
+  // Prepare share data for BMI results. Adult share requires eligibility
+  // confirmation so that youth BMI never leaks into adult sharing.
   const shareResult = useMemo(() => {
     if (!isAdult) return null;
     if (!isFinite(bmi) || bmi <= 0) return null;
@@ -212,17 +214,27 @@ export default function BmiCalculator() {
             </>
           )}
 
-          {/* Age */}
-          <InputField
-            label="Age"
-            value={displayValue(age)}
-            onChange={(value) => setAge(parseFiniteNumber(value))}
-            type="number"
-            placeholder="25"
-            min="1"
-            max="120"
-            unit="years"
-          />
+          {/* Adult eligibility confirmation */}
+          <div className="flex items-start gap-3 mt-4">
+            <input
+              id="bmi-eligibility"
+              type="checkbox"
+              checked={eligibilityConfirmed}
+              onChange={(e) => setEligibilityConfirmed(e.target.checked)}
+              className="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+              aria-required="true"
+            />
+            <label
+              htmlFor="bmi-eligibility"
+              className="text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer select-none"
+            >
+              I am 20 years of age or older.
+            </label>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              This calculator uses adult BMI reference categories and is intended
+              for people aged 20 years and above.
+            </p>
+          </div>
         </div>
 
         <div className="mt-6">
@@ -341,9 +353,8 @@ export default function BmiCalculator() {
             ) : (
               <div className="text-center py-8">
                 <p className="text-gray-600 dark:text-gray-300">
-                  {Number.isFinite(age) && age > 0 && age < 20
-                    ? "BMI categories are intended for adults age 20 and older. Ages 2-19 require sex- and age-specific BMI-for-age percentile interpretation, which is not yet available here."
-                    : "Please enter an age of 20 or above to see your adult BMI classification."}
+                  Please confirm that you are 20 years of age or older to see
+                  your adult BMI classification.
                 </p>
               </div>
             )}

@@ -202,14 +202,14 @@ test("BMI calculation and classification", () => {
 });
 
 test("BMI category thresholds", () => {
-  // Adult categories apply at age 20+ (CDC). Age < 20 returns no adult category.
-  assert.equal(classifyBMI(16, 25).label, "Underweight");
-  assert.equal(classifyBMI(22, 25).label, "Healthy Weight");
-  assert.equal(classifyBMI(27, 25).label, "Overweight");
-  assert.equal(classifyBMI(35, 25).label, "Obesity");
-  // Pediatric: no adult category for ages 2-19
-  assert.equal(classifyBMI(22, 15).category, "pediatric");
-  assert.equal(classifyBMI(-1, 25).label, "—");
+  // Adult categories apply when isAdult is true (age 20+ eligibility confirmed).
+  assert.equal(classifyBMI(16, true).label, "Underweight");
+  assert.equal(classifyBMI(22, true).label, "Healthy Weight");
+  assert.equal(classifyBMI(27, true).label, "Overweight");
+  assert.equal(classifyBMI(35, true).label, "Obesity");
+  // Not adult: no adult category
+  assert.equal(classifyBMI(22, false).category, "pediatric");
+  assert.equal(classifyBMI(-1, true).label, "—");
 });
 
 test("BMI obesity class distinctions", () => {

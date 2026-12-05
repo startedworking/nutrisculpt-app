@@ -1,5 +1,5 @@
 "use client";
-import React, { useId } from "react";
+import React, { useEffect, useRef, useId } from "react";
 
 const InputField = ({
   label,
@@ -18,6 +18,26 @@ const InputField = ({
   const inputId = inputIdProp || `input-${generatedId}`;
   const labelId = `${inputId}-label`;
   const hasVisibleLabel = label && label.trim().length > 0;
+  const inputRef = useRef(null);
+
+  // Native wheel listener with passive: false reliably prevents the browser's
+  // native number-input increment/decrement on wheel when the input is focused.
+  // React's synthetic onWheel runs too late to stop the native behaviour.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || el.type !== "number") return;
+
+    const handleWheel = (e) => {
+      if (e.target.type === "number") {
+        e.preventDefault();
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", handleWheel, { passive: false });
+    };
+  }, []);
 
   return (
     <div>
@@ -31,6 +51,7 @@ const InputField = ({
         </label>
       )}
       <input
+        ref={inputRef}
         id={inputId}
         type={type}
         min={min}
@@ -40,11 +61,6 @@ const InputField = ({
           onChange(e.target.value === "" ? null : parseFloat(e.target.value))
         }
         onBlur={onBlur}
-        onWheel={(e) => {
-          if (e.target.type === "number") {
-            e.preventDefault();
-          }
-        }}
         placeholder={placeholder}
         required={required}
         aria-label={hasVisibleLabel ? undefined : ariaLabel}

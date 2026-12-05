@@ -208,7 +208,7 @@ export default function IdealWeightCalculator() {
 
         <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
           {/* Basic Information */}
-          <div className="space-y-4">
+          <div className="space-y-4 self-start">
             <h3 className="text-lg font-semibold">Basic Information</h3>
             
             {/* Sex Selection */}

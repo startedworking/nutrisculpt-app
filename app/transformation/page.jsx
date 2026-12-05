@@ -76,6 +76,31 @@ function TransformationForm() {
     : "transformation";
   const router = useRouter();
 
+// Refs for native number inputs that need native wheel protection.
+const ageRef = useRef(null);
+const heightRef = useRef(null);
+const heightFtRef = useRef(null);
+const heightInRef = useRef(null);
+const weightRef = useRef(null);
+const waistRef = useRef(null);
+
+// Native wheel listener with passive: false prevents the browser's native
+// number-input increment/decrement on wheel when a number input is focused.
+useEffect(() => {
+  const inputs = [ageRef, heightRef, heightFtRef, heightInRef, weightRef, waistRef]
+    .map((r) => r.current)
+    .filter(Boolean);
+  const handleWheel = (e) => {
+    if (e.target.type === "number") {
+      e.preventDefault();
+    }
+  };
+  inputs.forEach((el) => el.addEventListener("wheel", handleWheel, { passive: false }));
+  return () => {
+    inputs.forEach((el) => el.removeEventListener("wheel", handleWheel, { passive: false }));
+  };
+}, []);
+
   // Restore a completed Transformation snapshot from session storage on mount.
   // Runs only on the client, so SSR/initial render stays a blank form with no
   // hydration mismatch. Corrupted or stale storage is safely ignored.
@@ -579,16 +604,12 @@ function TransformationForm() {
                   Age (years)
                 </label>
                 <input
+                  ref={ageRef}
                   id="transformation-age"
                   type="number"
                   name="age"
                   value={form.age}
                   onChange={handleChange}
-                  onWheel={(e) => {
-                    if (e.target.type === "number") {
-                      e.preventDefault();
-                    }
-                  }}
                   min="1"
                   max="120"
                   placeholder="e.g., 30"
@@ -612,16 +633,12 @@ function TransformationForm() {
                 </label>
                 {unitSystem === "metric" ? (
                   <input
+                    ref={heightRef}
                     id="transformation-height"
                     type="number"
                     name="height"
                     value={heightMetricDisplay}
                     onChange={(e) => handleHeightChange(e.target.value)}
-                    onWheel={(e) => {
-                      if (e.target.type === "number") {
-                        e.preventDefault();
-                      }
-                    }}
                     min="50"
                     max="250"
                     placeholder="e.g., 175"
@@ -632,16 +649,12 @@ function TransformationForm() {
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     <input
+                      ref={heightFtRef}
                       id="transformation-height-ft"
                       type="number"
                       name="heightFt"
                       value={heightImperialFt}
                       onChange={(e) => handleHeightFtChange(e.target.value)}
-                      onWheel={(e) => {
-                        if (e.target.type === "number") {
-                          e.preventDefault();
-                        }
-                      }}
                       min="0"
                       step="1"
                       placeholder="e.g., 5"
@@ -650,16 +663,12 @@ function TransformationForm() {
                       aria-describedby={errors.height ? "height-error" : undefined}
                     />
                     <input
+                      ref={heightInRef}
                       id="transformation-height-in"
                       type="number"
                       name="heightIn"
                       value={heightImperialIn}
                       onChange={(e) => handleHeightInChange(e.target.value)}
-                      onWheel={(e) => {
-                        if (e.target.type === "number") {
-                          e.preventDefault();
-                        }
-                      }}
                       min="0"
                       max="11"
                       step="0.1"
@@ -685,16 +694,12 @@ function TransformationForm() {
                   Weight {unitSystem === "metric" ? "(kg)" : "(lb)"}
                 </label>
                 <input
+                  ref={weightRef}
                   id="transformation-weight"
                   type="number"
                   name="weight"
                   value={weightDisplay}
                   onChange={(e) => handleWeightChange(e.target.value)}
-                  onWheel={(e) => {
-                    if (e.target.type === "number") {
-                      e.preventDefault();
-                    }
-                  }}
                   min="20"
                   max="300"
                   step="0.1"
@@ -895,16 +900,12 @@ function TransformationForm() {
                     Use a flexible tape around your waist, without compressing the skin. Measure after breathing out normally.
                   </p>
                   <input
+                    ref={waistRef}
                     id="transformation-waist"
                     type="number"
                     name="waist"
                     value={waistDisplay}
                     onChange={(e) => handleWaistChange(e.target.value)}
-                    onWheel={(e) => {
-                      if (e.target.type === "number") {
-                        e.preventDefault();
-                      }
-                    }}
                     min="40"
                     max="200"
                     step="0.1"
