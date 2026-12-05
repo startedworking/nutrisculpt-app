@@ -61,6 +61,12 @@ export default function MacroCalculator() {
   // nutritional recommendation). Changing this never alters daily totals.
   const [mealCount, setMealCount] = useState(3);
 
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [genderTouched, setGenderTouched] = useState(false);
+  const [palTouched, setPalTouched] = useState(false);
+  const [caloriesTouched, setCaloriesTouched] = useState(false);
+
   // Store both metric and imperial values; null = blank / not provided.
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
@@ -390,23 +396,24 @@ export default function MacroCalculator() {
                     equation.
                   </p>
                   <div className="flex gap-4">
-                    {["male", "female"].map((g) => (
-                      <label key={g} className="flex items-center">
-                        <input
-                          type="radio"
-                          name="gender"
-                          value={g}
-                          checked={gender === g}
-                          onChange={(e) => setGender(e.target.value)}
-                          className="mr-2 h-4 w-4 text-blue-600"
-                        />
-                        <span className="capitalize text-sm font-medium">
-                          {g}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  {!gender && (
+                  {["male", "female"].map((g) => (
+                    <label key={g} className="flex items-center">
+                      <input
+                        type="radio"
+                        name="gender"
+                        value={g}
+                        checked={gender === g}
+                        onChange={(e) => setGender(e.target.value)}
+                        onBlur={() => setGenderTouched(true)}
+                        className="mr-2 h-4 w-4 text-blue-600"
+                      />
+                      <span className="capitalize text-sm font-medium">
+                        {g}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {genderTouched && !gender && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
                       Please select your gender.
                     </p>
@@ -486,6 +493,7 @@ export default function MacroCalculator() {
                   <select
                     value={palCategory == null ? "" : palCategory}
                     onChange={(e) => setPalCategory(e.target.value)}
+                    onBlur={() => setPalTouched(true)}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
                     <option value="">Select activity category</option>
@@ -495,7 +503,7 @@ export default function MacroCalculator() {
                       </option>
                     ))}
                   </select>
-                  {palCategory == null && (
+                  {palTouched && palCategory == null && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
                       Please select your physical activity category.
                     </p>
@@ -519,11 +527,12 @@ export default function MacroCalculator() {
               label="Daily Calorie Target"
               value={calories == null ? "" : calories}
               onChange={(value) => setCalories(parseFiniteNumber(value))}
+              onBlur={() => setCaloriesTouched(true)}
               type="number"
               placeholder="2000"
               min="1"
             />
-            {calories == null && (
+            {caloriesTouched && calories == null && (
               <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
                 Please enter a daily calorie target.
               </p>

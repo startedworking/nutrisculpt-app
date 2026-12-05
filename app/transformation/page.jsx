@@ -584,6 +584,11 @@ function TransformationForm() {
                   name="age"
                   value={form.age}
                   onChange={handleChange}
+                  onWheel={(e) => {
+                    if (e.target.type === "number") {
+                      e.preventDefault();
+                    }
+                  }}
                   min="1"
                   max="120"
                   placeholder="e.g., 30"
@@ -612,6 +617,11 @@ function TransformationForm() {
                     name="height"
                     value={heightMetricDisplay}
                     onChange={(e) => handleHeightChange(e.target.value)}
+                    onWheel={(e) => {
+                      if (e.target.type === "number") {
+                        e.preventDefault();
+                      }
+                    }}
                     min="50"
                     max="250"
                     placeholder="e.g., 175"
@@ -627,6 +637,11 @@ function TransformationForm() {
                       name="heightFt"
                       value={heightImperialFt}
                       onChange={(e) => handleHeightFtChange(e.target.value)}
+                      onWheel={(e) => {
+                        if (e.target.type === "number") {
+                          e.preventDefault();
+                        }
+                      }}
                       min="0"
                       step="1"
                       placeholder="e.g., 5"
@@ -640,6 +655,11 @@ function TransformationForm() {
                       name="heightIn"
                       value={heightImperialIn}
                       onChange={(e) => handleHeightInChange(e.target.value)}
+                      onWheel={(e) => {
+                        if (e.target.type === "number") {
+                          e.preventDefault();
+                        }
+                      }}
                       min="0"
                       max="11"
                       step="0.1"
@@ -670,6 +690,11 @@ function TransformationForm() {
                   name="weight"
                   value={weightDisplay}
                   onChange={(e) => handleWeightChange(e.target.value)}
+                  onWheel={(e) => {
+                    if (e.target.type === "number") {
+                      e.preventDefault();
+                    }
+                  }}
                   min="20"
                   max="300"
                   step="0.1"
@@ -875,6 +900,11 @@ function TransformationForm() {
                     name="waist"
                     value={waistDisplay}
                     onChange={(e) => handleWaistChange(e.target.value)}
+                    onWheel={(e) => {
+                      if (e.target.type === "number") {
+                        e.preventDefault();
+                      }
+                    }}
                     min="40"
                     max="200"
                     step="0.1"

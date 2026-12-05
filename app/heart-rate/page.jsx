@@ -53,6 +53,10 @@ export default function HeartRateZoneCalculator() {
   const [methodId, setMethodId] = useState("tanaka");
   const [selectedGoal, setSelectedGoal] = useState("General Fitness");
 
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [ageTouched, setAgeTouched] = useState(false);
+
   // Share functionality
   const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('heart-rate');
 
@@ -200,12 +204,13 @@ export default function HeartRateZoneCalculator() {
               label="Age"
               value={age == null ? "" : age}
               onChange={(value) => setAge(parseFiniteNumber(value))}
+              onBlur={() => setAgeTouched(true)}
               type="number"
               placeholder="40"
               min="18"
               max="120"
             />
-            {validation.errors.age && (
+            {ageTouched && validation.errors.age && (
               <p className="text-xs text-red-600 dark:text-red-400">
                 {validation.errors.age}
               </p>

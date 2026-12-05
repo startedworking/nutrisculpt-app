@@ -50,6 +50,12 @@ export default function CalorieCalculator() {
   const [palCategory, setPalCategory] = useState(null);
   const [goal, setGoal] = useState(null);
 
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [genderTouched, setGenderTouched] = useState(false);
+  const [palTouched, setPalTouched] = useState(false);
+  const [goalTouched, setGoalTouched] = useState(false);
+
   // Store both metric and imperial values; null = blank / not provided.
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
@@ -264,6 +270,7 @@ export default function CalorieCalculator() {
                         value={g}
                         checked={genderChecked(g)}
                         onChange={(e) => setGender(e.target.value)}
+                        onBlur={() => setGenderTouched(true)}
                         className="mr-2 h-4 w-4 text-blue-600"
                       />
                       <span className="text-sm font-medium capitalize">
@@ -272,11 +279,11 @@ export default function CalorieCalculator() {
                     </label>
                   ))}
                 </div>
-                {!gender && (
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
-                    Please select your gender.
-                  </p>
-                )}
+                {genderTouched && !gender && (
+                    <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                      Please select your gender.
+                    </p>
+                  )}
               </div>
 
               {/* Age */}
@@ -386,6 +393,7 @@ export default function CalorieCalculator() {
                   <select
                     value={palCategory == null ? "" : palCategory}
                     onChange={(e) => setPalCategory(e.target.value)}
+                    onBlur={() => setPalTouched(true)}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
                     <option value="">Select activity category</option>
@@ -395,7 +403,7 @@ export default function CalorieCalculator() {
                       </option>
                     ))}
                   </select>
-                  {palCategory == null && (
+                  {palTouched && palCategory == null && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
                       Please select your physical activity category.
                     </p>
@@ -413,6 +421,7 @@ export default function CalorieCalculator() {
                 <select
                   value={goal == null ? "" : goal}
                   onChange={(e) => setGoal(parseFiniteNumber(e.target.value))}
+                  onBlur={() => setGoalTouched(true)}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 >
                   <option value="">Select a goal</option>
@@ -422,7 +431,7 @@ export default function CalorieCalculator() {
                     </option>
                   ))}
                 </select>
-                {goal == null && (
+                {goalTouched && goal == null && (
                   <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
                     Please select a goal.
                   </p>
@@ -745,8 +754,6 @@ export default function CalorieCalculator() {
           </div>
         )}
 
-        </div>
-
         {/* Calculator Next Step */}
         <CalculatorNextStep calculatorId="calories" />
 
@@ -763,6 +770,7 @@ export default function CalorieCalculator() {
           />
         </div>
       )}
+    </div>
     </>
   );
 }

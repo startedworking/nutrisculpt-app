@@ -11,6 +11,7 @@ const InputField = ({
   placeholder,
   id: inputIdProp,
   required,
+  onBlur,
   "aria-label": ariaLabel,
 }) => {
   const generatedId = useId();
@@ -38,6 +39,12 @@ const InputField = ({
         onChange={(e) =>
           onChange(e.target.value === "" ? null : parseFloat(e.target.value))
         }
+        onBlur={onBlur}
+        onWheel={(e) => {
+          if (e.target.type === "number") {
+            e.preventDefault();
+          }
+        }}
         placeholder={placeholder}
         required={required}
         aria-label={hasVisibleLabel ? undefined : ariaLabel}

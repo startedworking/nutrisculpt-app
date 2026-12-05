@@ -63,6 +63,11 @@ export default function OneRMCalculator() {
   // (70%), not a recommended training intensity.
   const [customPct, setCustomPct] = useState(70);
 
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [weightTouched, setWeightTouched] = useState(false);
+  const [repsTouched, setRepsTouched] = useState(false);
+
   // Store both metric and imperial values; null = blank / not provided.
   const [weight, setWeight] = useState({ kg: null, lb: null });
 
@@ -294,6 +299,7 @@ export default function OneRMCalculator() {
                 unitSystem === "metric" ? "kg" : "lb"
               )
             }
+            onBlur={() => setWeightTouched(true)}
             type="number"
             placeholder={unitSystem === "metric" ? "80" : "176"}
             min="1"
@@ -304,6 +310,7 @@ export default function OneRMCalculator() {
             label="Reps Performed"
             value={reps == null ? "" : reps}
             onChange={(value) => setReps(parseFiniteNumber(value))}
+            onBlur={() => setRepsTouched(true)}
             type="number"
             placeholder="5"
             min="1"
@@ -325,12 +332,12 @@ export default function OneRMCalculator() {
           <p className="mt-1">No bodyweight is added automatically.</p>
         </div>
 
-        {!weightValid && (
+        {weightTouched && !weightValid && (
           <p className="mt-2 text-xs text-red-600 dark:text-red-400">
             Enter a weight greater than 0.
           </p>
         )}
-        {!repsValid && (
+        {repsTouched && !repsValid && (
           <p className="mt-2 text-xs text-red-600 dark:text-red-400">
             Enter a whole repetition count between 1 and 15.
           </p>

@@ -1,12 +1,20 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import Header from "@/components/atoms/Header";
 import Footer from "@/components/atoms/Footer";
 
+const LEGAL_LINKS = [
+  { label: "Privacy Notice", href: "/privacy-policy" },
+  { label: "Terms of Use", href: "/terms" },
+  { label: "Health & Fitness Disclaimer", href: "/disclaimer" },
+];
+
 const SiteLayout = ({ children }) => {
   const [darkMode, setDarkMode] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const pathname = usePathname();
 
   useEffect(() => {
     const saved = localStorage.getItem("darkMode");
@@ -24,12 +32,32 @@ const SiteLayout = ({ children }) => {
     });
   };
 
+  const isHomepage = pathname === "/";
+
   return (
     <div className={mounted && darkMode ? "dark" : ""}>
       <div className="min-h-screen bg-gray-100 text-gray-800 transition-colors dark:bg-gray-900 dark:text-gray-200">
         <Header darkMode={mounted && darkMode} toggleDarkMode={toggleDarkMode} />
         <main>{children}</main>
-        <Footer />
+        {isHomepage ? (
+          <Footer />
+        ) : (
+          <footer className="w-full bg-gray-800 text-gray-200 dark:bg-gray-900">
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+              <nav aria-label="Footer legal" className="flex flex-wrap justify-center gap-6 text-sm">
+                {LEGAL_LINKS.map((link) => (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    {link.label}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </footer>
+        )}
       </div>
     </div>
   );

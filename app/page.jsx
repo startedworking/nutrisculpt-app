@@ -105,7 +105,7 @@ const Home = () => {
                 text: "Learning to train independently with confidence.",
               },
               {
-                label: "Older adults",
+                label: "Senior Citizens",
                 text: "Age-appropriate training for strength and independence.",
               },
               {
