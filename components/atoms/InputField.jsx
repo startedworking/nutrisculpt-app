@@ -20,22 +20,22 @@ const InputField = ({
   const hasVisibleLabel = label && label.trim().length > 0;
   const inputRef = useRef(null);
 
-  // Native wheel listener with passive: false reliably prevents the browser's
-  // native number-input increment/decrement on wheel when the input is focused.
-  // React's synthetic onWheel runs too late to stop the native behaviour.
+  // Native wheel listener that blurs a focused number input on wheel.
+  // Blurring removes focus so the browser's native number-input wheel
+  // increment/decrement does not fire. The wheel event is NOT cancelled, so
+  // normal page scrolling continues. React's synthetic onWheel runs too late
+  // to stop the native behaviour, so we attach a native listener directly.
   useEffect(() => {
     const el = inputRef.current;
     if (!el || el.type !== "number") return;
 
-    const handleWheel = (e) => {
-      if (e.target.type === "number") {
-        e.preventDefault();
-      }
+    const handleWheel = () => {
+      el.blur();
     };
 
-    el.addEventListener("wheel", handleWheel, { passive: false });
+    el.addEventListener("wheel", handleWheel, { passive: true });
     return () => {
-      el.removeEventListener("wheel", handleWheel, { passive: false });
+      el.removeEventListener("wheel", handleWheel, { passive: true });
     };
   }, []);
 

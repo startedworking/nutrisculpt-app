@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense, useEffect } from "react";
+import React, { useState, Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
@@ -76,30 +76,30 @@ function TransformationForm() {
     : "transformation";
   const router = useRouter();
 
-// Refs for native number inputs that need native wheel protection.
-const ageRef = useRef(null);
-const heightRef = useRef(null);
-const heightFtRef = useRef(null);
-const heightInRef = useRef(null);
-const weightRef = useRef(null);
-const waistRef = useRef(null);
+  // Refs for native number inputs that need native wheel protection.
+  const ageRef = useRef(null);
+  const heightRef = useRef(null);
+  const heightFtRef = useRef(null);
+  const heightInRef = useRef(null);
+  const weightRef = useRef(null);
+  const waistRef = useRef(null);
 
-// Native wheel listener with passive: false prevents the browser's native
-// number-input increment/decrement on wheel when a number input is focused.
-useEffect(() => {
-  const inputs = [ageRef, heightRef, heightFtRef, heightInRef, weightRef, waistRef]
-    .map((r) => r.current)
-    .filter(Boolean);
-  const handleWheel = (e) => {
-    if (e.target.type === "number") {
-      e.preventDefault();
-    }
-  };
-  inputs.forEach((el) => el.addEventListener("wheel", handleWheel, { passive: false }));
-  return () => {
-    inputs.forEach((el) => el.removeEventListener("wheel", handleWheel, { passive: false }));
-  };
-}, []);
+  // Native wheel listener that blurs focused number inputs on wheel.
+  // Blurring removes focus so the browser's native number-input wheel
+  // increment/decrement does not fire. The wheel event is NOT cancelled, so
+  // normal page scrolling continues.
+  useEffect(() => {
+    const inputs = [ageRef, heightRef, heightFtRef, heightInRef, weightRef, waistRef]
+      .map((r) => r.current)
+      .filter(Boolean);
+    const handleWheel = () => {
+      document.activeElement?.blur();
+    };
+    inputs.forEach((el) => el.addEventListener("wheel", handleWheel, { passive: true }));
+    return () => {
+      inputs.forEach((el) => el.removeEventListener("wheel", handleWheel, { passive: true }));
+    };
+  }, []);
 
   // Restore a completed Transformation snapshot from session storage on mount.
   // Runs only on the client, so SSR/initial render stays a blank form with no
