@@ -1,42 +1,6 @@
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faInstagram,
-  faYoutube,
-} from "@fortawesome/free-brands-svg-icons";
-import { motion } from "framer-motion";
 import Link from "next/link";
-import { LINKS } from "@/constants";
+import { motion } from "framer-motion";
 
-const socials = [
-  {
-    label: "Instagram",
-    icon: faInstagram,
-    color: `text-blue-600 dark:text-blue-400`,
-    href: LINKS?.instagram,
-  },
-  {
-    label: "YouTube",
-    icon: faYoutube,
-    color: `text-red-600 dark:text-red-400`,
-    href: LINKS?.youtube,
-  },
-].filter((social) => Boolean(social.href));
-
-const SocialLink = ({ icon, color, label, href }) => {
-  return (
-    <motion.a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={label}
-      className={`inline-flex items-center justify-center bg-white  font-bold py-3 px-3 sm:px-6 rounded-lg shadow-lg hover:bg-gray-200 dark:bg-gray-800  dark:hover:bg-gray-700 transition w-fit sm:w-auto gap-2 ${color}`}
-      whileHover={{ scale: 1.1 }}
-    >
-      <FontAwesomeIcon icon={icon} size="lg" />
-      <span className="hidden sm:block">{label}</span>
-    </motion.a>
-  );
-};
 const ContactSection = () => {
   return (
     <section
@@ -63,20 +27,6 @@ const ContactSection = () => {
             Connect to an Expert
           </Link>
         </div>
-
-        {socials.length > 0 && (
-          <div className="mt-8 flex items-center justify-center gap-6">
-            {socials.map(({ label, color, icon, href }) => (
-              <SocialLink
-                key={label}
-                icon={icon}
-                color={color}
-                label={label}
-                href={href}
-              />
-            ))}
-          </div>
-        )}
       </motion.div>
     </section>
   );

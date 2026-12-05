@@ -69,13 +69,19 @@ const Footer = () => {
                   Connect to an Expert
                 </Link>
               </li>
+            </ul>
+            <h3 className="mt-4 text-sm font-semibold uppercase tracking-wider text-gray-400">
+              Follow us
+            </h3>
+            <ul className="mt-2 flex flex-wrap gap-3 text-sm">
               {SOCIAL_LINKS.map((link) => (
                 <li key={link.label}>
                   <a
                     href={link.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    aria-label={link.label}
+                    className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 inline-flex items-center justify-center w-8 h-8"
                   >
                     {link.label}
                   </a>

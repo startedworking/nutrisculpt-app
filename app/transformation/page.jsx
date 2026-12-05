@@ -546,13 +546,15 @@ function TransformationForm() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
-      <button
-        onClick={handleBack}
-        className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-        aria-label="Back to previous page"
-      >
-        <span className="mr-2">←</span> Back
-      </button>
+      {resolvedSource && (
+        <button
+          onClick={handleBack}
+          className="inline-flex items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          aria-label="Back to previous page"
+        >
+          <span className="mr-2">←</span> Back
+        </button>
+      )}
 
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
@@ -581,16 +583,12 @@ function TransformationForm() {
         </div>
       </div>
 
-      <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 mb-6">
-        Enter a few basic details to explore your estimated fitness-related metrics.
-      </p>
-
       {!submitted ? (
         <form onSubmit={handleSubmit} className="space-y-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700">
           <div className="space-y-6">
             <div className="border-b border-gray-200 dark:border-gray-700 pb-4">
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Your Basic Details</h2>
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 mb-6">
                 Enter a few basic details to explore your estimated fitness-related metrics.
               </p>
             </div>
@@ -962,13 +960,10 @@ function TransformationForm() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Your Fitness & Health Snapshot</h2>
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Explore your estimated fitness-related metrics, understand general reference values, and discover areas you may want to work on.
-              </p>
             </div>
             <button
               onClick={resetForm}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+              className="inline-flex items-center whitespace-nowrap shrink-0 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
             >
               Adjust Inputs
             </button>
