@@ -38,7 +38,7 @@ const fillHeart = async (page, { age, resting, customMax }) => {
 const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
   await page.getByLabel("I am 19 years of age or older.").click();
   await page.locator(`input[name="gender"][value="${sex}"]`).click();
-  await page.getByLabel(`Body weight (${"kg"})`).fill(String(weightKg));
+  await page.getByLabel(`Body weight (kg)`).fill(String(weightKg));
 };
 
 test.describe("Water & heart rate refinements", () => {
@@ -117,22 +117,14 @@ test.describe("Water & heart rate refinements", () => {
     await exportPng(page);
   });
 
-  // 6. Context guidance updates, and a medical restriction hides the estimate
+  // 6. Medical restriction hides the estimate
   test("Water: context guidance updates and heart disease hides the estimate", async ({
     page,
   }) => {
     await page.goto("/water-intake");
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
-    await page.locator('label:has-text("Activity Context") + select').selectOption("higher_activity");
-    await page.locator('label:has-text("Climate Context") + select').selectOption("hot_humid");
-    await expect(
-      page.locator("p", { hasText: /Regular exercise or a physically demanding job/ })
-    ).toBeVisible();
-    await expect(
-      page.locator("p", { hasText: /Warm or humid conditions/ })
-    ).toBeVisible();
-
+    // Heart disease (medical restriction) hides the estimate
     await page.getByLabel("Heart Disease").check();
     await expect(page.getByText("General estimate not shown")).toBeVisible();
     await expect(

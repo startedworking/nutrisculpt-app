@@ -102,7 +102,7 @@ test.describe("Hydration Calculator upgrade", () => {
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
     await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: /Exercise Hydration/ }).click();
+    await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: /Exercise Measurements/ })).toBeVisible();
     await expect(page.getByText("2.49 L/day", { exact: true })).not.toBeVisible();

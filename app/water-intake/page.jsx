@@ -22,35 +22,13 @@ import {
   flOzToLiterHydration,
   parseFiniteNumber,
 } from "@/lib/calculators.mjs";
-
-// Activity and climate influence fluid needs, but the reference value is not
-// changed by a fixed multiplier: sweat losses vary too much for that to be
-// honest. These are context labels only.
-const ACTIVITY_LEVELS = [
-  { value: "typical", label: "Typical activity", description: "Mostly activities of daily living." },
-  { value: "higher_activity", label: "Higher activity", description: "Regular exercise or a physically demanding job." },
-  { value: "very_high_activity", label: "Very high activity", description: "Hard exercise most days, or a very physical job." },
-];
-
-const CLIMATE_CONDITIONS = [
-  { value: "temperate", label: "Temperate", description: "Normal temperature and humidity." },
-  { value: "hot_humid", label: "Hot or humid", description: "High temperature or humidity increases sweat losses." },
-  { value: "cold", label: "Cold", description: "Low temperature; cold can blunt thirst." },
-];
-
-const ACTIVITY_GUIDANCE = {
-  "": null,
-  typical: "Ordinary daily activity: the reference value is unchanged. Drink to thirst and with meals.",
-  higher_activity: "Regular exercise or a physically demanding job increases fluid losses. Keep fluids available before and during activity; the reference value is unchanged.",
-  very_high_activity: "Prolonged or hard exercise with substantial sweating increases losses. Individualized hydration and electrolyte planning may be appropriate; the reference value is unchanged.",
-};
-
-const CLIMATE_GUIDANCE = {
-  "": null,
-  temperate: "Comfortable conditions: the reference value is unchanged.",
-  hot_humid: "Warm or humid conditions increase sweat losses. Adjust your habits to the conditions; the reference value is unchanged.",
-  cold: "Cold conditions can blunt thirst. Drink regularly even without thirst; the reference value is unchanged.",
-};
+import {
+  faDumbbell,
+  faSun,
+  faAppleAlt,
+  faRunning,
+} from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
 // Health conditions are shown as cautions, not as automatic fluid adjustments.
 // Prescribed fluid restrictions always take priority over a calculator.
@@ -100,8 +78,6 @@ export default function HydrationCalculator() {
   const [gender, setGender] = useState("");
   const [age, setAge] = useState(null);
   const [weightKg, setWeightKg] = useState(null);
-  const [activityContext, setActivityContext] = useState("");
-  const [climateContext, setClimateContext] = useState("");
   const [isPregnant, setIsPregnant] = useState(false);
   const [isBreastfeeding, setIsBreastfeeding] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState([]);
@@ -171,7 +147,7 @@ export default function HydrationCalculator() {
         unit: "L/day",
         alternativeUnits: `${dailyReferenceUnits.ml} ml | ${dailyReferenceUnits.oz} fl oz | ${dailyReferenceUnits.cups} cups`,
       },
-      ["age", "weightKg", "gender", "activityContext", "climateContext", "selectedConditions", "isPregnant", "isBreastfeeding"]
+      ["age", "weightKg", "gender", "selectedConditions", "isPregnant", "isBreastfeeding"]
     );
   }, [dailyReferenceUnits, hasMedicalRestriction, validateDailyResultForPrivacy]);
 
@@ -276,7 +252,7 @@ export default function HydrationCalculator() {
 
       {/* Unit System Selector */}
       <div className="mb-6 flex justify-center">
-        <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
+        <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} calculatorType="water-intake" />
       </div>
 
       {/* ===================== DAILY HYDRATION MODE ===================== */}
@@ -290,12 +266,12 @@ export default function HydrationCalculator() {
             className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
           >
             <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-              {/* Basic Information */}
-              <div className="space-y-4">
+              {/* Basic Information - compact layout */}
+              <div className="space-y-5">
                 <h3 className="text-lg font-semibold">Basic Information</h3>
 
                 {/* Adult eligibility */}
-                <div className="flex items-start gap-3 mb-4">
+                <div className="flex items-start gap-3">
                   <input
                     id="hydration-eligibility"
                     type="checkbox"
@@ -315,12 +291,12 @@ export default function HydrationCalculator() {
                 {/* Sex Selection */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Sex Used by Reference
+                    Sex
                   </label>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    The published total-water reference values are sex-specific.
+                    Used for comparison with sex-specific population hydration guidelines.
                   </p>
-                  <div className="flex gap-4">
+                  <div className="flex gap-4 mt-2">
                     {["male", "female"].map((g) => (
                       <label key={g} className="flex items-center">
                         <input
@@ -351,7 +327,7 @@ export default function HydrationCalculator() {
 
                 {/* Life-stage conditions (female only) */}
                 {gender === "female" && (
-                  <div className="space-y-3">
+                  <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
                     <label className="flex items-center">
                       <input
                         type="checkbox"
@@ -380,85 +356,25 @@ export default function HydrationCalculator() {
                 )}
               </div>
 
-              {/* Activity & Environment */}
+              {/* Health Conditions */}
               <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Activity & Environment</h3>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Activity Context
-                  </label>
-                  <select
-                    value={activityContext}
-                    onChange={(e) => setActivityContext(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  >
-                    <option value="">Select activity context</option>
-                    {ACTIVITY_LEVELS.map((level) => (
-                      <option key={level.value} value={level.value}>
-                        {level.label} — {level.description}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Climate Context
-                  </label>
-                  <select
-                    value={climateContext}
-                    onChange={(e) => setClimateContext(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                  >
-                    <option value="">Select climate context</option>
-                    {CLIMATE_CONDITIONS.map((climate) => (
-                      <option key={climate.value} value={climate.value}>
-                        {climate.label} — {climate.description}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Activity and climate change your needs but are not used to
-                  alter the reference value, because sweat losses vary too much
-                  for a fixed adjustment.
+                <h3 className="text-lg font-semibold">Health Conditions</h3>
+                <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+                  Select any applicable conditions. Some conditions may require individualized hydration guidance and prevent general estimates from being displayed.
                 </p>
-                {ACTIVITY_GUIDANCE[activityContext] && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400">
-                    <span className="font-medium">Activity:</span>{" "}
-                    {ACTIVITY_GUIDANCE[activityContext]}
-                  </p>
-                )}
-                {CLIMATE_GUIDANCE[climateContext] && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400">
-                    <span className="font-medium">Climate:</span>{" "}
-                    {CLIMATE_GUIDANCE[climateContext]}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Health Conditions */}
-            <div className="mt-6">
-              <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
-              <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                Select any conditions that apply. These are shown as safety
-                cautions and do not change the calculated estimate.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
-                {HEALTH_CONDITIONS.map((condition) => (
-                  <label key={condition.id} className="flex items-center">
-                    <input
-                      type="checkbox"
-                      checked={selectedConditions.includes(condition.id)}
-                      onChange={() => handleConditionChange(condition.id)}
-                      className="mr-2 h-4 w-4 text-blue-600"
-                    />
-                    <span className="text-sm font-medium">{condition.label}</span>
-                  </label>
-                ))}
+                <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
+                  {HEALTH_CONDITIONS.map((condition) => (
+                    <label key={condition.id} className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedConditions.includes(condition.id)}
+                        onChange={() => handleConditionChange(condition.id)}
+                        className="mr-2 h-4 w-4 text-blue-600"
+                      />
+                      <span className="text-sm font-medium">{condition.label}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -598,11 +514,68 @@ export default function HydrationCalculator() {
                       </table>
                       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                         Adequate Intakes for total water from all beverages and
-                        food (National Academies, 2005). Also consistent with
-                        ICMR&ndash;NIN 2024 guidance of about 2 L/day from
-                        drinking fluids for a generally healthy adult. Total
-                        water is not the same as drinking-water target.
+                        food (National Academies, 2005). ICMR&ndash;NIN 2024
+                        provides general drinking-fluid guidance of about 2 L/day
+                        for a generally healthy adult. Total water is not the
+                        same as a drinking-water target.
                       </p>
+                    </div>
+                  </motion.div>
+
+                  {/* Factors Affecting Hydration */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.4 }}
+                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                  >
+                    <div className="text-center">
+                      <h3 className="mb-4 text-lg font-semibold flex items-center justify-center gap-2">
+                        <FontAwesomeIcon icon={faRunning} className="text-blue-600 dark:text-blue-400" size="lg" />
+                        Factors Affecting Hydration
+                      </h3>
+                      <div className="space-y-4 text-left text-sm">
+                        <div className="flex gap-3">
+                          <FontAwesomeIcon icon={faDumbbell} className="text-blue-600 dark:text-blue-400 mt-1" size="sm" />
+                          <div>
+                            <p className="font-medium text-gray-700 dark:text-gray-300">Physical Activity</p>
+                            <p className="text-gray-600 dark:text-gray-400">
+                              Exercise and sweating can increase fluid requirements. Individual losses depend on exercise duration, intensity and sweat rate.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex gap-3">
+                          <FontAwesomeIcon icon={faSun} className="text-blue-600 dark:text-blue-400 mt-1" size="sm" />
+                          <div>
+                            <p className="font-medium text-gray-700 dark:text-gray-300">Climate</p>
+                            <p className="text-gray-600 dark:text-gray-400">
+                              Hot or humid conditions can increase hydration demands. Requirements vary between individuals and environments.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex gap-3">
+                          <FontAwesomeIcon icon={faAppleAlt} className="text-blue-600 dark:text-blue-400 mt-1" size="sm" />
+                          <div>
+                            <p className="font-medium text-gray-700 dark:text-gray-300">Diet</p>
+                            <p className="text-gray-600 dark:text-gray-400">
+                              Water contained in food contributes to total daily water intake.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="pt-4 border-t border-gray-100 dark:border-gray-700">
+                          <p className="font-medium text-gray-700 dark:text-gray-300">Exercise Hydration</p>
+                          <p className="text-gray-600 dark:text-gray-400 mb-3">
+                            For personalized sweat loss, fluid deficit and post-workout replacement estimates based on your measurements.
+                          </p>
+                          <button
+                            onClick={() => setMode("exercise")}
+                            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                          >
+                            <FontAwesomeIcon icon={faRunning} size="sm" />
+                            Explore Exercise Hydration
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </motion.div>
                 </div>
@@ -714,8 +687,7 @@ export default function HydrationCalculator() {
             <div className="mt-6">
               <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
               <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                Select any conditions that apply. These are shown as safety
-                cautions and do not change the calculated estimate.
+                Select any applicable conditions. Some conditions may require individualized hydration guidance and prevent general estimates from being displayed.
               </p>
               <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
                 {HEALTH_CONDITIONS.map((condition) => (
@@ -806,15 +778,15 @@ export default function HydrationCalculator() {
                         {exerciseResult.bodyMassChangeKg === 0
                           ? "0 kg"
                           : exerciseResult.bodyMassChangeKg >= 0
-                            ? `+${exerciseResult.bodyMassChangeKg} kg`
-                            : `${exerciseResult.bodyMassChangeKg} kg`}
+                          ? `+${exerciseResult.bodyMassChangeKg} kg`
+                          : `${exerciseResult.bodyMassChangeKg} kg`}
                       </p>
                       <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
                         {exerciseResult.bodyMassChangePct === 0
                           ? "0%"
                           : exerciseResult.bodyMassChangePct >= 0
-                            ? `+${exerciseResult.bodyMassChangePct}%`
-                            : `${exerciseResult.bodyMassChangePct}%`}
+                          ? `+${exerciseResult.bodyMassChangePct}%`
+                          : `${exerciseResult.bodyMassChangePct}%`}
                       </p>
                       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                         Post-exercise weight minus pre-exercise weight. Not fat
