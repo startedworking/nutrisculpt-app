@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useMemo } from "react";
@@ -15,6 +14,12 @@ import {
   round,
   waterReferenceFor,
   waterUnits,
+  ADULT_WATER_AI,
+  weightBasedDailyReference,
+  weightBasedDailyReferenceUnits,
+  exerciseHydrationCalculation,
+  lbToKgHydration,
+  flOzToLiterHydration,
   parseFiniteNumber,
 } from "@/lib/calculators.mjs";
 
@@ -33,8 +38,6 @@ const CLIMATE_CONDITIONS = [
   { value: "cold", label: "Cold", description: "Low temperature; cold can blunt thirst." },
 ];
 
-// Context-dependent, qualitative guidance. The reference value is never altered
-// by a multiplier; these explain how to adapt habits to the selection.
 const ACTIVITY_GUIDANCE = {
   "": null,
   typical: "Ordinary daily activity: the reference value is unchanged. Drink to thirst and with meals.",
@@ -84,21 +87,47 @@ const HEALTH_CONDITIONS = [
   },
 ];
 
-export default function WaterIntakeCalculator() {
+const RECOVERY_WINDOWS = [
+  { value: "normal", label: "Normal recovery", description: "Sufficient time before the next session." },
+  { value: "short", label: "Short recovery window", description: "Another demanding session within about four hours." },
+];
+
+export default function HydrationCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
+  // Calculation mode: "daily" or "exercise".
+  const [mode, setMode] = useState("daily");
   // No calculation-affecting defaults: inputs start blank/unselected.
   const [gender, setGender] = useState("");
   const [age, setAge] = useState(null);
+  const [weightKg, setWeightKg] = useState(null);
   const [activityContext, setActivityContext] = useState("");
   const [climateContext, setClimateContext] = useState("");
   const [isPregnant, setIsPregnant] = useState(false);
   const [isBreastfeeding, setIsBreastfeeding] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState([]);
 
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('water-intake');
+  // Exercise hydration inputs.
+  const [preWeightKg, setPreWeightKg] = useState(null);
+  const [postWeightKg, setPostWeightKg] = useState(null);
+  const [exerciseDurationMinutes, setExerciseDurationMinutes] = useState(null);
+  const [fluidConsumedL, setFluidConsumedL] = useState(null);
+  const [urinePassedL, setUrinePassedL] = useState(null);
+  const [recoveryWindow, setRecoveryWindow] = useState("normal");
 
-  // Handle health condition selection
+  // Share functionality (two separate shareable card refs, one per mode).
+  const dailyCardRef = React.useRef(null);
+  const exerciseCardRef = React.useRef(null);
+  const {
+    generateImage: generateDailyImage,
+    generateShareData: generateDailyShareData,
+    validateResultForPrivacy: validateDailyResultForPrivacy,
+  } = useShareableImage('water-intake-daily');
+  const {
+    generateImage: generateExerciseImage,
+    generateShareData: generateExerciseShareData,
+    validateResultForPrivacy: validateExerciseResultForPrivacy,
+  } = useShareableImage('water-intake-exercise');
+
   const handleConditionChange = (conditionId) => {
     setSelectedConditions(prev =>
       prev.includes(conditionId)
@@ -113,22 +142,6 @@ export default function WaterIntakeCalculator() {
   // published combined AI for both together.
   const combinedLifeStage = isPregnant && isBreastfeeding;
 
-  // Population reference total water (IOM 2004). This is a reference for a
-  // population, not an individual prescription.
-  const reference = useMemo(() => {
-    if (!isAdult || combinedLifeStage) return null;
-    return waterReferenceFor({
-      sex: gender,
-      pregnant: isPregnant,
-      breastfeeding: isBreastfeeding,
-    });
-  }, [isAdult, gender, isPregnant, isBreastfeeding, combinedLifeStage]);
-
-  const referenceUnits = useMemo(
-    () => (reference ? waterUnits(reference.total) : null),
-    [reference]
-  );
-
   const selectedConditionData = useMemo(
     () => HEALTH_CONDITIONS.filter((c) => selectedConditions.includes(c.id)),
     [selectedConditions]
@@ -138,37 +151,82 @@ export default function WaterIntakeCalculator() {
     (c) => c.severity === "medical"
   );
 
-  // Share only display-safe, non-identifying values.
-  const shareResult = useMemo(() => {
-    if (!reference || !referenceUnits || hasMedicalRestriction) return null;
+  // ---------- Daily Hydration mode ----------
+  const dailyReference = useMemo(() => {
+    if (!isAdult || combinedLifeStage || !weightKg) return null;
+    if (hasMedicalRestriction) return null;
+    return weightBasedDailyReference(weightKg);
+  }, [isAdult, weightKg, combinedLifeStage, hasMedicalRestriction]);
 
-    return validateResultForPrivacy(
+  const dailyReferenceUnits = useMemo(
+    () => (dailyReference ? weightBasedDailyReferenceUnits(weightKg) : null),
+    [dailyReference, weightKg]
+  );
+
+  const dailyShareResult = useMemo(() => {
+    if (!dailyReferenceUnits || hasMedicalRestriction) return null;
+    return validateDailyResultForPrivacy(
       {
-        value: referenceUnits.liters,
+        value: dailyReferenceUnits.liters,
         unit: "L/day",
-        alternativeUnits: `${referenceUnits.ml} ml | ${referenceUnits.oz} fl oz | ${referenceUnits.cups} cups`,
+        alternativeUnits: `${dailyReferenceUnits.ml} ml | ${dailyReferenceUnits.oz} fl oz | ${dailyReferenceUnits.cups} cups`,
       },
-      [
-        "age",
-        "gender",
-        "activityContext",
-        "climateContext",
-        "selectedConditions",
-        "isPregnant",
-        "isBreastfeeding",
-      ]
+      ["age", "weightKg", "gender", "activityContext", "climateContext", "selectedConditions", "isPregnant", "isBreastfeeding"]
     );
-  }, [reference, referenceUnits, hasMedicalRestriction, validateResultForPrivacy]);
+  }, [dailyReferenceUnits, hasMedicalRestriction, validateDailyResultForPrivacy]);
 
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
+  const dailyShareData = useMemo(() => {
+    if (!dailyShareResult) return null;
+    return generateDailyShareData(dailyShareResult);
+  }, [dailyShareResult, generateDailyShareData]);
 
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
+  const handleGenerateDailyImage = async () => {
+    if (!dailyShareResult) throw new Error('No results to share');
+    return await generateDailyImage();
   };
+
+  // ---------- Exercise Hydration mode ----------
+  const exerciseResult = useMemo(() => {
+    if (!preWeightKg || !postWeightKg) return null;
+    if (hasMedicalRestriction) return null;
+    return exerciseHydrationCalculation({
+      preWeightKg,
+      postWeightKg,
+      fluidConsumedL: fluidConsumedL ?? 0,
+      urinePassedL: urinePassedL ?? 0,
+      durationMinutes: exerciseDurationMinutes,
+    });
+  }, [preWeightKg, postWeightKg, fluidConsumedL, urinePassedL, exerciseDurationMinutes, hasMedicalRestriction]);
+
+  const exerciseShareResult = useMemo(() => {
+    if (!exerciseResult || hasMedicalRestriction) return null;
+    return validateExerciseResultForPrivacy(
+      {
+        value: exerciseResult.remainingDeficitL,
+        unit: "L",
+        alternativeUnits: [
+          exerciseResult.sweatLossL != null ? `Sweat loss ≈ ${exerciseResult.sweatLossL} L` : null,
+          exerciseResult.sweatRateLph != null ? `Sweat rate ≈ ${exerciseResult.sweatRateLph} L/hour` : null,
+          exerciseResult.rapidRehydration ? `Rapid rehydration ≈ ${exerciseResult.rapidRehydration.lower}–${exerciseResult.rapidRehydration.upper} L` : null,
+        ].filter(Boolean).join(" | "),
+      },
+      ["preWeightKg", "postWeightKg", "fluidConsumedL", "urinePassedL", "exerciseDurationMinutes", "recoveryWindow", "selectedConditions"]
+    );
+  }, [exerciseResult, hasMedicalRestriction, validateExerciseResultForPrivacy]);
+
+  const exerciseShareData = useMemo(() => {
+    if (!exerciseShareResult) return null;
+    return generateExerciseShareData(exerciseShareResult);
+  }, [exerciseShareResult, generateExerciseShareData]);
+
+  const handleGenerateExerciseImage = async () => {
+    if (!exerciseShareResult) throw new Error('No results to share');
+    return await generateExerciseImage();
+  };
+
+  const modeLabel = mode === "daily"
+    ? "Daily Hydration"
+    : "Exercise Hydration & Recovery";
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
@@ -179,404 +237,805 @@ export default function WaterIntakeCalculator() {
         className="mb-8 text-center"
       >
         <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Daily Water Intake Reference
+          Hydration Calculator
         </h2>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
-          Adult population water reference from beverages and food
+          Explore your daily hydration needs and exercise-related fluid losses.
         </p>
       </motion.div>
 
-      {/* Input Form */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-      >
-        {/* Unit System Selector */}
-        <div className="mb-6 flex justify-center">
-          <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
+      {/* Mode selector */}
+      <div className="mb-6 rounded-xl border border-gray-300 bg-white p-2 shadow-sm dark:border-gray-600 dark:bg-gray-900">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-gray-600 dark:text-gray-300">Calculation mode</span>
+          <div className="flex gap-1">
+            <button
+              onClick={() => setMode("daily")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${mode === "daily" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"}`}
+              role="button"
+              aria-pressed={mode === "daily"}
+            >
+              Daily Hydration
+            </button>
+            <button
+              onClick={() => setMode("exercise")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition ${mode === "exercise" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"}`}
+              role="button"
+              aria-pressed={mode === "exercise"}
+            >
+              Exercise Hydration &amp; Recovery
+            </button>
+          </div>
         </div>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          Daily mode gives a weight-based total-water reference. Exercise mode
+          estimates sweat loss, fluid deficit and post-workout replacement from
+          your measurements. Results do not transfer between modes.
+        </p>
+      </div>
 
-        <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-          {/* Basic Information */}
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Basic Information</h3>
-            
-            {/* Sex Selection */}
-            <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Sex Used by Reference
-              </label>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                The published total-water reference values are sex-specific.
+      {/* Unit System Selector */}
+      <div className="mb-6 flex justify-center">
+        <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
+      </div>
+
+      {/* ===================== DAILY HYDRATION MODE ===================== */}
+      {mode === "daily" && (
+        <>
+          {/* Input Form */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          >
+            <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
+              {/* Basic Information */}
+              <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Basic Information</h3>
+
+                {/* Adult eligibility */}
+                <div className="flex items-start gap-3 mb-4">
+                  <input
+                    id="hydration-eligibility"
+                    type="checkbox"
+                    checked={isAdult}
+                    onChange={(e) => setAge(e.target.checked ? 25 : null)}
+                    className="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                    aria-required="true"
+                  />
+                  <label
+                    htmlFor="hydration-eligibility"
+                    className="text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer select-none"
+                  >
+                    I am 19 years of age or older.
+                  </label>
+                </div>
+
+                {/* Sex Selection */}
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Sex Used by Reference
+                  </label>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    The published total-water reference values are sex-specific.
+                  </p>
+                  <div className="flex gap-4">
+                    {["male", "female"].map((g) => (
+                      <label key={g} className="flex items-center">
+                        <input
+                          type="radio"
+                          name="gender"
+                          value={g}
+                          checked={gender === g}
+                          onChange={(e) => setGender(e.target.value)}
+                          className="mr-2 h-4 w-4 text-blue-600"
+                        />
+                        <span className="capitalize text-sm font-medium">
+                          {g}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Body weight */}
+                <InputField
+                  label={`Body weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
+                  value={weightKg == null ? "" : weightKg}
+                  onChange={(value) => setWeightKg(parseFiniteNumber(value))}
+                  type="number"
+                  placeholder={unitSystem === "metric" ? "70" : "154"}
+                  min="1"
+                />
+
+                {/* Life-stage conditions (female only) */}
+                {gender === "female" && (
+                  <div className="space-y-3">
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={isPregnant}
+                        onChange={(e) => setIsPregnant(e.target.checked)}
+                        className="mr-2 h-4 w-4 text-blue-600"
+                      />
+                      <span className="text-sm font-medium">Pregnant</span>
+                    </label>
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={isBreastfeeding}
+                        onChange={(e) => setIsBreastfeeding(e.target.checked)}
+                        className="mr-2 h-4 w-4 text-blue-600"
+                      />
+                      <span className="text-sm font-medium">Breastfeeding</span>
+                    </label>
+                    {combinedLifeStage && (
+                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                        Separate pregnancy and lactation references exist; there
+                        is no combined value for this selection.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Activity & Environment */}
+              <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Activity & Environment</h3>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Activity Context
+                  </label>
+                  <select
+                    value={activityContext}
+                    onChange={(e) => setActivityContext(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                  >
+                    <option value="">Select activity context</option>
+                    {ACTIVITY_LEVELS.map((level) => (
+                      <option key={level.value} value={level.value}>
+                        {level.label} — {level.description}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Climate Context
+                  </label>
+                  <select
+                    value={climateContext}
+                    onChange={(e) => setClimateContext(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                  >
+                    <option value="">Select climate context</option>
+                    {CLIMATE_CONDITIONS.map((climate) => (
+                      <option key={climate.value} value={climate.value}>
+                        {climate.label} — {climate.description}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Activity and climate change your needs but are not used to
+                  alter the reference value, because sweat losses vary too much
+                  for a fixed adjustment.
+                </p>
+                {ACTIVITY_GUIDANCE[activityContext] && (
+                  <p className="text-xs text-gray-600 dark:text-gray-400">
+                    <span className="font-medium">Activity:</span>{" "}
+                    {ACTIVITY_GUIDANCE[activityContext]}
+                  </p>
+                )}
+                {CLIMATE_GUIDANCE[climateContext] && (
+                  <p className="text-xs text-gray-600 dark:text-gray-400">
+                    <span className="font-medium">Climate:</span>{" "}
+                    {CLIMATE_GUIDANCE[climateContext]}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Health Conditions */}
+            <div className="mt-6">
+              <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
+              <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+                Select any conditions that apply. These are shown as safety
+                cautions and do not change the calculated estimate.
               </p>
-              <div className="flex gap-4">
-                {["male", "female"].map((g) => (
-                  <label key={g} className="flex items-center">
+              <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
+                {HEALTH_CONDITIONS.map((condition) => (
+                  <label key={condition.id} className="flex items-center">
                     <input
-                      type="radio"
-                      name="gender"
-                      value={g}
-                      checked={gender === g}
-                      onChange={(e) => setGender(e.target.value)}
+                      type="checkbox"
+                      checked={selectedConditions.includes(condition.id)}
+                      onChange={() => handleConditionChange(condition.id)}
                       className="mr-2 h-4 w-4 text-blue-600"
                     />
-                    <span className="capitalize text-sm font-medium">
-                      {g}
-                    </span>
+                    <span className="text-sm font-medium">{condition.label}</span>
                   </label>
                 ))}
               </div>
             </div>
 
-            {/* Age */}
-            <InputField
-              label="Age"
-              value={age == null ? "" : age}
-              onChange={(value) => setAge(parseFiniteNumber(value))}
-              type="number"
-              placeholder="25"
-              min="19"
-              max="120"
-            />
-
-            {/* Life-stage conditions (female only) */}
-            {gender === "female" && (
-              <div className="space-y-3">
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={isPregnant}
-                    onChange={(e) => setIsPregnant(e.target.checked)}
-                    className="mr-2 h-4 w-4 text-blue-600"
-                  />
-                  <span className="text-sm font-medium">Pregnant</span>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={isBreastfeeding}
-                    onChange={(e) => setIsBreastfeeding(e.target.checked)}
-                    className="mr-2 h-4 w-4 text-blue-600"
-                  />
-                  <span className="text-sm font-medium">Breastfeeding</span>
-                </label>
-                {combinedLifeStage && (
-                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                    The reference table provides separate pregnancy and
-                    lactation values and does not provide a combined value for
-                    this selection.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-            {/* Activity & Environment */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-semibold">Activity & Environment</h3>
-
-              {/* Activity Context */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Activity Context
-                </label>
-                <select
-                  value={activityContext}
-                  onChange={(e) => setActivityContext(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                >
-                  <option value="">Select activity context</option>
-                  {ACTIVITY_LEVELS.map((level) => (
-                    <option key={level.value} value={level.value}>
-                      {level.label} — {level.description}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Climate Context */}
-              <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Climate Context
-                </label>
-                <select
-                  value={climateContext}
-                  onChange={(e) => setClimateContext(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-                >
-                  <option value="">Select climate context</option>
-                  {CLIMATE_CONDITIONS.map((climate) => (
-                    <option key={climate.value} value={climate.value}>
-                      {climate.label} — {climate.description}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Activity and climate change your needs but are not used to alter
-                the reference value, because sweat losses vary too much for a
-                fixed adjustment.
-              </p>
-              {ACTIVITY_GUIDANCE[activityContext] && (
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  <span className="font-medium">Activity:</span> {ACTIVITY_GUIDANCE[activityContext]}
+            {/* Disclaimer */}
+            <div className="mt-6">
+              <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
+                <p>
+                  <strong>Medical Disclaimer:</strong> This calculator provides
+                  adult population reference values, not an individual
+                  prescription. Needs vary with body size, activity, climate and
+                  health. If you have heart or kidney disease, are pregnant or
+                  breastfeeding, or have a prescribed fluid restriction, follow
+                  your healthcare provider.
                 </p>
-              )}
-              {CLIMATE_GUIDANCE[climateContext] && (
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  <span className="font-medium">Climate:</span> {CLIMATE_GUIDANCE[climateContext]}
-                </p>
-              )}
+              </div>
             </div>
-        </div>
+          </motion.div>
 
-        {/* Health Conditions */}
-        <div className="mt-6">
-          <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
-          <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-            Select any conditions that apply. These are shown as safety cautions and do not
-            change the calculated estimate.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
-            {HEALTH_CONDITIONS.map((condition) => (
-              <label key={condition.id} className="flex items-center">
-                <input
-                  type="checkbox"
-                  checked={selectedConditions.includes(condition.id)}
-                  onChange={() => handleConditionChange(condition.id)}
-                  className="mr-2 h-4 w-4 text-blue-600"
-                />
-                <span className="text-sm font-medium">{condition.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* Disclaimer */}
-        <div className="mt-6">
-          <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
-            <p>
-              <strong>Medical Disclaimer:</strong> This calculator provides adult population
-              reference values, not an individual prescription. Needs vary with body size, activity,
-              climate and health. If you have heart or kidney disease, are pregnant or breastfeeding,
-              or have a prescribed fluid restriction, follow your healthcare provider.
-            </p>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Results Section */}
-      {!isAdult ? (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-        >
-          <div className="text-center">
-            <h3 className="mb-3 text-lg font-semibold">
-              {Number.isFinite(age) ? "Not available for this age" : "Age required"}
-            </h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              {Number.isFinite(age)
-                ? "This page currently provides adult total-water reference values for ages 19 and older. Children and adolescents use different age-specific reference values."
-                : "Enter your age to see the adult hydration reference."}
-            </p>
-          </div>
-        </motion.div>
-      ) : (
-        <>
-          {selectedConditionData.length > 0 && (
-            <div className="mt-8 space-y-3">
-              {selectedConditionData.map((condition) => (
-                <div
-                  key={condition.id}
-                  className={`rounded-lg p-4 text-sm ring-1 ring-inset ${
-                    condition.severity === "medical"
-                      ? "bg-red-50 text-red-900 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40"
-                      : "bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40"
-                  }`}
-                >
-                  <strong>{condition.label}:</strong> {condition.caution}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {hasMedicalRestriction ? (
-            <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
-              <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
-                General estimate not shown
-              </h3>
-              <p className="text-sm text-red-800 dark:text-red-300">
-                Because a heart or kidney condition is selected, a general hydration estimate may
-                not be safe to use. Follow your healthcare provider&apos;s prescribed fluid
-                allowance.
-              </p>
-            </div>
-          ) : !reference || !referenceUnits ? (
-            <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                Select a sex to see the adult total-water reference.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2">
-              {/* Population reference */}
+          {/* Daily Results Section */}
+          {!isAdult ? (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.4 }}
-              className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+              className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
             >
               <div className="text-center">
-                <h3 className="mb-4 text-lg font-semibold">Total Water Population Reference</h3>
-                <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                  {referenceUnits.liters} L/day
-                </p>
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  ≈ {referenceUnits.ml} mL · ≈ {referenceUnits.oz} US fl oz · ≈ {referenceUnits.cups} US cups
-                </p>
-                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                  Includes beverages and water contained in food (adult population reference). This is not an individual prescription or a plain-water drinking target.
+                <h3 className="mb-3 text-lg font-semibold">
+                  {Number.isFinite(age) ? "Not available for this age" : "Age required"}
+                </h3>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  {Number.isFinite(age)
+                    ? "This page currently provides adult hydration reference values for ages 19 and older."
+                    : "Confirm that you are 19 years of age or older to see the daily hydration reference."}
                 </p>
               </div>
             </motion.div>
+          ) : (
+            <div>
+              {selectedConditionData.length > 0 && (
+                <div className="mt-8 space-y-3">
+                  {selectedConditionData.map((condition) => (
+                    <div
+                      key={condition.id}
+                      className={`rounded-lg p-4 text-sm ring-1 ring-inset ${
+                        condition.severity === "medical"
+                          ? "bg-red-50 text-red-900 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40"
+                          : "bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40"
+                      }`}
+                    >
+                      <strong>{condition.label}:</strong> {condition.caution}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {hasMedicalRestriction ? (
+                <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
+                  <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
+                    General estimate not shown
+                  </h3>
+                  <p className="text-sm text-red-800 dark:text-red-300">
+                    Because a heart or kidney condition is selected, a general
+                    hydration estimate may not be safe to use. Follow your
+                    healthcare provider&rsquo;s prescribed fluid allowance.
+                  </p>
+                </div>
+              ) : !weightKg ? (
+                <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Enter your body weight to see the weight-based daily water
+                    reference.
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.4 }}
+                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                  >
+                    <div className="text-center">
+                      <h3 className="mb-4 text-lg font-semibold">
+                        Weight-Based Daily Water Reference
+                      </h3>
+                      <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                        {dailyReferenceUnits.liters} L/day
+                      </p>
+                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                        ≈ {dailyReferenceUnits.ml} mL &middot; ≈ {dailyReferenceUnits.oz} US fl oz &middot; ≈ {dailyReferenceUnits.cups} US cups
+                      </p>
+                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                        Includes beverages and water contained in food (adult
+                        population reference). This is not an individual
+                        prescription or a plain-water drinking target.
+                      </p>
+                    </div>
+                  </motion.div>
+
+                  {/* Population reference comparison */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.4 }}
+                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                  >
+                    <div className="text-center">
+                      <h3 className="mb-4 text-lg font-semibold">
+                        Population Guideline Comparison
+                      </h3>
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr>
+                            <th className="px-2 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Population</th>
+                            <th className="px-2 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 text-right">Total Water</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-t border-gray-100 dark:border-gray-700">
+                            <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Adult male</td>
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.male.toFixed(1)} L/day</td>
+                        </tr>
+                        <tr className="border-t border-gray-100 dark:border-gray-700">
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Adult female</td>
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.female.toFixed(1)} L/day</td>
+                        </tr>
+                        <tr className="border-t border-gray-100 dark:border-gray-700">
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Pregnancy</td>
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.pregnancy.toFixed(1)} L/day</td>
+                        </tr>
+                        <tr className="border-t border-gray-100 dark:border-gray-700">
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Lactation</td>
+                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.lactation.toFixed(1)} L/day</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                        Adequate Intakes for total water from all beverages and
+                        food (National Academies, 2005). Also consistent with
+                        ICMR&ndash;NIN 2024 guidance of about 2 L/day from
+                        drinking fluids for a generally healthy adult. Total
+                        water is not the same as drinking-water target.
+                      </p>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
             </div>
           )}
         </>
       )}
 
+      {/* ===================== EXERCISE HYDRATION MODE ===================== */}
+      {mode === "exercise" && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        >
+          <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
+            {/* Exercise Measurements */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold">Exercise Measurements</h3>
+
+              <InputField
+                label={`Pre-exercise weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
+                value={preWeightKg == null ? "" : preWeightKg}
+                onChange={(value) => setPreWeightKg(parseFiniteNumber(value))}
+                type="number"
+                placeholder={unitSystem === "metric" ? "75" : "165"}
+                min="1"
+              />
+
+              <InputField
+                label={`Post-exercise weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
+                value={postWeightKg == null ? "" : postWeightKg}
+                onChange={(value) => setPostWeightKg(parseFiniteNumber(value))}
+                type="number"
+                placeholder={unitSystem === "metric" ? "74" : "163"}
+                min="1"
+              />
+
+              <InputField
+                label="Exercise duration (minutes)"
+                value={exerciseDurationMinutes == null ? "" : exerciseDurationMinutes}
+                onChange={(value) => setExerciseDurationMinutes(parseFiniteNumber(value))}
+                type="number"
+                placeholder="60"
+                min="1"
+              />
+
+              <InputField
+                label="Fluid consumed during exercise (mL)"
+                value={fluidConsumedL == null ? "" : round(fluidConsumedL * 1000, 0)}
+                onChange={(value) =>
+                  setFluidConsumedL(
+                    value == null || value === ""
+                      ? null
+                      : parseFiniteNumber(value) / 1000
+                  )
+                }
+                type="number"
+                placeholder="500"
+                min="0"
+              />
+
+              <InputField
+                label="Urine passed during exercise (mL)"
+                value={urinePassedL == null ? "" : round(urinePassedL * 1000, 0)}
+                onChange={(value) =>
+                  setUrinePassedL(
+                    value == null || value === ""
+                      ? null
+                      : parseFiniteNumber(value) / 1000
+                  )
+                }
+                type="number"
+                placeholder="0"
+                min="0"
+              />
+            </div>
+
+            {/* Recovery Window */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold">Recovery Context</h3>
+              <div className="space-y-2">
+                {RECOVERY_WINDOWS.map((rw) => (
+                  <label key={rw.value} className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="recoveryWindow"
+                      value={rw.value}
+                      checked={recoveryWindow === rw.value}
+                      onChange={(e) => setRecoveryWindow(e.target.value)}
+                      className="mt-1 h-4 w-4 text-blue-600"
+                    />
+                    <div>
+                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {rw.label}
+                      </span>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {rw.description}
+                      </p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Health Conditions */}
+            <div className="mt-6">
+              <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
+              <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
+                Select any conditions that apply. These are shown as safety
+                cautions and do not change the calculated estimate.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2">
+                {HEALTH_CONDITIONS.map((condition) => (
+                  <label key={condition.id} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      checked={selectedConditions.includes(condition.id)}
+                      onChange={() => handleConditionChange(condition.id)}
+                      className="mr-2 h-4 w-4 text-blue-600"
+                    />
+                    <span className="text-sm font-medium">{condition.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Disclaimer */}
+            <div className="mt-6">
+              <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
+                <p>
+                  <strong>Medical Disclaimer:</strong> Exercise hydration
+                  estimates are educational, not a prescription. If you have
+                  heart or kidney disease, are pregnant or breastfeeding, or
+                  have a prescribed fluid restriction, follow your healthcare
+                  provider.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Exercise Results Section */}
+          {!preWeightKg || !postWeightKg ? (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.4 }}
+              className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50"
+            >
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Enter pre- and post-exercise body weight to see your exercise
+                hydration results.
+              </p>
+            </motion.div>
+          ) : (
+            <div>
+              {selectedConditionData.length > 0 && (
+                <div className="mt-8 space-y-3">
+                  {selectedConditionData.map((condition) => (
+                    <div
+                      key={condition.id}
+                      className={`rounded-lg p-4 text-sm ring-1 ring-inset ${
+                        condition.severity === "medical"
+                          ? "bg-red-50 text-red-900 ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40"
+                          : "bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40"
+                      }`}
+                    >
+                      <strong>{condition.label}:</strong> {condition.caution}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {hasMedicalRestriction ? (
+                <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
+                  <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
+                    General estimate not shown
+                  </h3>
+                  <p className="text-sm text-red-800 dark:text-red-300">
+                    Because a heart or kidney condition is selected, a general
+                    hydration estimate may not be safe to use. Follow your
+                    healthcare provider&rsquo;s prescribed fluid allowance.
+                  </p>
+                </div>
+              ) : exerciseResult ? (
+                <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                  {/* Body mass change */}
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.6, delay: 0.4 }}
+                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                  >
+                    <div className="text-center">
+                      <h3 className="mb-2 text-lg font-semibold">
+                        Body Mass Change
+                      </h3>
+                      <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                        {exerciseResult.bodyMassChangeKg >= 0 ? "+" : ""}{exerciseResult.bodyMassChangeKg} kg
+                      </p>
+                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                        ({exerciseResult.bodyMassChangePct >= 0 ? "+" : ""}{exerciseResult.bodyMassChangePct}%)
+                      </p>
+                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                        Post-exercise weight minus pre-exercise weight. Not fat
+                        loss.
+                      </p>
+                    </div>
+                  </motion.div>
+
+                  {/* Remaining fluid deficit */}
+                  {exerciseResult.remainingDeficitL > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.6, delay: 0.4 }}
+                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                    >
+                      <div className="text-center">
+                        <h3 className="mb-2 text-lg font-semibold">
+                          Remaining Estimated Fluid Deficit
+                        </h3>
+                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                          {exerciseResult.remainingDeficitL} L
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                          ≈ {exerciseResult.remainingDeficitL * 1000} mL
+                        </p>
+                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                          Estimated from acute body mass loss (~1 kg mass
+                          change ≈ 1 L fluid). Not a direct hydration
+                          measurement.
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Estimated sweat loss */}
+                  {exerciseResult.sweatLossL != null && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.6, delay: 0.4 }}
+                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                    >
+                      <div className="text-center">
+                        <h3 className="mb-2 text-lg font-semibold">
+                          Estimated Sweat Loss
+                        </h3>
+                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                          {exerciseResult.sweatLossL} L
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                          ≈ {exerciseResult.sweatLossL * 1000} mL
+                        </p>
+                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                          Pre − post weight + fluid consumed − urine passed.
+                        </p>
+                        {exerciseResult.measurementWarning && (
+                          <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                            {exerciseResult.measurementWarning}
+                          </p>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Estimated sweat rate */}
+                  {exerciseResult.sweatRateLph != null && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.6, delay: 0.4 }}
+                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                    >
+                      <div className="text-center">
+                        <h3 className="mb-2 text-lg font-semibold">
+                          Estimated Sweat Rate
+                        </h3>
+                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                          {exerciseResult.sweatRateLph} L/hour
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                          Sweat loss ÷ exercise duration
+                        </p>
+                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                          One session&rsquo;s rate is not constant across every
+                          workout.
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* Rapid rehydration reference */}
+                  {exerciseResult.rapidRehydration && recoveryWindow === "short" && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.6, delay: 0.4 }}
+                      className="rounded-xl bg-amber-50 p-6 shadow-lg ring-1 ring-gray-100 dark:bg-amber-950/40 dark:ring-amber-900/40"
+                    >
+                      <div className="text-center">
+                        <h3 className="mb-2 text-lg font-semibold text-amber-900 dark:text-amber-200">
+                          Conditional Rapid-Rehydration Reference
+                        </h3>
+                        <p className="text-4xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">
+                          {exerciseResult.rapidRehydration.lower}&ndash;{exerciseResult.rapidRehydration.upper} L
+                        </p>
+                        <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+                          Approx. 125&ndash;150% of remaining fluid deficit for
+                          short recovery windows. Distribute gradually&mdash;do
+                          not drink all at once.
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Enter pre- and post-exercise body weight to calculate your
+                    exercise hydration results.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </motion.div>
+      )}
+
       {/* Educational explanation */}
-      <div className="mt-6">
-        <ResultExplanation
-          whatItMeans={
-            <>
-              The <span className="font-semibold">reference total water</span> is{" "}
-              {referenceUnits ? referenceUnits.liters : "—"} L/day ({referenceUnits ? referenceUnits.ml : "—"} ml), from all beverages and food,
-              an adult population reference. It is not a plain-water drinking target.
-            </>
-          }
-          whyItMatters={
-            <>
-              Adequate hydration supports circulation, temperature regulation, digestion and
-              physical performance. For most healthy adults, thirst and normal drinking habits are
-              sufficient to maintain hydration. The reference value is a useful sanity check, not a
-              daily quota.
-            </>
-          }
-          limitations={
-            <>
-              Hydration needs vary substantially with body size, sweating, climate, activity, diet
-              and health. Very active people or those in hot climates may need more. Older adults
-              may have a blunted thirst response, so regular fluids matter even without thirst.
-              People with heart or kidney disease, or prescribed fluid restrictions, must follow
-              their healthcare provider rather than this estimate. Drinking much more than your
-              body needs — especially during prolonged exercise — can cause exercise-associated
-              hyponatremia (low blood sodium), which can be serious.
-            </>
-          }
-        />
-      </div>
+      {mode === "daily" && dailyReferenceUnits && !hasMedicalRestriction && (
+        <div className="mt-6">
+          <ResultExplanation
+            whatItMeans={
+              <>
+                The weight-based daily water reference is{" "}
+                {dailyReferenceUnits.liters} L/day ({dailyReferenceUnits.ml}
+                ml), from all beverages and food, based on an observed adult
+                population median of 35.5 mL/kg/day. It is an observational
+                reference, not an individual requirement or drinking-water
+                target.
+              </>
+            }
+            whyItMatters={
+              <>
+                Adequate hydration supports circulation, temperature regulation,
+                digestion and physical performance. For most healthy adults,
+                thirst and normal drinking habits are sufficient. Your actual
+                needs may differ depending on activity, climate, diet, body
+                composition and health.
+              </>
+            }
+            limitations={
+              <>
+                The study observed considerable variation (26.1&ndash;47.8
+                mL/kg/day interquartile range). This reference does not apply
+                to pregnancy, lactation, people with prescribed fluid
+                restrictions, or those with heart or kidney disease. It is not
+                a minimum intake threshold, a compulsory drinking target, or a
+                medical prescription.
+              </>
+            }
+          />
+        </div>
+      )}
+
+      {/* Exercise educational explanation */}
+      {mode === "exercise" && exerciseResult && !hasMedicalRestriction && (
+        <div className="mt-6">
+          <ResultExplanation
+            whatItMeans={
+              <>
+                Body mass change of{" "}
+                <span className="font-semibold">
+                  {exerciseResult.bodyMassChangeKg >= 0 ? "+" : ""}
+                  {exerciseResult.bodyMassChangeKg} kg
+                </span>
+                ({exerciseResult.bodyMassChangePct >= 0 ? "+" : ""}{exerciseResult.bodyMassChangePct}%)
+                approximates acute fluid change.{" "}
+                {exerciseResult.remainingDeficitL > 0 ? (
+                  <>
+                    Remaining estimated fluid deficit:{}&nbsp;
+                    <span className="font-semibold">
+                      {exerciseResult.remainingDeficitL} L
+                    </span>.
+                  </>
+                ) : (
+                  <>
+                    No positive body mass deficit was measured.
+                  </>
+                )}
+              </>
+            }
+            whyItMatters={
+              <>
+                Replace sweat losses gradually during recovery. Ordinary meals
+                and gradual fluid intake support recovery after most workouts.
+                For short recovery windows (within about four hours), a
+                conditional rapid-rehydration reference of about 125&ndash;150%
+                of the remaining deficit may be appropriate.
+              </>
+            }
+            limitations={
+              <>
+                Body mass change may reflect factors other than fluid (gut
+                contents, glycogen, etc.). Sweat rate from one session is not
+                constant across every workout. People with heart or kidney
+                disease, or prescribed fluid restrictions, must follow their
+                healthcare provider rather than this estimate. Drinking far
+                more than your body needs can cause exercise-associated
+                hyponatremia, which can be serious.
+              </>
+            }
+          />
+        </div>
+      )}
 
       {/* Hyponatremia warning */}
       <div className="mt-6 rounded-lg bg-red-50 p-4 text-sm text-red-900 ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40">
         <p>
-          <strong>Do not overdrink.</strong> Drinking far more fluid than your body needs, especially
-          during prolonged exercise, can cause exercise-associated hyponatremia (low blood sodium),
-          which can be serious. Drink according to thirst and replace sweat losses rather than
-          forcing a fixed volume. For prolonged exercise, substantial sweating or demanding
-          conditions, individualized hydration and electrolyte planning may be appropriate.
+          <strong>Do not overdrink.</strong> Drinking far more fluid than your
+          body needs, especially during prolonged exercise, can cause
+          exercise-associated hyponatremia (low blood sodium), which can be
+          serious. Drink according to thirst and replace sweat losses rather
+          than forcing a fixed volume.
         </p>
       </div>
 
-      {/* Practical Hydration Habits */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.8 }}
-        className="mt-8 rounded-xl bg-gradient-to-r from-cyan-50 to-blue-50 p-6 dark:from-cyan-900/20 dark:to-blue-900/20"
-      >
-        <h3 className="mb-4 text-lg font-semibold text-center">
-          Practical Hydration Habits
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-2">
-            <h4 className="font-medium text-cyan-600 dark:text-cyan-400">
-              Make fluids accessible:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Keep drinking water accessible</li>
-              <li>• Include fluids with meals and daily activities</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-blue-600 dark:text-blue-400">
-              Around exercise:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Consider fluid availability before and during exercise</li>
-              <li>• Replace exercise-related fluid losses appropriately</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-indigo-600 dark:text-indigo-400">
-              Adjust to conditions:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Adjust habits to the environment and your needs</li>
-              <li>• Urine colour is a rough cue only — diet, supplements and medications affect it</li>
-            </ul>
-          </div>
-        </div>
-        <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-          Thirst is useful for many healthy adults in ordinary conditions, but it may not be
-          sufficient in every circumstance (for example, in older adults, hot conditions or
-          prolonged exercise).
-        </p>
-      </motion.div>
-
-      {/* Health Disclaimer */}
-      <div className="mt-6">
-        <HealthDisclaimer
-          universalDisclaimer={
-            <>
-              The results provided are estimates based on general population
-              formulas and the information you have entered. They are
-              intended for general educational and fitness guidance, not as a
-              substitute for professional medical advice. Individual
-              requirements may vary depending on age, body composition,
-              activity level, lifestyle, health status and other personal
-              factors. These values should be treated as a starting reference,
-              not fixed targets. Health Notice: If you have an existing medical
-              condition, metabolic disorder, are taking medication, are
-              pregnant, or have specific dietary or exercise restrictions,
-              consult a qualified healthcare professional before making
-              changes to your diet, hydration or exercise routine. Remember:
-              Your fitness journey is individual. Use these results as a
-              starting point and adjust your approach based on your body&apos;s
-              response and professional guidance.
-            </>
-          }
-          specificCaution={
-<>
-              Hydration requirements vary with activity, climate, sweating and
-              individual health. People with kidney disease, heart conditions
-              or prescribed fluid restrictions must follow their healthcare
-              professional&apos;s fluid recommendations rather than relying on
-              this estimate. Drinking far more than the body needs, especially during
-              prolonged exercise, can cause exercise-associated hyponatremia, which
-              can be serious.
-            </>
-          }
-        />
-      </div>
-
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
+      {/* Shareable results section */}
+      {mode === "daily" && dailyShareResult && (
         <div className="mt-8">
           <div className="text-center mb-6">
             <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
@@ -589,8 +1048,9 @@ export default function WaterIntakeCalculator() {
           <div className="flex justify-center px-2 sm:px-4">
             <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
               <ResultCard
+                ref={dailyCardRef}
                 type="water"
-                value={shareResult.value}
+                value={dailyShareResult.value}
                 category="Population reference"
                 subtitle="Includes beverages and food"
                 aspectRatio="square"
@@ -599,8 +1059,9 @@ export default function WaterIntakeCalculator() {
           </div>
           <div className="text-center mt-6">
             <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
+              ref={dailyCardRef}
+              onGenerateImage={handleGenerateDailyImage}
+              shareData={dailyShareData}
               variant="secondary"
               className="mx-auto"
             />
@@ -608,21 +1069,68 @@ export default function WaterIntakeCalculator() {
         </div>
       )}
 
-      {/* Calculator Next Step */}
-      <CalculatorNextStep calculatorId="water-intake" />
+      {mode === "exercise" && exerciseShareResult && (
+        <div className="mt-8">
+          <div className="text-center mb-6">
+            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+              Your Shareable Result
+            </h3>
+            <p className="text-gray-600 dark:text-gray-300">
+              Interactive fitness-inspired result card with animations
+            </p>
+          </div>
+          <div className="flex justify-center px-2 sm:px-4">
+            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
+              <ResultCard
+                ref={exerciseCardRef}
+                type="water"
+                value={exerciseShareResult.value}
+                category="Exercise hydration"
+                subtitle={exerciseShareResult.alternativeUnits}
+                aspectRatio="square"
+              />
+            </div>
+          </div>
+          <div className="text-center mt-6">
+            <ShareButton
+              ref={exerciseCardRef}
+              onGenerateImage={handleGenerateExerciseImage}
+              shareData={exerciseShareData}
+              variant="secondary"
+              className="mx-auto"
+            />
+          </div>
+        </div>
+      )}
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
+      {/* Hidden Shareable Cards for Image Generation */}
+      {dailyShareResult && (
         <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
           <ResultCard
-            ref={shareableCardRef}
+            ref={dailyCardRef}
             type="water"
-            value={shareResult.value}
+            value={dailyShareResult.value}
             category="Population reference"
             subtitle="Includes beverages and food"
+            aspectRatio="square"
           />
         </div>
       )}
+      {exerciseShareResult && (
+        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
+          <ResultCard
+            ref={exerciseCardRef}
+            type="water"
+            value={exerciseShareResult.value}
+            category="Exercise hydration"
+            subtitle={exerciseShareResult.alternativeUnits}
+            aspectRatio="square"
+          />
+        </div>
+      )}
+
+      {/* Calculator Next Step */}
+      <CalculatorNextStep calculatorId="water-intake" />
     </div>
   );
 }

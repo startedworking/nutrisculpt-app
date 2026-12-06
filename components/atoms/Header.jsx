@@ -20,7 +20,7 @@ const calculatorMenuItems = [
   { label: "Macro Calculator", href: "/macros" },
   { label: "1RM Calculator", href: "/one-rm" },
   { label: "Reference Weight Calculator", href: "/ideal-weight" },
-  { label: "Water Intake Calculator", href: "/water-intake" },
+  { label: "Hydration Calculator", href: "/water-intake" },
   { label: "Heart Rate Calculator", href: "/heart-rate" },
 ];
 

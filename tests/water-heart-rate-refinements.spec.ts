@@ -11,7 +11,8 @@ import * as fs from "fs";
  *   Heart (Tanaka, age 40) → 208 − 0.7×40 = 180 bpm; share label "HRMAX ESTIMATE".
  *   Entered max HR 190 → label "ENTERED MAX HR", detail "Entered value".
  *   Custom max 120 with resting 120 → reserve error only; %HRmax still shown.
- *   Water (male, adult) → 3.7 L/day (≈ 3700 mL); share label "TOTAL WATER REFERENCE".
+ *   Water daily (70 kg, male, adult) → 70 × 35.5 = 2485 mL ≈ 2.49 L/day;
+ *     share label "TOTAL WATER REFERENCE".
  */
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -36,6 +37,12 @@ const fillHeart = async (page, { age, resting, customMax }) => {
     await page.getByLabel("Use known max heart rate").check();
     await page.getByLabel("Known Max Heart Rate (bpm)").fill(String(customMax));
   }
+};
+
+const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
+  await page.getByLabel("I am 19 years of age or older.").click();
+  await page.locator(`input[name="gender"][value="${sex}"]`).click();
+  await page.getByLabel(`Body weight (${"kg"})`).fill(String(weightKg));
 };
 
 test.describe("Water & heart rate refinements", () => {
@@ -92,15 +99,16 @@ test.describe("Water & heart rate refinements", () => {
     await expect(page.locator("li", { hasText: /Gulati \(206/ })).toBeVisible();
   });
 
-  // 5. Water population reference with L/day and share card copy
-  test("Water: adult reference shows L/day and a population-reference card", async ({ page }) => {
+  // 5. Water daily weight-based reference with L/day and share card copy
+  test("Water: daily weight-based reference shows L/day and a population-reference card", async ({
+    page,
+  }) => {
     await page.goto("/water-intake");
-    await page.getByLabel("Age").fill("30");
-    await page.locator('input[name="gender"]').first().click();
+    await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
-    await expect(page.getByRole("heading", { name: "Total Water Population Reference" })).toBeVisible();
-    await expect(page.getByText("3.7 L/day", { exact: true })).toBeVisible();
-    await expect(page.getByText(/≈ 3700 mL/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Weight-Based Daily Water Reference" })).toBeVisible();
+    await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText(/≈ 2485 mL/)).toBeVisible();
 
     await expect(
       page.getByRole("heading", { name: "Your Shareable Result" })
@@ -114,10 +122,11 @@ test.describe("Water & heart rate refinements", () => {
   });
 
   // 6. Context guidance updates, and a medical restriction hides the estimate
-  test("Water: context guidance updates and heart disease hides the estimate", async ({ page }) => {
+  test("Water: context guidance updates and heart disease hides the estimate", async ({
+    page,
+  }) => {
     await page.goto("/water-intake");
-    await page.getByLabel("Age").fill("30");
-    await page.locator('input[name="gender"]').first().click();
+    await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
     await page.locator('label:has-text("Activity Context") + select').selectOption("higher_activity");
     await page.locator('label:has-text("Climate Context") + select').selectOption("hot_humid");
@@ -147,8 +156,7 @@ test.describe("Water & heart rate refinements", () => {
     expect(overflow).toBeLessThanOrEqual(1);
 
     await page.goto("/water-intake");
-    await page.getByLabel("Age").fill("30");
-    await page.locator('input[name="gender"]').first().click();
+    await fillWaterDaily(page, { weightKg: 70, sex: "male" });
     overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
