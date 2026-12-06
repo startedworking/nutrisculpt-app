@@ -28,6 +28,16 @@ import {
 import { isSafeBackHref, BACK_ROUTE_ALLOWLIST } from "../lib/back-link-security.mjs";
 import { isValidCalculatorSource } from "../lib/back-link-security.mjs";
 
+import {
+  SESSION_DURATIONS,
+  buildSessionPlan,
+  getSessionTemplate,
+  getVigorousMinutes,
+  getWeeklyContribution,
+  resolveReferenceRanges,
+  WHO_WEEKLY_GUIDANCE,
+} from "../lib/session-planner.mjs";
+
 // ---------------------------------------------------------------------------
 // Rounding and conversions
 // ---------------------------------------------------------------------------
@@ -679,4 +689,150 @@ test("BACK_ROUTE_ALLOWLIST contains all service category routes", () => {
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/pain-posture-movement"));
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/functional-fitness-life-stages"));
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/fitness-education-independence"));
+});
+
+// ---------------------------------------------------------------------------
+// Example Aerobic Session Planner (04J-2B-6B)
+// ---------------------------------------------------------------------------
+
+test("session templates cover all four supported durations", () => {
+  for (const duration of SESSION_DURATIONS) {
+    const template = getSessionTemplate(duration);
+    assert.ok(template, `template for ${duration}`);
+    assert.equal(template.warmup + template.conditioning + template.cooldown, duration);
+  }
+});
+
+test("steady session allocations match the published example table", () => {
+  const expected = {
+    20: { warmup: 5, moderate: 10, cooldown: 5 },
+    30: { warmup: 5, moderate: 20, cooldown: 5 },
+    45: { warmup: 10, moderate: 25, cooldown: 10 },
+    60: { warmup: 10, moderate: 40, cooldown: 10 },
+  };
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "steady" });
+    assert.equal(plan.segments[0].minutes, expected[duration].warmup);
+    assert.equal(plan.moderateMinutes, expected[duration].moderate);
+    assert.equal(plan.segments[plan.segments.length - 1].minutes, expected[duration].cooldown);
+    assert.equal(plan.vigorousMinutes, 0);
+    assert.equal(
+      plan.segments.reduce((sum, s) => sum + s.minutes, 0),
+      duration,
+      `steady total for ${duration}`
+    );
+  }
+});
+
+test("mixed session allocations match the published example table", () => {
+  const expected = {
+    20: { warmup: 5, moderate: 7, vigorous: 3, cooldown: 5 },
+    30: { warmup: 5, moderate: 15, vigorous: 5, cooldown: 5 },
+    45: { warmup: 10, moderate: 19, vigorous: 6, cooldown: 10 },
+    60: { warmup: 10, moderate: 30, vigorous: 10, cooldown: 10 },
+  };
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "mixed", vigorousAcknowledged: true });
+    assert.equal(plan.segments[0].minutes, expected[duration].warmup);
+    assert.equal(plan.moderateMinutes, expected[duration].moderate);
+    assert.equal(plan.vigorousMinutes, expected[duration].vigorous);
+    assert.equal(plan.segments[plan.segments.length - 1].minutes, expected[duration].cooldown);
+    assert.equal(
+      plan.segments.reduce((sum, s) => sum + s.minutes, 0),
+      duration,
+      `mixed total for ${duration}`
+    );
+  }
+});
+
+test("vigorous allocation is a whole number of minutes", () => {
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "mixed", vigorousAcknowledged: true });
+    assert.ok(Number.isInteger(plan.vigorousMinutes));
+    assert.ok(Number.isInteger(plan.moderateMinutes));
+  }
+  assert.equal(getVigorousMinutes(10), 3);
+  assert.equal(getVigorousMinutes(20), 5);
+  assert.equal(getVigorousMinutes(25), 6);
+  assert.equal(getVigorousMinutes(40), 10);
+  assert.equal(getVigorousMinutes(0), 0);
+  assert.equal(getVigorousMinutes(-5), 0);
+  assert.equal(getVigorousMinutes(Number.NaN), 0);
+});
+
+test("mixed intensity requires explicit vigorous acknowledgment", () => {
+  const blocked = buildSessionPlan({ duration: 30, approach: "mixed" });
+  assert.equal(blocked.needsVigorousAcknowledgment, true);
+  assert.equal(blocked.vigorousMinutes, 0);
+  const allowed = buildSessionPlan({
+    duration: 30,
+    approach: "mixed",
+    vigorousAcknowledged: true,
+  });
+  assert.equal(allowed.needsVigorousAcknowledgment, false);
+  assert.equal(allowed.vigorousMinutes, 5);
+});
+
+test("unsupported durations and unknown approaches return null", () => {
+  assert.equal(getSessionTemplate(25), null);
+  assert.equal(getSessionTemplate(0), null);
+  assert.equal(getSessionTemplate(Number.NaN), null);
+  assert.equal(buildSessionPlan({ duration: 25, approach: "steady" }), null);
+  assert.equal(buildSessionPlan({ duration: 30, approach: "vigorous" }), null);
+});
+
+test("weekly contribution counts only moderate conditioning for steady sessions", () => {
+  const plan = buildSessionPlan({ duration: 60, approach: "steady" });
+  const contribution = getWeeklyContribution(plan);
+  assert.equal(contribution.moderateMinutes, 40);
+  assert.equal(contribution.vigorousMinutes, 0);
+  assert.equal(contribution.moderateEquivalentMinutes, 40);
+  assert.equal(contribution.moderateIsConditional, false);
+  assert.equal(contribution.moderateEquivalentIsConditional, false);
+});
+
+test("weekly contribution treats mixed recovery minutes as conditional", () => {
+  const plan = buildSessionPlan({ duration: 60, approach: "mixed", vigorousAcknowledged: true });
+  const contribution = getWeeklyContribution(plan);
+  assert.equal(contribution.vigorousMinutes, 10);
+  assert.equal(contribution.moderateMinutes, 30);
+  assert.equal(contribution.moderateIsConditional, true);
+  assert.equal(contribution.moderateEquivalentMinutes, 50);
+  assert.equal(contribution.moderateEquivalentIsConditional, true);
+});
+
+test("weekly contribution is null while vigorous acknowledgment is missing", () => {
+  const plan = buildSessionPlan({ duration: 30, approach: "mixed" });
+  assert.equal(getWeeklyContribution(plan), null);
+  assert.equal(getWeeklyContribution(null), null);
+});
+
+test("reference ranges fall back to % Max HR without stale HRR values", () => {
+  const percentMaxRanges = { moderate: { min: 108, max: 131 }, vigorous: { min: 162, max: 180 } };
+  const hrrRanges = { moderate: { min: 122, max: 142 }, vigorous: { min: 163, max: 174 } };
+
+  const hrr = resolveReferenceRanges({ methodId: "hrr", percentMaxRanges, hrrRanges });
+  assert.equal(hrr.methodId, "hrr");
+  assert.equal(hrr.available, true);
+  assert.deepEqual(hrr.moderate, { min: 122, max: 142 });
+  assert.equal(hrr.fellBack, false);
+
+  const fellBack = resolveReferenceRanges({ methodId: "hrr", percentMaxRanges, hrrRanges: null });
+  assert.equal(fellBack.methodId, "percent");
+  assert.equal(fellBack.fellBack, true);
+  assert.equal(fellBack.available, true);
+  assert.deepEqual(fellBack.moderate, { min: 108, max: 131 });
+  assert.ok(fellBack.fallbackReason.length > 0);
+
+  const noRanges = resolveReferenceRanges({ methodId: "percent", percentMaxRanges: null, hrrRanges });
+  assert.equal(noRanges.available, false);
+  assert.equal(noRanges.moderate, null);
+});
+
+test("WHO weekly guidance constants match published adult recommendations", () => {
+  assert.equal(WHO_WEEKLY_GUIDANCE.moderate.min, 150);
+  assert.equal(WHO_WEEKLY_GUIDANCE.moderate.max, 300);
+  assert.equal(WHO_WEEKLY_GUIDANCE.vigorous.min, 75);
+  assert.equal(WHO_WEEKLY_GUIDANCE.vigorous.max, 150);
+  assert.equal(WHO_WEEKLY_GUIDANCE.muscleStrengtheningDaysPerWeek, 2);
 });

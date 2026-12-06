@@ -374,16 +374,17 @@ export default function MacroCalculator() {
         className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
         {useCalculatedCalories ? (
-          <>
+          <div className="w-full">
             {/* Unit System Selector */}
             <div className="mb-6 flex justify-center">
               <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-              {/* Basic Information */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Basic Information</h3>
+            <h3 className="mb-4 text-lg font-semibold">Basic Information</h3>
+
+            <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
+              {/* Left column: sex and age */}
+              <div className="min-w-0 space-y-4">
 
                 {/* Sex Selection */}
                 <div>
@@ -430,7 +431,10 @@ export default function MacroCalculator() {
                   min="1"
                   max="120"
                 />
+              </div>
 
+              {/* Right column: weight and height */}
+              <div className="min-w-0 space-y-4">
                 {/* Weight */}
                 <InputField
                   label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
@@ -457,34 +461,40 @@ export default function MacroCalculator() {
                     min="1"
                   />
                 ) : (
-                  <div className="flex gap-2">
-                    <div className="flex-1">
-                      <InputField
-                        label="Height (ft)"
-                        value={height.ft == null ? "" : height.ft}
-                        onChange={(value) => handleHeightChange(value, "ft")}
-                        type="number"
-                        placeholder="5"
-                        min="1"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <InputField
-                        label="Height (in)"
-                        value={height.in == null ? "" : height.in}
-                        onChange={(value) => handleHeightChange(value, "in")}
-                        type="number"
-                        placeholder="7"
-                        min="0"
-                        max="11"
-                      />
+                  <div>
+                    <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                      Height
+                    </p>
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <InputField
+                          label="Height (ft)"
+                          value={height.ft == null ? "" : height.ft}
+                          onChange={(value) => handleHeightChange(value, "ft")}
+                          type="number"
+                          placeholder="5"
+                          min="1"
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <InputField
+                          label="Height (in)"
+                          value={height.in == null ? "" : height.in}
+                          onChange={(value) => handleHeightChange(value, "in")}
+                          type="number"
+                          placeholder="7"
+                          min="0"
+                          max="11"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Physical Activity Level (PAL) */}
-              <div className="space-y-4">
+            {/* Physical Activity Level (PAL) — full width */}
+            <div className="mt-6 w-full">
                 <h3 className="text-lg font-semibold">Physical Activity Level</h3>
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -512,15 +522,16 @@ export default function MacroCalculator() {
                     {ADULT_PAL_DESCRIPTION_NOTE}
                   </p>
                 </div>
-                <div className="rounded-lg bg-blue-50 p-4 text-center dark:bg-blue-950/40">
-                  <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
-                    Calculated Daily Calories:{" "}
-                    {calculatedCalories != null ? calculatedCalories : "—"}
-                  </p>
-                </div>
-              </div>
             </div>
-          </>
+
+            {/* Calculated result — full width */}
+            <div className="mt-6 w-full rounded-lg bg-blue-50 p-4 text-center dark:bg-blue-950/40">
+              <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
+                Calculated Daily Calories:{" "}
+                {calculatedCalories != null ? calculatedCalories : "—"}
+              </p>
+            </div>
+          </div>
         ) : (
           <div className="max-w-md mx-auto">
             <InputField
