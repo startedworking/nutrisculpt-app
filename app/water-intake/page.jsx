@@ -803,10 +803,18 @@ export default function HydrationCalculator() {
                         Body Mass Change
                       </h3>
                       <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                        {exerciseResult.bodyMassChangeKg >= 0 ? "+" : ""}{exerciseResult.bodyMassChangeKg} kg
+                        {exerciseResult.bodyMassChangeKg === 0
+                          ? "0 kg"
+                          : exerciseResult.bodyMassChangeKg >= 0
+                            ? `+${exerciseResult.bodyMassChangeKg} kg`
+                            : `${exerciseResult.bodyMassChangeKg} kg`}
                       </p>
                       <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                        ({exerciseResult.bodyMassChangePct >= 0 ? "+" : ""}{exerciseResult.bodyMassChangePct}%)
+                        {exerciseResult.bodyMassChangePct === 0
+                          ? "0%"
+                          : exerciseResult.bodyMassChangePct >= 0
+                            ? `+${exerciseResult.bodyMassChangePct}%`
+                            : `${exerciseResult.bodyMassChangePct}%`}
                       </p>
                       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                         Post-exercise weight minus pre-exercise weight. Not fat
@@ -911,7 +919,7 @@ export default function HydrationCalculator() {
                           Conditional Rapid-Rehydration Reference
                         </h3>
                         <p className="text-4xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">
-                          {exerciseResult.rapidRehydration.lower}&ndash;{exerciseResult.rapidRehydration.upper} L
+                          {exerciseResult.rapidRehydration.lower}-{exerciseResult.rapidRehydration.upper} L
                         </p>
                         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
                           Approx. 125&ndash;150% of remaining fluid deficit for
