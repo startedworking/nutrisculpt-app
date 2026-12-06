@@ -62,7 +62,7 @@ test.describe("UI, copy & accessibility polish", () => {
       await expect(mobileMenu.getByRole("link", { name: /Macro Calculator/ })).toBeVisible();
       await expect(mobileMenu.getByRole("link", { name: /1RM Calculator/ })).toBeVisible();
       await expect(mobileMenu.getByRole("link", { name: /Reference Weight Calculator/ })).toBeVisible();
-      await expect(mobileMenu.getByRole("link", { name: /Water Intake Calculator/ })).toBeVisible();
+      await expect(mobileMenu.getByRole("link", { name: /Hydration Calculator/ })).toBeVisible();
       await expect(mobileMenu.getByRole("link", { name: /Heart Rate Calculator/ })).toBeVisible();
     } else {
       await page.getByLabel("Calculator menu").click();
@@ -71,7 +71,7 @@ test.describe("UI, copy & accessibility polish", () => {
       await expect(page.getByRole("menuitem", { name: /Macro Calculator/ })).toBeVisible();
       await expect(page.getByRole("menuitem", { name: /1RM Calculator/ })).toBeVisible();
       await expect(page.getByRole("menuitem", { name: /Reference Weight Calculator/ })).toBeVisible();
-      await expect(page.getByRole("menuitem", { name: /Water Intake Calculator/ })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /Hydration Calculator/ })).toBeVisible();
       await expect(page.getByRole("menuitem", { name: /Heart Rate Calculator/ })).toBeVisible();
     }
   });

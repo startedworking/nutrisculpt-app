@@ -56,7 +56,7 @@ test.describe("NutriSculpt homepage", () => {
       await expect(items.filter({ hasText: "Macro Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "1RM Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "Reference Weight Calculator" })).toHaveCount(1);
-      await expect(items.filter({ hasText: "Water Intake Calculator" })).toHaveCount(1);
+      await expect(items.filter({ hasText: "Hydration Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "Heart Rate Calculator" })).toHaveCount(1);
     } else {
       await page.getByLabel("Calculator menu").click();
@@ -67,7 +67,7 @@ test.describe("NutriSculpt homepage", () => {
       await expect(items.filter({ hasText: "Macro Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "1RM Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "Reference Weight Calculator" })).toHaveCount(1);
-      await expect(items.filter({ hasText: "Water Intake Calculator" })).toHaveCount(1);
+      await expect(items.filter({ hasText: "Hydration Calculator" })).toHaveCount(1);
       await expect(items.filter({ hasText: "Heart Rate Calculator" })).toHaveCount(1);
     }
   });

@@ -206,10 +206,10 @@ export default function IdealWeightCalculator() {
           <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
+        <div className="space-y-6">
           {/* Basic Information */}
-          <div className="space-y-4 self-start">
-            <h3 className="text-lg font-semibold">Basic Information</h3>
+          <div className="grid gap-4 self-start lg:grid-cols-2">
+            <h3 className="text-lg font-semibold lg:col-span-2">Basic Information</h3>
             
             {/* Sex Selection */}
             <div>
@@ -240,8 +240,9 @@ export default function IdealWeightCalculator() {
               </div>
             </div>
 
-            {/* Age */}
-            <InputField
+            <div className="space-y-4">
+              {/* Age */}
+              <InputField
               label="Age"
               value={age == null ? "" : age}
               onChange={(value) => setAge(parseFiniteNumber(value))}
@@ -286,6 +287,7 @@ export default function IdealWeightCalculator() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       </motion.div>

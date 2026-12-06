@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { BRAND, LINKS } from "@/constants";
 import { useState, useEffect } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faInstagram, faYoutube } from "@fortawesome/free-brands-svg-icons";
 
 const EXPLORE_LINKS = [
   { label: "Home", href: "/" },
@@ -73,7 +75,7 @@ const Footer = () => {
             <h3 className="mt-4 text-sm font-semibold uppercase tracking-wider text-gray-400">
               Follow us
             </h3>
-            <ul className="mt-2 flex flex-wrap gap-3 text-sm">
+            <ul className="mt-2 flex flex-wrap gap-4 text-sm">
               {SOCIAL_LINKS.map((link) => (
                 <li key={link.label}>
                   <a
@@ -81,9 +83,12 @@ const Footer = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={link.label}
-                    className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 inline-flex items-center justify-center w-8 h-8"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
-                    {link.label}
+                    <FontAwesomeIcon
+                      icon={link.label === "Instagram" ? faInstagram : faYoutube}
+                      className="h-5 w-5"
+                    />
                   </a>
                 </li>
               ))}

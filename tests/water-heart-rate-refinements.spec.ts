@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import * as fs from "fs";
 
 /*
  * NutriSculpt — 04F-3 Water & Heart Rate refinement coverage.
@@ -20,9 +21,16 @@ const exportPng = async (page) => {
   await page.getByRole("button", { name: /Share Result/i }).click();
   await page.waitForTimeout(800);
   await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible();
-  // Client-side blob download doesn't trigger Playwright download event.
-  // Verify the share flow completes by clicking Download and confirming menu closes.
+  // The client-side blob download fires a real Playwright download event;
+  // verify the saved file is an actual PNG.
+  const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /Download Image/i }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  const buffer = fs.readFileSync(path!);
+  expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
+  expect(buffer.length).toBeGreaterThan(5000);
   await expect(page.getByRole("button", { name: /Share Result/i })).toBeVisible({ timeout: 5000 });
 };
 
@@ -103,7 +111,7 @@ test.describe("Water & heart rate refinements", () => {
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
     await expect(page.getByRole("heading", { name: "Weight-Based Daily Water Reference" })).toBeVisible();
-    await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
     await expect(page.getByText(/≈ 2485 mL/)).toBeVisible();
 
     await expect(

@@ -11,12 +11,15 @@ import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
 import { useShareableImage } from "@/hooks/useShareableImage";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
-  round,
-  waterReferenceFor,
-  waterUnits,
+  lifeStageWaterReference,
   ADULT_WATER_AI,
-  weightBasedDailyReference,
-  weightBasedDailyReferenceUnits,
+  weightBasedDailyLiters,
+  dailyWaterDisplay,
+  formatWeightInput,
+  formatFluidInput,
+  fluidVolumeDisplay,
+  fluidRateDisplay,
+  massChangeDisplay,
   exerciseHydrationCalculation,
   lbToKgHydration,
   flOzToLiterHydration,
@@ -70,6 +73,16 @@ const RECOVERY_WINDOWS = [
   { value: "short", label: "Short recovery window", description: "Another demanding session within about four hours." },
 ];
 
+// Life-stage selection for female users. An unselected state ("") is NOT the
+// same as "neither": an explicit choice is required before a numerical result
+// is shown. "both" has no combined numerical recommendation.
+const LIFE_STAGE_OPTIONS = [
+  { value: "neither", label: "Neither" },
+  { value: "pregnant", label: "Pregnant" },
+  { value: "breastfeeding", label: "Breastfeeding" },
+  { value: "both", label: "Both pregnant and breastfeeding" },
+];
+
 export default function HydrationCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
   // Calculation mode: "daily" or "exercise".
@@ -78,27 +91,97 @@ export default function HydrationCalculator() {
   const [gender, setGender] = useState("");
   const [age, setAge] = useState(null);
   const [weightKg, setWeightKg] = useState(null);
-  const [isPregnant, setIsPregnant] = useState(false);
-  const [isBreastfeeding, setIsBreastfeeding] = useState(false);
+  // Display strings for the unit-aware inputs. Canonical values (kg, L) are
+  // never re-derived from rounded display text, so repeated unit switching
+  // cannot introduce conversion drift.
+  const [weightInput, setWeightInput] = useState("");
+  // Life stage: "" (unselected), "neither", "pregnant", "breastfeeding", "both".
+  const [lifeStage, setLifeStage] = useState("");
   const [selectedConditions, setSelectedConditions] = useState([]);
 
-  // Exercise hydration inputs.
+  // Exercise hydration inputs (canonical kg / L / minutes + display strings).
   const [preWeightKg, setPreWeightKg] = useState(null);
+  const [preWeightInput, setPreWeightInput] = useState("");
   const [postWeightKg, setPostWeightKg] = useState(null);
+  const [postWeightInput, setPostWeightInput] = useState("");
   const [exerciseDurationMinutes, setExerciseDurationMinutes] = useState(null);
   const [fluidConsumedL, setFluidConsumedL] = useState(null);
+  const [fluidConsumedInput, setFluidConsumedInput] = useState("");
   const [urinePassedL, setUrinePassedL] = useState(null);
+  const [urinePassedInput, setUrinePassedInput] = useState("");
   const [recoveryWindow, setRecoveryWindow] = useState("normal");
 
+  // Unit switching only reformats the display strings from the canonical
+  // values; the physical quantities are preserved exactly.
+  const handleUnitChange = (next) => {
+    if (next === unitSystem) return;
+    setWeightInput(formatWeightInput(weightKg, next));
+    setPreWeightInput(formatWeightInput(preWeightKg, next));
+    setPostWeightInput(formatWeightInput(postWeightKg, next));
+    setFluidConsumedInput(formatFluidInput(fluidConsumedL, next));
+    setUrinePassedInput(formatFluidInput(urinePassedL, next));
+    setUnitSystem(next);
+  };
+
+  const handleWeightChange = (value) => {
+    setWeightInput(value == null ? "" : String(value));
+    const n = parseFiniteNumber(value);
+    setWeightKg(
+      n == null ? null : unitSystem === "imperial" ? lbToKgHydration(n) : n
+    );
+  };
+
+  const handlePreWeightChange = (value) => {
+    setPreWeightInput(value == null ? "" : String(value));
+    const n = parseFiniteNumber(value);
+    setPreWeightKg(
+      n == null ? null : unitSystem === "imperial" ? lbToKgHydration(n) : n
+    );
+  };
+
+  const handlePostWeightChange = (value) => {
+    setPostWeightInput(value == null ? "" : String(value));
+    const n = parseFiniteNumber(value);
+    setPostWeightKg(
+      n == null ? null : unitSystem === "imperial" ? lbToKgHydration(n) : n
+    );
+  };
+
+  const handleFluidConsumedChange = (value) => {
+    setFluidConsumedInput(value == null ? "" : String(value));
+    const n = parseFiniteNumber(value);
+    if (n == null) {
+      setFluidConsumedL(null);
+      return;
+    }
+    setFluidConsumedL(
+      unitSystem === "imperial" ? flOzToLiterHydration(n) : n / 1000
+    );
+  };
+
+  const handleUrinePassedChange = (value) => {
+    setUrinePassedInput(value == null ? "" : String(value));
+    const n = parseFiniteNumber(value);
+    if (n == null) {
+      setUrinePassedL(null);
+      return;
+    }
+    setUrinePassedL(
+      unitSystem === "imperial" ? flOzToLiterHydration(n) : n / 1000
+    );
+  };
+
   // Share functionality (two separate shareable card refs, one per mode).
-  const dailyCardRef = React.useRef(null);
-  const exerciseCardRef = React.useRef(null);
+  // The hook-owned refs must be attached to the hidden export cards so
+  // generateImage() can capture them.
   const {
+    shareableCardRef: dailyShareableCardRef,
     generateImage: generateDailyImage,
     generateShareData: generateDailyShareData,
     validateResultForPrivacy: validateDailyResultForPrivacy,
   } = useShareableImage('water-intake-daily');
   const {
+    shareableCardRef: exerciseShareableCardRef,
     generateImage: generateExerciseImage,
     generateShareData: generateExerciseShareData,
     validateResultForPrivacy: validateExerciseResultForPrivacy,
@@ -114,10 +197,6 @@ export default function HydrationCalculator() {
 
   const isAdult = Number.isFinite(age) && age >= 19;
 
-  // Pregnancy and lactation are separate life-stage references; there is no
-  // published combined AI for both together.
-  const combinedLifeStage = isPregnant && isBreastfeeding;
-
   const selectedConditionData = useMemo(
     () => HEALTH_CONDITIONS.filter((c) => selectedConditions.includes(c.id)),
     [selectedConditions]
@@ -128,28 +207,87 @@ export default function HydrationCalculator() {
   );
 
   // ---------- Daily Hydration mode ----------
-  const dailyReference = useMemo(() => {
-    if (!isAdult || combinedLifeStage || !weightKg) return null;
-    if (hasMedicalRestriction) return null;
-    return weightBasedDailyReference(weightKg);
-  }, [isAdult, weightKg, combinedLifeStage, hasMedicalRestriction]);
+  // Pregnancy and breastfeeding use fixed National Academies population
+  // Adequate Intake references (total water from food and beverages) and do
+  // not require body weight. "Both" has no combined numerical recommendation.
+  // An unselected life stage is not treated as "neither": female users must
+  // choose explicitly before a numerical result is displayed.
+  const lifeStageReference = useMemo(
+    () => lifeStageWaterReference(lifeStage),
+    [lifeStage]
+  );
 
-  const dailyReferenceUnits = useMemo(
-    () => (dailyReference ? weightBasedDailyReferenceUnits(weightKg) : null),
-    [dailyReference, weightKg]
+  // Single conditional-result model so no render path can dereference a null
+  // weight-based result. Priority: age eligibility, medical restriction, an
+  // explicit life-stage choice for female users, combined life stage, the
+  // fixed population reference, then the weight-based reference. Each
+  // numerical result carries canonical (unrounded) litres; display units are
+  // derived from that single value.
+  const dailyResult = useMemo(() => {
+    if (!isAdult) return { kind: "age" };
+    if (hasMedicalRestriction) return { kind: "medical" };
+    if (gender === "female" && lifeStage === "") {
+      return { kind: "select-life-stage" };
+    }
+    if (lifeStage === "both") return { kind: "combined" };
+    if (lifeStageReference) {
+      return {
+        kind: "population",
+        reference: lifeStageReference,
+        liters: lifeStageReference.liters,
+      };
+    }
+    const liters = weightBasedDailyLiters(weightKg);
+    if (liters == null) return { kind: "enter-weight" };
+    return { kind: "weight", liters };
+  }, [
+    isAdult,
+    hasMedicalRestriction,
+    gender,
+    lifeStage,
+    lifeStageReference,
+    weightKg,
+  ]);
+
+  // One display formatter feeds the visible result, the shareable preview,
+  // the hidden export card, and the share text so they always agree.
+  const dailyDisplay = useMemo(
+    () =>
+      dailyResult.kind === "weight" || dailyResult.kind === "population"
+        ? dailyWaterDisplay(dailyResult.liters, unitSystem)
+        : null,
+    [dailyResult, unitSystem]
+  );
+
+  // Population Guideline Comparison rows follow the selected unit system.
+  const comparisonRows = useMemo(
+    () =>
+      [
+        { label: "Adult male", liters: ADULT_WATER_AI.male },
+        { label: "Adult female", liters: ADULT_WATER_AI.female },
+        { label: "Pregnancy", liters: ADULT_WATER_AI.pregnancy },
+        { label: "Lactation", liters: ADULT_WATER_AI.lactation },
+      ].map((row) => ({
+        ...row,
+        display: dailyWaterDisplay(row.liters, unitSystem),
+      })),
+    [unitSystem]
   );
 
   const dailyShareResult = useMemo(() => {
-    if (!dailyReferenceUnits || hasMedicalRestriction) return null;
+    if (!isAdult || hasMedicalRestriction || !dailyDisplay) return null;
     return validateDailyResultForPrivacy(
       {
-        value: dailyReferenceUnits.liters,
-        unit: "L/day",
-        alternativeUnits: `${dailyReferenceUnits.ml} ml | ${dailyReferenceUnits.oz} fl oz | ${dailyReferenceUnits.cups} cups`,
+        value: dailyDisplay.value,
+        unit: dailyDisplay.unit,
+        alternativeUnits:
+          dailyDisplay.system === "imperial"
+            ? `${dailyDisplay.litersText} L | ${dailyDisplay.cups} US cups`
+            : `${dailyDisplay.ml} mL | ${dailyDisplay.cups} US cups`,
       },
-      ["age", "weightKg", "gender", "selectedConditions", "isPregnant", "isBreastfeeding"]
+      ["age", "weightKg", "gender", "selectedConditions", "lifeStage"]
     );
-  }, [dailyReferenceUnits, hasMedicalRestriction, validateDailyResultForPrivacy]);
+  }, [dailyDisplay, isAdult, hasMedicalRestriction, validateDailyResultForPrivacy]);
 
   const dailyShareData = useMemo(() => {
     if (!dailyShareResult) return null;
@@ -159,6 +297,12 @@ export default function HydrationCalculator() {
   const handleGenerateDailyImage = async () => {
     if (!dailyShareResult) throw new Error('No results to share');
     return await generateDailyImage();
+  };
+
+  const handleGenderChange = (value) => {
+    setGender(value);
+    // Life-stage selections only apply to female; clear stale state on change.
+    setLifeStage("");
   };
 
   // ---------- Exercise Hydration mode ----------
@@ -174,21 +318,59 @@ export default function HydrationCalculator() {
     });
   }, [preWeightKg, postWeightKg, fluidConsumedL, urinePassedL, exerciseDurationMinutes, hasMedicalRestriction]);
 
+  const exerciseDisplay = useMemo(() => {
+    if (!exerciseResult) return null;
+    const otherSystem = unitSystem === "imperial" ? "metric" : "imperial";
+    return {
+      mass: massChangeDisplay(exerciseResult.bodyMassChangeKg, unitSystem),
+      pct: exerciseResult.bodyMassChangePct,
+      deficit: fluidVolumeDisplay(exerciseResult.remainingDeficitL, unitSystem),
+      deficitAlt: fluidVolumeDisplay(exerciseResult.remainingDeficitL, otherSystem),
+      sweatLoss:
+        exerciseResult.sweatLossL != null
+          ? fluidVolumeDisplay(exerciseResult.sweatLossL, unitSystem)
+          : null,
+      sweatLossAlt:
+        exerciseResult.sweatLossL != null
+          ? fluidVolumeDisplay(exerciseResult.sweatLossL, otherSystem)
+          : null,
+      sweatRate:
+        exerciseResult.sweatRateLph != null
+          ? fluidRateDisplay(exerciseResult.sweatRateLph, unitSystem)
+          : null,
+      rapid: exerciseResult.rapidRehydration
+        ? {
+            lower: fluidVolumeDisplay(exerciseResult.rapidRehydration.lower, unitSystem),
+            upper: fluidVolumeDisplay(exerciseResult.rapidRehydration.upper, unitSystem),
+          }
+        : null,
+      measurementWarning: exerciseResult.measurementWarning,
+    };
+  }, [exerciseResult, unitSystem]);
+
   const exerciseShareResult = useMemo(() => {
-    if (!exerciseResult || hasMedicalRestriction) return null;
+    if (!exerciseDisplay || !exerciseDisplay.deficit || hasMedicalRestriction) {
+      return null;
+    }
     return validateExerciseResultForPrivacy(
       {
-        value: exerciseResult.remainingDeficitL,
-        unit: "L",
+        value: exerciseDisplay.deficit.value,
+        unit: exerciseDisplay.deficit.unit,
         alternativeUnits: [
-          exerciseResult.sweatLossL != null ? `Sweat loss ≈ ${exerciseResult.sweatLossL} L` : null,
-          exerciseResult.sweatRateLph != null ? `Sweat rate ≈ ${exerciseResult.sweatRateLph} L/hour` : null,
-          exerciseResult.rapidRehydration ? `Rapid rehydration ≈ ${exerciseResult.rapidRehydration.lower}–${exerciseResult.rapidRehydration.upper} L` : null,
+          exerciseDisplay.sweatLoss
+            ? `Sweat loss ≈ ${exerciseDisplay.sweatLoss.value} ${exerciseDisplay.sweatLoss.unit}`
+            : null,
+          exerciseDisplay.sweatRate
+            ? `Sweat rate ≈ ${exerciseDisplay.sweatRate.value} ${exerciseDisplay.sweatRate.unit}`
+            : null,
+          exerciseDisplay.rapid
+            ? `Rapid rehydration ≈ ${exerciseDisplay.rapid.lower.value}–${exerciseDisplay.rapid.upper.value} ${exerciseDisplay.rapid.lower.unit}`
+            : null,
         ].filter(Boolean).join(" | "),
       },
       ["preWeightKg", "postWeightKg", "fluidConsumedL", "urinePassedL", "exerciseDurationMinutes", "recoveryWindow", "selectedConditions"]
     );
-  }, [exerciseResult, hasMedicalRestriction, validateExerciseResultForPrivacy]);
+  }, [exerciseDisplay, hasMedicalRestriction, validateExerciseResultForPrivacy]);
 
   const exerciseShareData = useMemo(() => {
     if (!exerciseShareResult) return null;
@@ -252,7 +434,7 @@ export default function HydrationCalculator() {
 
       {/* Unit System Selector */}
       <div className="mb-6 flex justify-center">
-        <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} calculatorType="water-intake" />
+        <UnitToggle unitSystem={unitSystem} onUnitChange={handleUnitChange} calculatorType="water-intake" />
       </div>
 
       {/* ===================== DAILY HYDRATION MODE ===================== */}
@@ -304,7 +486,7 @@ export default function HydrationCalculator() {
                           name="gender"
                           value={g}
                           checked={gender === g}
-                          onChange={(e) => setGender(e.target.value)}
+                          onChange={(e) => handleGenderChange(e.target.value)}
                           className="mr-2 h-4 w-4 text-blue-600"
                         />
                         <span className="capitalize text-sm font-medium">
@@ -318,41 +500,44 @@ export default function HydrationCalculator() {
                 {/* Body weight */}
                 <InputField
                   label={`Body weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-                  value={weightKg == null ? "" : weightKg}
-                  onChange={(value) => setWeightKg(parseFiniteNumber(value))}
+                  value={weightInput}
+                  onChange={handleWeightChange}
                   type="number"
                   placeholder={unitSystem === "metric" ? "70" : "154"}
                   min="1"
                 />
 
-                {/* Life-stage conditions (female only) */}
+                {/* Life-stage selection (female only) */}
                 {gender === "female" && (
-                  <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        checked={isPregnant}
-                        onChange={(e) => setIsPregnant(e.target.checked)}
-                        className="mr-2 h-4 w-4 text-blue-600"
-                      />
-                      <span className="text-sm font-medium">Pregnant</span>
-                    </label>
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        checked={isBreastfeeding}
-                        onChange={(e) => setIsBreastfeeding(e.target.checked)}
-                        className="mr-2 h-4 w-4 text-blue-600"
-                      />
-                      <span className="text-sm font-medium">Breastfeeding</span>
-                    </label>
-                    {combinedLifeStage && (
-                      <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                        Separate pregnancy and lactation references exist; there
-                        is no combined value for this selection.
-                      </p>
-                    )}
-                  </div>
+                  <fieldset className="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
+                    <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      Pregnancy &amp; Breastfeeding
+                    </legend>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Hydration references differ during pregnancy and
+                      breastfeeding. Select the option that applies to you.
+                    </p>
+                    <div className="space-y-2">
+                      {LIFE_STAGE_OPTIONS.map((option) => (
+                        <label
+                          key={option.value}
+                          className="flex items-center cursor-pointer"
+                        >
+                          <input
+                            type="radio"
+                            name="lifeStage"
+                            value={option.value}
+                            checked={lifeStage === option.value}
+                            onChange={() => setLifeStage(option.value)}
+                            className="mr-2 h-4 w-4 text-blue-600"
+                          />
+                          <span className="text-sm font-medium">
+                            {option.label}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                 )}
               </div>
 
@@ -431,7 +616,7 @@ export default function HydrationCalculator() {
                 </div>
               )}
 
-              {hasMedicalRestriction ? (
+              {dailyResult.kind === "medical" && (
                 <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
                   <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
                     General estimate not shown
@@ -442,14 +627,70 @@ export default function HydrationCalculator() {
                     healthcare provider&rsquo;s prescribed fluid allowance.
                   </p>
                 </div>
-              ) : !weightKg ? (
+              )}
+
+              {dailyResult.kind === "select-life-stage" && (
+                <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Select a life stage above to see the applicable daily
+                    hydration reference.
+                  </p>
+                </div>
+              )}
+
+              {dailyResult.kind === "combined" && (
+                <div className="mt-8 rounded-xl bg-amber-50 p-6 text-center ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
+                  <h3 className="mb-2 text-lg font-semibold text-amber-900 dark:text-amber-200">
+                    Individualized Guidance
+                  </h3>
+                  <p className="text-sm text-amber-800 dark:text-amber-300">
+                    Separate pregnancy and breastfeeding references exist, but
+                    there is no combined numerical recommendation for both
+                    together. Follow your healthcare provider&rsquo;s
+                    individualized guidance.
+                  </p>
+                </div>
+              )}
+
+              {dailyResult.kind === "population" && dailyDisplay && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: 0.4 }}
+                  className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                >
+                  <div className="text-center">
+                    <h3 className="mb-4 text-lg font-semibold">
+                      {dailyResult.reference.basis === "pregnancy"
+                        ? "Pregnancy Total-Water Reference"
+                        : "Breastfeeding Total-Water Reference"}
+                    </h3>
+                    <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
+                      {dailyDisplay.value} {dailyDisplay.unit}
+                    </p>
+                    <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                      ≈ {dailyDisplay.ml} mL &middot; ≈ {dailyDisplay.flOz} US fl oz &middot; ≈ {dailyDisplay.cups} US cups
+                    </p>
+                    <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                      National Academies population Adequate Intake for total
+                      water from food and beverages. This population reference
+                      includes water from food and beverages. The weight-based
+                      observational equation is not used for this life stage.
+                    </p>
+                  </div>
+                </motion.div>
+              )}
+
+              {dailyResult.kind === "enter-weight" && (
                 <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
                   <p className="text-sm text-gray-600 dark:text-gray-400">
                     Enter your body weight to see the weight-based daily water
                     reference.
                   </p>
                 </div>
-              ) : (
+              )}
+
+              {dailyResult.kind === "weight" && dailyDisplay && (
                 <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
                   <motion.div
                     initial={{ opacity: 0, y: 20 }}
@@ -462,10 +703,10 @@ export default function HydrationCalculator() {
                         Weight-Based Daily Water Reference
                       </h3>
                       <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                        {dailyReferenceUnits.liters} L/day
+                        {dailyDisplay.value} {dailyDisplay.unit}
                       </p>
                       <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                        ≈ {dailyReferenceUnits.ml} mL &middot; ≈ {dailyReferenceUnits.oz} US fl oz &middot; ≈ {dailyReferenceUnits.cups} US cups
+                        ≈ {dailyDisplay.ml} mL &middot; ≈ {dailyDisplay.flOz} US fl oz &middot; ≈ {dailyDisplay.cups} US cups
                       </p>
                       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                         Includes beverages and water contained in food (adult
@@ -494,28 +735,28 @@ export default function HydrationCalculator() {
                           </tr>
                         </thead>
                         <tbody>
-                          <tr className="border-t border-gray-100 dark:border-gray-700">
-                            <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Adult male</td>
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.male.toFixed(1)} L/day</td>
-                        </tr>
-                        <tr className="border-t border-gray-100 dark:border-gray-700">
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Adult female</td>
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.female.toFixed(1)} L/day</td>
-                        </tr>
-                        <tr className="border-t border-gray-100 dark:border-gray-700">
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Pregnancy</td>
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.pregnancy.toFixed(1)} L/day</td>
-                        </tr>
-                        <tr className="border-t border-gray-100 dark:border-gray-700">
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">Lactation</td>
-                          <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">{ADULT_WATER_AI.lactation.toFixed(1)} L/day</td>
-                          </tr>
+                          {comparisonRows.map((row) => (
+                            <tr
+                              key={row.label}
+                              className="border-t border-gray-100 dark:border-gray-700"
+                            >
+                              <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">
+                                {row.label}
+                              </td>
+                              <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">
+                                {row.display.value} {row.display.unit}
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                         Adequate Intakes for total water from all beverages and
                         food (National Academies, 2005). ICMR&ndash;NIN 2024
-                        provides general drinking-fluid guidance of about 2 L/day
+                        provides general drinking-fluid guidance of{" "}
+                        {unitSystem === "imperial"
+                          ? "about 67.6 US fl oz/day"
+                          : "about 2 L/day"}{" "}
                         for a generally healthy adult. Total water is not the
                         same as a drinking-water target.
                       </p>
@@ -600,8 +841,8 @@ export default function HydrationCalculator() {
 
               <InputField
                 label={`Pre-exercise weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-                value={preWeightKg == null ? "" : preWeightKg}
-                onChange={(value) => setPreWeightKg(parseFiniteNumber(value))}
+                value={preWeightInput}
+                onChange={handlePreWeightChange}
                 type="number"
                 placeholder={unitSystem === "metric" ? "75" : "165"}
                 min="1"
@@ -609,8 +850,8 @@ export default function HydrationCalculator() {
 
               <InputField
                 label={`Post-exercise weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-                value={postWeightKg == null ? "" : postWeightKg}
-                onChange={(value) => setPostWeightKg(parseFiniteNumber(value))}
+                value={postWeightInput}
+                onChange={handlePostWeightChange}
                 type="number"
                 placeholder={unitSystem === "metric" ? "74" : "163"}
                 min="1"
@@ -626,30 +867,18 @@ export default function HydrationCalculator() {
               />
 
               <InputField
-                label="Fluid consumed during exercise (mL)"
-                value={fluidConsumedL == null ? "" : round(fluidConsumedL * 1000, 0)}
-                onChange={(value) =>
-                  setFluidConsumedL(
-                    value == null || value === ""
-                      ? null
-                      : parseFiniteNumber(value) / 1000
-                  )
-                }
+                label={`Fluid consumed during exercise (${unitSystem === "metric" ? "mL" : "US fl oz"})`}
+                value={fluidConsumedInput}
+                onChange={handleFluidConsumedChange}
                 type="number"
-                placeholder="500"
+                placeholder={unitSystem === "metric" ? "500" : "16.9"}
                 min="0"
               />
 
               <InputField
-                label="Urine passed during exercise (mL)"
-                value={urinePassedL == null ? "" : round(urinePassedL * 1000, 0)}
-                onChange={(value) =>
-                  setUrinePassedL(
-                    value == null || value === ""
-                      ? null
-                      : parseFiniteNumber(value) / 1000
-                  )
-                }
+                label={`Urine passed during exercise (${unitSystem === "metric" ? "mL" : "US fl oz"})`}
+                value={urinePassedInput}
+                onChange={handleUrinePassedChange}
                 type="number"
                 placeholder="0"
                 min="0"
@@ -775,11 +1004,11 @@ export default function HydrationCalculator() {
                         Body Mass Change
                       </h3>
                       <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                        {exerciseResult.bodyMassChangeKg === 0
-                          ? "0 kg"
-                          : exerciseResult.bodyMassChangeKg >= 0
-                          ? `+${exerciseResult.bodyMassChangeKg} kg`
-                          : `${exerciseResult.bodyMassChangeKg} kg`}
+                        {exerciseDisplay.mass.value === 0
+                          ? `0 ${exerciseDisplay.mass.unit}`
+                          : exerciseDisplay.mass.value > 0
+                          ? `+${exerciseDisplay.mass.value} ${exerciseDisplay.mass.unit}`
+                          : `${exerciseDisplay.mass.value} ${exerciseDisplay.mass.unit}`}
                       </p>
                       <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
                         {exerciseResult.bodyMassChangePct === 0
@@ -808,10 +1037,10 @@ export default function HydrationCalculator() {
                           Remaining Estimated Fluid Deficit
                         </h3>
                         <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseResult.remainingDeficitL} L
+                          {exerciseDisplay.deficit.value} {exerciseDisplay.deficit.unit}
                         </p>
                         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                          ≈ {exerciseResult.remainingDeficitL * 1000} mL
+                          ≈ {exerciseDisplay.deficitAlt.value} {exerciseDisplay.deficitAlt.unit}
                         </p>
                         <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                           Estimated from acute body mass loss (~1 kg mass
@@ -835,10 +1064,10 @@ export default function HydrationCalculator() {
                           Estimated Sweat Loss
                         </h3>
                         <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseResult.sweatLossL} L
+                          {exerciseDisplay.sweatLoss.value} {exerciseDisplay.sweatLoss.unit}
                         </p>
                         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                          ≈ {exerciseResult.sweatLossL * 1000} mL
+                          ≈ {exerciseDisplay.sweatLossAlt.value} {exerciseDisplay.sweatLossAlt.unit}
                         </p>
                         <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
                           Pre − post weight + fluid consumed − urine passed.
@@ -865,7 +1094,7 @@ export default function HydrationCalculator() {
                           Estimated Sweat Rate
                         </h3>
                         <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseResult.sweatRateLph} L/hour
+                          {exerciseDisplay.sweatRate.value} {exerciseDisplay.sweatRate.unit}
                         </p>
                         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
                           Sweat loss ÷ exercise duration
@@ -891,7 +1120,7 @@ export default function HydrationCalculator() {
                           Conditional Rapid-Rehydration Reference
                         </h3>
                         <p className="text-4xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">
-                          {exerciseResult.rapidRehydration.lower}-{exerciseResult.rapidRehydration.upper} L
+                          {exerciseDisplay.rapid.lower.value}-{exerciseDisplay.rapid.upper.value} {exerciseDisplay.rapid.lower.unit}
                         </p>
                         <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
                           Approx. 125&ndash;150% of remaining fluid deficit for
@@ -916,13 +1145,13 @@ export default function HydrationCalculator() {
       )}
 
       {/* Educational explanation */}
-      {mode === "daily" && dailyReferenceUnits && !hasMedicalRestriction && (
+      {mode === "daily" && dailyResult.kind === "weight" && dailyDisplay && (
         <div className="mt-6">
           <ResultExplanation
             whatItMeans={
               <>
                 The weight-based daily water reference is{" "}
-                {dailyReferenceUnits.liters} L/day ({dailyReferenceUnits.ml}
+                {dailyDisplay.value} {dailyDisplay.unit} ({dailyDisplay.ml}
                 ml), from all beverages and food, based on an observed adult
                 population median of 35.5 mL/kg/day. It is an observational
                 reference, not an individual requirement or drinking-water
@@ -946,6 +1175,43 @@ export default function HydrationCalculator() {
                 restrictions, or those with heart or kidney disease. It is not
                 a minimum intake threshold, a compulsory drinking target, or a
                 medical prescription.
+              </>
+            }
+          />
+        </div>
+      )}
+
+      {mode === "daily" && dailyResult.kind === "population" && dailyDisplay && (
+        <div className="mt-6">
+          <ResultExplanation
+            whatItMeans={
+              <>
+                The{" "}
+                {dailyResult.reference.basis === "pregnancy"
+                  ? "pregnancy"
+                  : "breastfeeding"}{" "}
+                total-water reference is{" "}
+                {dailyDisplay.value} {dailyDisplay.unit}, a National
+                Academies population Adequate Intake that includes water from
+                food and beverages. The weight-based observational equation is
+                not used for this life stage.
+              </>
+            }
+            whyItMatters={
+              <>
+                Adequate hydration supports circulation, temperature regulation,
+                digestion and physical performance, and needs can change during
+                pregnancy and breastfeeding. This is a population reference, not
+                an individual prescription.
+              </>
+            }
+            limitations={
+              <>
+                This reference does not override your healthcare provider&rsquo;s
+                advice, a prescribed fluid restriction, or guidance for heart or
+                kidney disease. There is no combined numerical reference for
+                being both pregnant and breastfeeding; individualized guidance
+                applies.
               </>
             }
           />
@@ -1028,9 +1294,9 @@ export default function HydrationCalculator() {
           <div className="flex justify-center px-2 sm:px-4">
             <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
               <ResultCard
-                ref={dailyCardRef}
                 type="water"
                 value={dailyShareResult.value}
+                unit={dailyShareResult.unit}
                 category="Population reference"
                 subtitle="Includes beverages and food"
                 aspectRatio="square"
@@ -1039,7 +1305,6 @@ export default function HydrationCalculator() {
           </div>
           <div className="text-center mt-6">
             <ShareButton
-              ref={dailyCardRef}
               onGenerateImage={handleGenerateDailyImage}
               shareData={dailyShareData}
               variant="secondary"
@@ -1062,9 +1327,9 @@ export default function HydrationCalculator() {
           <div className="flex justify-center px-2 sm:px-4">
             <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
               <ResultCard
-                ref={exerciseCardRef}
                 type="water"
                 value={exerciseShareResult.value}
+                unit={exerciseShareResult.unit}
                 category="Exercise hydration"
                 subtitle={exerciseShareResult.alternativeUnits}
                 aspectRatio="square"
@@ -1073,7 +1338,6 @@ export default function HydrationCalculator() {
           </div>
           <div className="text-center mt-6">
             <ShareButton
-              ref={exerciseCardRef}
               onGenerateImage={handleGenerateExerciseImage}
               shareData={exerciseShareData}
               variant="secondary"
@@ -1087,9 +1351,10 @@ export default function HydrationCalculator() {
       {dailyShareResult && (
         <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
           <ResultCard
-            ref={dailyCardRef}
+            ref={dailyShareableCardRef}
             type="water"
             value={dailyShareResult.value}
+            unit={dailyShareResult.unit}
             category="Population reference"
             subtitle="Includes beverages and food"
             aspectRatio="square"
@@ -1099,9 +1364,10 @@ export default function HydrationCalculator() {
       {exerciseShareResult && (
         <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
           <ResultCard
-            ref={exerciseCardRef}
+            ref={exerciseShareableCardRef}
             type="water"
             value={exerciseShareResult.value}
+            unit={exerciseShareResult.unit}
             category="Exercise hydration"
             subtitle={exerciseShareResult.alternativeUnits}
             aspectRatio="square"

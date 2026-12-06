@@ -173,21 +173,17 @@ test.describe("Shareable PNG export — all seven calculators", () => {
 });
 
 test.describe("Share semantics & unit normalization", () => {
-  test("BMI youth share is blocked", async ({ page }) => {
+  test("BMI share is blocked until adult eligibility is confirmed", async ({ page }) => {
     await page.goto("/bmi");
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Height (cm)").fill("175");
-    // Age left blank → no share preview.
+    // Exact-age input was replaced by the adult eligibility confirmation:
+    // without it there is no adult share preview.
     await expect(
       page.getByRole("heading", { name: "Your Shareable Result" })
     ).not.toBeVisible();
 
-    await page.getByLabel("Age").fill("16");
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
-
-    await page.getByLabel("Age").fill("30");
+    await page.locator("#bmi-eligibility").check();
     await expect(
       page.getByRole("heading", { name: "Your Shareable Result" })
     ).toBeVisible();

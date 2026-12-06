@@ -35,7 +35,8 @@ export const useShareableImage = (calculatorType) => {
       shareableCardRef.current.style.width = '320px';
       shareableCardRef.current.style.height = '320px';
       
-      const dataUrl = await toPng(shareableCardRef.current, {
+      try {
+        const dataUrl = await toPng(shareableCardRef.current, {
         quality,
         pixelRatio,
         backgroundColor,
@@ -46,14 +47,15 @@ export const useShareableImage = (calculatorType) => {
         }
       });
 
-      // Restore original styles
-      Object.assign(shareableCardRef.current.style, originalStyle);
+        // Convert data URL to blob
+        const response = await fetch(dataUrl);
+        const blob = await response.blob();
 
-      // Convert data URL to blob
-      const response = await fetch(dataUrl);
-      const blob = await response.blob();
-      
-      return blob;
+        return blob;
+      } finally {
+        // Always restore the original styles, even when generation fails.
+        Object.assign(shareableCardRef.current.style, originalStyle);
+      }
     } catch (error) {
       console.error('Error generating shareable image:', error);
       throw error;
@@ -62,13 +64,20 @@ export const useShareableImage = (calculatorType) => {
 
   const generateShareData = useCallback((result, customMessage = '') => {
     const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
-    const calculatorPath = `/${calculatorType}`;
+    // Hydration share variants all point at the single calculator route.
+    const CALCULATOR_PATHS = {
+      'water-intake-daily': '/water-intake',
+      'water-intake-exercise': '/water-intake',
+    };
+    const calculatorPath = CALCULATOR_PATHS[calculatorType] || `/${calculatorType}`;
     
     // Explicit calculator title mapping. Keeps route compatibility (/ideal-weight
     // is not renamed) while never exposing legacy route terminology in shares.
     const CALCULATOR_TITLES = {
       'ideal-weight': 'NutriSculpt Reference Weight Result',
       'water-intake': 'NutriSculpt Water Intake Result',
+      'water-intake-daily': 'NutriSculpt Water Intake Result',
+      'water-intake-exercise': 'NutriSculpt Water Intake Result',
     };
     const defaultTitle = `NutriSculpt ${calculatorType.charAt(0).toUpperCase() + calculatorType.slice(1)} Calculator Result`;
 
@@ -109,7 +118,11 @@ export const useShareableImage = (calculatorType) => {
           shareText = `Explore a weight-for-height reference: ${result.value} ${result.unit}. Learn more with NutriSculpt!`;
           break;
         case 'water-intake':
-          shareText = `General hydration reference: ${result.value} L/day total water (all beverages and food). Explore hydration guidance with NutriSculpt!`;
+        case 'water-intake-daily':
+          shareText = `General hydration reference: ${result.value} ${result.unit} total water (all beverages and food). Explore hydration guidance with NutriSculpt!`;
+          break;
+        case 'water-intake-exercise':
+          shareText = `My exercise hydration result: estimated remaining fluid deficit ${result.value} ${result.unit}. Explore your exercise hydration with NutriSculpt!`;
           break;
         default:
           shareText = `Check out my fitness calculation results! Calculate yours with NutriSculpt!`;

@@ -1,13 +1,12 @@
 import { test, expect } from "@playwright/test";
 import * as fs from "fs";
-import * as path from "path";
 
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
+const fillWaterDaily = async (page, { weightKg = 70, sex = "male", unit = "kg" }) => {
   await page.getByLabel("I am 19 years of age or older.").click();
   await page.locator(`input[name="gender"][value="${sex}"]`).click();
-  await page.getByLabel(`Body weight (kg)`).fill(String(weightKg));
+  await page.getByLabel(`Body weight (${unit})`).fill(String(weightKg));
 };
 
 const fillWaterExercise = async (page, {
@@ -26,36 +25,52 @@ const fillWaterExercise = async (page, {
   await page.getByLabel("Urine passed during exercise (mL)").fill(String(urinePassedMl));
 };
 
-const verifyPngBuffer = (buffer) => {
+// Download the PNG through the real share menu and verify the saved file is
+// an actual PNG (not a screenshot of the card).
+const downloadPng = async (page) => {
+  await page.getByRole("button", { name: /Share Result/i }).click();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Download Image/i }).click();
+  const download = await downloadPromise;
+  const path = await download.path();
+  expect(path).toBeTruthy();
+  expect(download.suggestedFilename()).toMatch(/\.png$/);
+  const buffer = fs.readFileSync(path!);
   expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
   expect(buffer.length).toBeGreaterThan(5000); // Real PNGs should be larger
-  return buffer;
+  await expect(page.getByRole("button", { name: /Share Result/i })).toBeVisible({ timeout: 5000 });
 };
 
-test.describe("Hydration Calculator PNG verification (via screenshot)", () => {
-  test("Daily: captures valid PNG from visible shareable card", async ({ page }) => {
+test.describe("Hydration Calculator PNG download verification", () => {
+  test("Daily: downloads a valid PNG (Metric)", async ({ page }) => {
     await page.goto("/water-intake");
     await page.waitForLoadState("networkidle");
 
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
     await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible({ timeout: 10000 });
 
-    // Capture the visible shareable card
-    const card = page.locator('[data-shareable-card="true"]').first();
-    await expect(card).toBeVisible();
-    
-    const buffer = await card.screenshot({ type: "png" });
-    verifyPngBuffer(buffer);
-
-    const tmpPath = path.join(__dirname, "..", "tmp", `daily-hydration-${Date.now()}.png`);
-    fs.writeFileSync(tmpPath, buffer);
-    console.log(`Daily PNG saved to: ${tmpPath} (${buffer.length} bytes)`);
+    await downloadPng(page);
   });
 
-  test("Exercise: captures valid PNG from visible shareable card", async ({ page }) => {
+  test("Daily: downloads a valid PNG (Imperial)", async ({ page }) => {
     await page.goto("/water-intake");
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Exercise Hydration/ }).click();
+    await page.getByRole("button", { name: /Imperial/ }).click();
+
+    await fillWaterDaily(page, { weightKg: 154.3, sex: "male", unit: "lbs" });
+    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible({ timeout: 10000 });
+    const card = page.locator('[data-shareable-card]').first();
+    await expect(card).toContainText("US fl oz/day");
+
+    await downloadPng(page);
+  });
+
+  test("Exercise: downloads a valid PNG (Metric)", async ({ page }) => {
+    await page.goto("/water-intake");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Exercise Hydration & Recovery" }).click();
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(300);
 
@@ -69,15 +84,27 @@ test.describe("Hydration Calculator PNG verification (via screenshot)", () => {
 
     await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible({ timeout: 10000 });
 
-    // Capture the visible shareable card
-    const card = page.locator('[data-shareable-card="true"]').first();
-    await expect(card).toBeVisible();
-    
-    const buffer = await card.screenshot({ type: "png" });
-    verifyPngBuffer(buffer);
+    await downloadPng(page);
+  });
 
-    const tmpPath = path.join(__dirname, "..", "tmp", `exercise-hydration-${Date.now()}.png`);
-    fs.writeFileSync(tmpPath, buffer);
-    console.log(`Exercise PNG saved to: ${tmpPath} (${buffer.length} bytes)`);
+  test("Exercise: downloads a valid PNG (Imperial)", async ({ page }) => {
+    await page.goto("/water-intake");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /Imperial/ }).click();
+    await page.getByRole("button", { name: "Exercise Hydration & Recovery" }).click();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(300);
+
+    await page.getByLabel("Pre-exercise weight (lbs)").fill("165.3");
+    await page.getByLabel("Post-exercise weight (lbs)").fill("163.1");
+    await page.getByLabel("Exercise duration (minutes)").fill("60");
+    await page.getByLabel("Fluid consumed during exercise (US fl oz)").fill("16.9");
+    await page.getByLabel("Urine passed during exercise (US fl oz)").fill("0");
+
+    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible({ timeout: 10000 });
+    const card = page.locator('[data-shareable-card]').first();
+    await expect(card).toContainText("US fl oz");
+
+    await downloadPng(page);
   });
 });

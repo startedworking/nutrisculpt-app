@@ -66,6 +66,13 @@ function TransformationForm() {
   const [heightIn, setHeightIn] = useState("");
 
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (unitSystem !== "imperial" || canonical.heightCm == null) return;
+    const { ft, inches } = cmToFeetInches(canonical.heightCm);
+    setHeightFt((prev) => (prev === "" ? String(ft) : prev));
+    setHeightIn((prev) => (prev === "" ? String(round1(inches)) : prev));
+  }, [unitSystem, canonical.heightCm]);
   const [errors, setErrors] = useState({});
   const [selectedServiceCategory, setSelectedServiceCategory] = useState("");
 
@@ -178,7 +185,7 @@ function TransformationForm() {
     setHeightFt(value);
     const ft = parseFloat(value);
     const inVal = parseFloat(heightIn);
-    if (value === "" || heightIn === "" || !Number.isFinite(ft) || !Number.isFinite(inVal)) {
+    if (value === "" || heightIn === "" || !Number.isFinite(ft) || !Number.isFinite(inVal) || !Number.isInteger(ft) || ft < 0) {
       setCanonical((p) => ({ ...p, heightCm: null }));
       return;
     }
@@ -189,7 +196,7 @@ function TransformationForm() {
     setHeightIn(value);
     const ft = parseFloat(heightFt);
     const inVal = parseFloat(value);
-    if (heightFt === "" || value === "" || !Number.isFinite(ft) || !Number.isFinite(inVal)) {
+    if (heightFt === "" || value === "" || !Number.isFinite(ft) || !Number.isFinite(inVal) || inVal < 0 || inVal >= 12) {
       setCanonical((p) => ({ ...p, heightCm: null }));
       return;
     }
@@ -626,7 +633,7 @@ function TransformationForm() {
                   htmlFor="transformation-height"
                   className="block text-sm font-medium text-gray-700 dark:text-gray-300"
                 >
-                  Height {unitSystem === "metric" ? "(cm)" : "(feet)"}
+                  Height
                 </label>
                 {unitSystem === "metric" ? (
                   <input
@@ -645,12 +652,14 @@ function TransformationForm() {
                   />
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="transformation-height-ft">Feet (ft)</label>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300" htmlFor="transformation-height-in">Inches (in)</label>
                     <input
                       ref={heightFtRef}
                       id="transformation-height-ft"
                       type="number"
                       name="heightFt"
-                      value={heightImperialFt}
+                      value={heightFt}
                       onChange={(e) => handleHeightFtChange(e.target.value)}
                       min="0"
                       step="1"
@@ -664,7 +673,7 @@ function TransformationForm() {
                       id="transformation-height-in"
                       type="number"
                       name="heightIn"
-                      value={heightImperialIn}
+                      value={heightIn}
                       onChange={(e) => handleHeightInChange(e.target.value)}
                       min="0"
                       max="11"
