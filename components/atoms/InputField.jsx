@@ -1,5 +1,6 @@
 "use client";
-import React, { useEffect, useRef, useId } from "react";
+import React, { useId } from "react";
+import numericInputs from "./numericInputs.module.css";
 
 const InputField = ({
   label,
@@ -18,29 +19,11 @@ const InputField = ({
   const inputId = inputIdProp || `input-${generatedId}`;
   const labelId = `${inputId}-label`;
   const hasVisibleLabel = label && label.trim().length > 0;
-  const inputRef = useRef(null);
-
-  // Native wheel listener that blurs a focused number input on wheel.
-  // Blurring removes focus so the browser's native number-input wheel
-  // increment/decrement does not fire. The wheel event is NOT cancelled, so
-  // normal page scrolling continues. React's synthetic onWheel runs too late
-  // to stop the native behaviour, so we attach a native listener directly.
-  useEffect(() => {
-    const el = inputRef.current;
-    if (!el || el.type !== "number") return;
-
-    const handleWheel = () => {
-      el.blur();
-    };
-
-    el.addEventListener("wheel", handleWheel, { passive: true });
-    return () => {
-      el.removeEventListener("wheel", handleWheel, { passive: true });
-    };
-  }, []);
+  const isNumeric = type === "number";
+  const numericInputMode = Number.isInteger(Number(step)) ? "numeric" : "decimal";
 
   return (
-    <div>
+    <div className={isNumeric ? numericInputs.scope : undefined}>
       {hasVisibleLabel && (
         <label
           htmlFor={inputId}
@@ -51,9 +34,9 @@ const InputField = ({
         </label>
       )}
       <input
-        ref={inputRef}
         id={inputId}
         type={type}
+        inputMode={isNumeric ? numericInputMode : undefined}
         min={min}
         step={step}
         value={value ?? ""}

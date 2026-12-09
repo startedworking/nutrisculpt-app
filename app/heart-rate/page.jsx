@@ -1058,57 +1058,15 @@ export default function HeartRateZoneCalculator() {
               medications, cardiovascular conditions, pregnancy, and
               clinician-prescribed exercise limits can make predicted ranges
               unreliable; in those cases, clinician-guided targets or perceived
-              exertion may be more appropriate. Standard zones do not identify
-              lactate thresholds, VO₂max boundaries, or a fat-burning
-              requirement, and no single zone guarantees fat loss.
+              exertion may be more appropriate. Stress and other factors can
+              affect heart rate readings, and no heart-rate monitor makes an
+              age-predicted maximum heart rate equation more accurate. Standard
+              zones do not identify lactate thresholds, VO₂max boundaries, or a
+              fat-burning requirement, and no single zone guarantees fat loss.
             </>
           }
         />
       </div>
-
-      {/* Tips Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.8 }}
-        className="mt-8 rounded-xl bg-gradient-to-r from-red-50 to-orange-50 p-6 dark:from-red-900/20 dark:to-orange-900/20"
-      >
-        <h3 className="mb-4 text-lg font-semibold text-center">
-          ❤️ Heart Rate Training Tips
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-2">
-            <h4 className="font-medium text-red-600 dark:text-red-400">
-              Getting Started:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• A reliable heart-rate monitor can help track heart rate during exercise, but it does not make an age-predicted HRmax equation more accurate.</li>
-              <li>• Start with lower zones and progress</li>
-              <li>• Allow time for adaptation</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-orange-600 dark:text-orange-400">
-              During Training:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Stay within your target zone</li>
-              <li>• Listen to your body</li>
-              <li>• Include recovery periods</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-yellow-600 dark:text-yellow-400">
-              Important Notes:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Factors like stress affect HR</li>
-              <li>• Medication can influence readings</li>
-              <li>• Consult professionals if needed</li>
-            </ul>
-          </div>
-        </div>
-      </motion.div>
 
       {/* Health Disclaimer */}
       <div className="mt-6">

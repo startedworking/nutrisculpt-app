@@ -8,8 +8,9 @@ const fillByLabel = async (page, label, value) => {
   const byLabel = page.getByLabel(label);
   if ((await byLabel.count()) > 0) {
     const el = byLabel.first();
-    const tag = await el.evaluate((n) => n.tagName);
-    if (tag === "SELECT") await el.selectOption(value);
+    const kind = await el.evaluate((n) => n instanceof HTMLInputElement ? n.type : n.tagName);
+    if (kind === "SELECT") await el.selectOption(value);
+    else if (kind === "checkbox") await el.setChecked(value === "true");
     else await el.fill(value);
     return;
   }
@@ -103,7 +104,7 @@ test.describe("Shareable PNG export — all seven calculators", () => {
     await verifyPngExport({
       page,
       calculator: "bmi",
-      inputs: { "Weight (kg)": "80", "Height (cm)": "175", Age: "30" },
+      inputs: { "Weight (kg)": "80", "Height (cm)": "175", "I am 20 years of age or older.": "true" },
     });
   });
 
@@ -157,8 +158,9 @@ test.describe("Shareable PNG export — all seven calculators", () => {
       page,
       calculator: "water-intake",
       inputs: {
-        Age: "25",
+        "I am 19 years of age or older.": "true",
         "Sex Used by Reference": "male",
+        "Body weight (kg)": "70",
       },
     });
   });
@@ -246,7 +248,7 @@ test.describe("Share semantics & unit normalization", () => {
     await page.goto("/bmi");
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Height (cm)").fill("175");
-    await page.getByLabel("Age").fill("30");
+    await page.getByLabel("I am 20 years of age or older.").check();
 
     const card = page.locator('[data-shareable-card]').first();
     const cardText = await card.textContent();

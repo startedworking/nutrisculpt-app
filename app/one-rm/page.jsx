@@ -4,6 +4,7 @@
 import React, { useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import InputField from "@/components/atoms/InputField";
+import numericInputs from "@/components/atoms/numericInputs.module.css";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
 import ResultCard from "@/components/atoms/ResultCard";
@@ -564,7 +565,7 @@ export default function OneRMCalculator() {
               Choose a percentage of your estimated 1RM. 70% is an initial
               calculator setting, not a recommended training intensity.
             </p>
-            <div className="flex items-center justify-center gap-4">
+            <div className={`${numericInputs.scope} flex items-center justify-center gap-4`}>
               <input
                 type="range"
                 min="30"
@@ -577,6 +578,7 @@ export default function OneRMCalculator() {
               />
               <input
                 type="number"
+                inputMode="numeric"
                 min="30"
                 max="100"
                 step="1"

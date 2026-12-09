@@ -246,10 +246,11 @@ export default function CalorieCalculator() {
             <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
           </div>
 
-          <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-            {/* Basic Information */}
-            <div className="space-y-4">
-              <h3 className="text-lg font-semibold">Basic Information</h3>
+          <h3 className="mb-4 text-lg font-semibold">Basic Information</h3>
+
+          <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
+            {/* Left column: sex and age */}
+            <div className="min-w-0 space-y-4">
 
               {/* Gender Selection */}
               <div>
@@ -298,27 +299,27 @@ export default function CalorieCalculator() {
                 unit="years"
               />
 
+            </div>
+
+            {/* Right column: weight and height */}
+            <div className="min-w-0 space-y-4">
               {/* Weight */}
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <InputField
-                    label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-                    value={displayValue(
-                      unitSystem === "metric" ? weight.kg : weight.lb,
-                    )}
-                    onChange={(value) =>
-                      handleWeightChange(
-                        value,
-                        unitSystem === "metric" ? "kg" : "lb",
-                      )
-                    }
-                    type="number"
-                    placeholder={unitSystem === "metric" ? "70" : "154"}
-                    min="1"
-                    unit={unitSystem === "metric" ? "kg" : "lb"}
-                  />
-                </div>
-              </div>
+              <InputField
+                label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
+                value={displayValue(
+                  unitSystem === "metric" ? weight.kg : weight.lb,
+                )}
+                onChange={(value) =>
+                  handleWeightChange(
+                    value,
+                    unitSystem === "metric" ? "kg" : "lb",
+                  )
+                }
+                type="number"
+                placeholder={unitSystem === "metric" ? "70" : "154"}
+                min="1"
+                unit={unitSystem === "metric" ? "kg" : "lb"}
+              />
 
               {/* Height */}
               {unitSystem === "metric" ? (
@@ -332,58 +333,43 @@ export default function CalorieCalculator() {
                   unit="cm"
                 />
               ) : (
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <InputField
-                      label="Height (ft)"
-                      value={displayValue(height.ft)}
-                      onChange={(value) => handleHeightChange(value, "ft")}
-                      type="number"
-                      placeholder="5"
-                      min="1"
-                      unit="ft"
-                    />
-                  </div>
-                  <div className="flex-1">
-                    <InputField
-                      label="Height (in)"
-                      value={displayValue(height.in)}
-                      onChange={(value) => handleHeightChange(value, "in")}
-                      type="number"
-                      placeholder="7"
-                      min="0"
-                      max="11"
-                      unit="in"
-                    />
+                <div>
+                  <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Height
+                  </p>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <InputField
+                        label="Height (ft)"
+                        value={displayValue(height.ft)}
+                        onChange={(value) => handleHeightChange(value, "ft")}
+                        type="number"
+                        placeholder="5"
+                        min="1"
+                        unit="ft"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <InputField
+                        label="Height (in)"
+                        value={displayValue(height.in)}
+                        onChange={(value) => handleHeightChange(value, "in")}
+                        type="number"
+                        placeholder="7"
+                        min="0"
+                        max="11"
+                        unit="in"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
             </div>
-            {/* Equation explanation */}
-            <div className="mt-6">
-              <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:ring-blue-900/40">
-                <p className="font-medium mb-1">Mifflin–St Jeor Equation</p>
-                <p className="text-sm">
-                  Mifflin–St Jeor estimates resting energy expenditure (RMR/REE),
-                  not basal metabolic rate (BMR):{" "}
-                  RMR = 10 × weight + 6.25 × height − 5 × age + sex coefficient.
-                  The sex coefficient is{" "}
-                  <span className="font-semibold">{sexCoefficient}</span>{" "}
-                  for {sexCoefficientLabel}. This is a biological variable in
-                  the published equation, not a statement about gender identity.
-                  Results are population-level estimates.
-                </p>
-                <p className="mt-2 text-sm">
-                  Estimated maintenance energy uses the 2023 National Academies
-                  Dietary Reference Intakes adult Estimated Energy Requirement
-                  (EER) equation at your selected activity category.
-                </p>
-              </div>
-            </div>
+          </div>
 
-              {/* Activity & Goals */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Activity & Goals</h3>
+          {/* Activity & Goals — full width */}
+          <div className="mt-6 w-full">
+                <h3 className="mb-4 text-lg font-semibold">Activity & Goals</h3>
 
                 {/* Physical Activity Level (PAL) */}
                 <div>
@@ -437,6 +423,30 @@ export default function CalorieCalculator() {
                   </p>
                 )}
               </div>
+          </div>
+
+          {/* Understanding the Calculation Methods — full-width information panel */}
+          <div className="mt-6 w-full">
+            <h3 className="mb-4 text-lg font-semibold">
+              Understanding the Calculation Methods
+            </h3>
+            <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:ring-blue-900/40">
+              <p className="font-medium mb-1">Mifflin–St Jeor Equation</p>
+              <p className="text-sm">
+                Mifflin–St Jeor estimates resting energy expenditure (RMR/REE),
+                not basal metabolic rate (BMR):{" "}
+                RMR = 10 × weight + 6.25 × height − 5 × age + sex coefficient.
+                The sex coefficient is{" "}
+                <span className="font-semibold">{sexCoefficient}</span>{" "}
+                for {sexCoefficientLabel}. This is a biological variable in
+                the published equation, not a statement about gender identity.
+                Results are population-level estimates.
+              </p>
+              <p className="mt-2 text-sm">
+                Estimated maintenance energy uses the 2023 National Academies
+                Dietary Reference Intakes adult Estimated Energy Requirement
+                (EER) equation at your selected activity category.
+              </p>
             </div>
           </div>
 

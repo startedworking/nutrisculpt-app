@@ -1,0 +1,11 @@
+.scope input[type="number"] {
+  appearance: textfield;
+}
+
+/* Hiding the spin controls also prevents wheel stepping in Chromium. */
+.scope input[type="number"]::-webkit-inner-spin-button,
+.scope input[type="number"]::-webkit-outer-spin-button {
+  display: none;
+  appearance: none;
+  margin: 0;
+}
