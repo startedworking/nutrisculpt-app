@@ -35,3 +35,12 @@ Use the focused `tests/transformation-snapshot-7c.spec.ts` with Chromium and the
 ## 7E handover
 
 The owner approved the 20-file Batch 7 commit inventory from the local 7D-5A evidence report and authorized the consolidated commit and push to `origin/dev`. The next planned stage is essential homepage work, including shared navigation at 768px, subject to separate owner authorization. The public Transformation URL, Firefox and WebKit coverage, physical-device checks and controlled-release verification remain outstanding. Production release requires separate authorization.
+
+## Stage 2 homepage · 9A–9E
+
+- Batch 7 was committed and pushed to `origin/dev` as `a256492368af32591bfa669b69c22832036ed6a1`. The owner authorized Stage 2 local homepage and navigation work on that base.
+- The homepage now leads with the brand hero and an illustrative Snapshot, followed by Meet Your Coach, Who We Help, Services, Approach, the optional fitness journey, coaching formats and Expert Connect. The existing routes and referral context remain in use.
+- The reusable local photo frame supports approved hero, coach and service imagery. The current hero uses the official logo and services use their category icons. Authentic client experiences await approved content.
+- Before the header change, a 768px Chromium capture measured the top row at 64px and the wrapped Expert Connect control at 76px. The new header uses compact navigation below 1024px, removes the broken Testimonials destination and supports keyboard and pointer dismissal.
+- Stage 2 local verification is complete. Build `MKbaOIJ6QwumMe_NKX6wo` is running at `http://localhost:3000`. Chromium passed 59 focused tests and Mobile Chrome emulation passed 12. The six widths in both themes showed zero horizontal overflow and no clipped header controls.
+- The local report `STAGE-2-HOMEPAGE-CONSOLIDATED-EVIDENCE.md` records the 15-file proposed commit inventory, verification, captures and remaining release requirements. The smallest next step is owner review of the page and coach copy. Approved photography and authentic client experiences can follow when supplied. Stage 2 remains unstaged and Stage 3 requires separate authorization.

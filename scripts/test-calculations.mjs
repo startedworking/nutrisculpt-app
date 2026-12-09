@@ -407,7 +407,7 @@ test("isSafeBackHref allows transformation and homepage", () => {
   assert.ok(isSafeBackHref("/"));
   assert.ok(isSafeBackHref("/#services"));
   assert.ok(isSafeBackHref("/#approach"));
-  assert.ok(isSafeBackHref("/#testimonials"));
+  assert.ok(!isSafeBackHref("/#testimonials"));
   assert.ok(isSafeBackHref("/#contact"));
 });
 

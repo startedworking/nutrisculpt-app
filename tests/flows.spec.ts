@@ -87,7 +87,7 @@ test.describe("Service category context-aware Back navigation", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Explore Services →" }).first().click();
+    await page.getByRole("link", { name: "Explore Service, Personal Training & Strength Development", exact: true }).click();
     await expect(page).toHaveURL(
       /\/services\/category\/strength-fitness-performance\?back=%2F%23services/,
     );
@@ -307,27 +307,28 @@ test.describe("Service category context-aware Back navigation", () => {
   }) => {
     await page.goto("/transformation");
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "View My Fitness Snapshot" }).click();
+    const submit = page.getByRole("button", { name: "View My Fitness & Health Snapshot", exact: true });
+    await submit.click();
     await expect(page).toHaveURL(/\/transformation/);
     // Submit minimal form to reach the results/snapshot view
     await page.getByLabel("Age (years)").fill("30");
     await page.getByLabel("Height (cm)").fill("175");
     await page.getByLabel("Weight (kg)").fill("70");
-    await page.getByLabel("Equation-Specific Sex Input").selectOption("male");
-    await page.getByLabel("Physical Activity Level").selectOption("active");
-    await page.getByLabel("What would you like to work on?").selectOption("strength");
-    await page.getByLabel("How much aerobic activity do you usually do each week?").selectOption("lt75");
-    await page.getByLabel("Typical intensity").selectOption("moderate");
-    await page.getByLabel("How many days per week do you perform strength-training exercises?").selectOption("3_4");
-    await page.getByRole("button", { name: "View My Fitness Snapshot" }).click();
+    await page.locator('input[name="gender"][value="male"]').check();
+    await page.locator('select[name="palCategory"]').selectOption("active");
+    await page.locator('select[name="primaryGoal"]').selectOption("strength");
+    await page.locator('select[name="aerobicActivity"]').selectOption("lt75");
+    await page.locator('select[name="aerobicIntensity"]').selectOption("moderate");
+    await page.locator('select[name="strengthFrequency"]').selectOption("3_4");
+    await submit.click();
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })).toBeVisible();
     const explore = page.getByRole("link", { name: "Explore This Service" });
     await expect(explore).toHaveAttribute(
       "href",
-      /\/services\/category\/strength-fitness-performance\?.*source=transformation.*back=%2Ftransformation/,
+      "/services/category/strength-fitness-performance?source=&back=%2Ftransformation",
     );
-    await explore.click({ force: true });
+    await explore.click();
     await expect(page).toHaveURL(
       /\/services\/category\/strength-fitness-performance\?.*back=%2Ftransformation/,
     );

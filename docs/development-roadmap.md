@@ -12,4 +12,4 @@ This order was specified in the 7D-4D handover. The [development state](developm
 
 Stage 1 local verification and owner review do not authorize a release. The [owner release decisions](owner-release-decisions.md), [legal review](owner-legal-review.md) and [release checklist](controlled-release-checklist.md) govern separate approvals.
 
-The 7D-5 handover is the end of the authorized Batch 7 implementation scope. Review the proposed source commit and resolve material verification findings before authorizing the applicable Git and release actions. Stage 2 is the next planned implementation stage after Batch 7. It requires separate authorization and includes the shared navigation wrapping observed at 768px.
+Batch 7 closed with the eligibility correction in 7D-5A and the authorized 7E commit to `origin/dev`. The owner authorized Stage 2 as a local homepage and navigation checkpoint. The next action after verification is owner review of the homepage and proposed commit inventory. Stage 3 requires separate authorization.

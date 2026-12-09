@@ -85,6 +85,9 @@ function ExpertConnectForm() {
     : initialCategory !== "not-sure"
       ? "service-category"
       : "direct";
+  const [backPath, backAnchor] = backHref.split("#");
+  const backQuery = new URLSearchParams({ serviceReturnTo, source });
+  const backTarget = `${backPath}?${backQuery}${backAnchor ? `#${backAnchor}` : ""}`;
 
   const [form, setForm] = useState({
     fullName: "",
@@ -272,7 +275,7 @@ function ExpertConnectForm() {
       <div className="mx-auto max-w-2xl">
         <div className="mb-6">
           <Link
-            href={`${backHref}?serviceReturnTo=${encodeURIComponent(serviceReturnTo)}&source=${encodeURIComponent(source)}`}
+            href={backTarget}
             className="text-blue-600 hover:underline dark:text-blue-400"
           >
             ← Back

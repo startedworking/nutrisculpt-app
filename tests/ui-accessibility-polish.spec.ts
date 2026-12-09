@@ -18,18 +18,18 @@ test.describe("UI, copy & accessibility polish", () => {
     await expect(page.getByRole("link", { name: /Start Your Transformation/ })).toBeVisible();
     // Scope to hero section to avoid multiple "Explore Services" matches
     const hero = page.locator("#hero");
-    await expect(hero.getByRole("link", { name: /Explore Services/ })).toBeVisible();
+    await expect(hero.getByRole("link", { name: /Explore Our Services/ })).toBeVisible();
   });
 
   // 2. Header keyboard navigation
   test("header calculator dropdown keyboard accessible", async ({ page }) => {
     await page.goto("/");
-    const isMobile = (await page.viewportSize()).width < 768;
+    const isMobile = await page.getByLabel("Toggle menu").isVisible();
 
     if (isMobile) {
       // On mobile, calculator links are in the mobile menu
       await page.getByLabel("Toggle menu").click();
-      const mobileMenu = page.locator("header .border-t.md\\:hidden");
+      const mobileMenu = page.getByRole("navigation", { name: "Mobile navigation" });
       await expect(mobileMenu.getByRole("link", { name: /BMI Calculator/ })).toBeVisible();
       await page.getByLabel("Toggle menu").click();
     } else {
@@ -52,11 +52,11 @@ test.describe("UI, copy & accessibility polish", () => {
   // 3. Header calculator dropdown has all seven calculators
   test("header calculator dropdown has all seven calculators", async ({ page }) => {
     await page.goto("/");
-    const isMobile = (await page.viewportSize()).width < 768;
+    const isMobile = await page.getByLabel("Toggle menu").isVisible();
 
     if (isMobile) {
       await page.getByLabel("Toggle menu").click();
-      const mobileMenu = page.locator("header .border-t.md\\:hidden");
+      const mobileMenu = page.getByRole("navigation", { name: "Mobile navigation" });
       await expect(mobileMenu.getByRole("link", { name: /BMI Calculator/ })).toBeVisible();
       await expect(mobileMenu.getByRole("link", { name: /Calorie Calculator/ })).toBeVisible();
       await expect(mobileMenu.getByRole("link", { name: /Macro Calculator/ })).toBeVisible();
@@ -79,11 +79,11 @@ test.describe("UI, copy & accessibility polish", () => {
   // 4. Header Expert Connect CTA routes correctly
   test("header connect to an expert routes correctly", async ({ page }) => {
     await page.goto("/");
-    const isMobile = (await page.viewportSize()).width < 768;
+    const isMobile = await page.getByLabel("Toggle menu").isVisible();
 
     if (isMobile) {
       await page.getByLabel("Toggle menu").click();
-      const mobileMenu = page.locator("header .border-t.md\\:hidden");
+      const mobileMenu = page.getByRole("navigation", { name: "Mobile navigation" });
       const expertLink = mobileMenu.getByRole("link", { name: /Connect to an Expert/ });
       await expect(expertLink).toHaveAttribute("href", /expert-connect\?source=homepage/);
     } else {
@@ -112,8 +112,8 @@ test.describe("UI, copy & accessibility polish", () => {
     // Open mobile menu
     await page.getByLabel("Toggle menu").click();
 
-    // Mobile menu container (md:hidden div with border-t)
-    const mobileMenu = page.locator("header .border-t.md\\:hidden");
+    // The compact menu exposes a named navigation landmark.
+    const mobileMenu = page.getByRole("navigation", { name: "Mobile navigation" });
     await expect(mobileMenu).toBeVisible();
     await expect(mobileMenu.getByRole("link", { name: /^Services$/ })).toBeVisible();
     await expect(mobileMenu.getByRole("link", { name: /^Our Approach$/ })).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("UI, copy & accessibility polish", () => {
   // 11. Calculator inputs have proper labels
   test("bmi calculator inputs have proper labels", async ({ page }) => {
     await page.goto("/bmi");
-    await expect(page.getByLabel(/Age/)).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "I am 20 years of age or older." })).toBeVisible();
     await expect(page.getByLabel(/Height \(cm\)/)).toBeVisible();
     await expect(page.getByLabel(/Weight \(kg\)/)).toBeVisible();
     // BMI calculator doesn't require gender input
@@ -228,7 +228,7 @@ test.describe("UI, copy & accessibility polish", () => {
   // 15. Share button keyboard accessible
   test("share button keyboard accessible on bmi page", async ({ page }) => {
     await page.goto("/bmi");
-    await page.getByLabel(/Age/).fill("30");
+    await page.getByRole("checkbox", { name: "I am 20 years of age or older." }).check();
     await page.getByLabel(/Height \(cm\)/).fill("175");
     await page.getByLabel(/Weight \(kg\)/).fill("70");
 

@@ -1,33 +1,26 @@
 import Link from "next/link";
-import { motion } from "framer-motion";
 
 const ContactSection = () => {
   return (
     <section
       id="contact"
-      className="bg-blue-600 py-20 text-white dark:bg-blue-500"
+      aria-labelledby="homepage-contact-title"
+      className="scroll-mt-24 bg-blue-800 py-14 text-white dark:bg-blue-950 sm:py-16"
     >
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        whileInView={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.8 }}
-        className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8"
-      >
-        <h3 className="text-3xl font-bold">Connect to an Expert</h3>
-        <p className="mt-4">
-          Discuss your fitness goals and explore the coaching options that fit
-          your circumstances.
-        </p>
-
-        <div className="mt-6 flex justify-center">
-          <Link
-            href="/expert-connect?source=homepage&back=%2F%23contact"
-            className="rounded-lg bg-white px-8 py-3 font-bold text-blue-700 shadow transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-600"
-          >
-            Connect to an Expert
-          </Link>
+      <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+        <div>
+          <h2 id="homepage-contact-title" className="text-3xl font-bold tracking-tight sm:text-4xl">Connect to an Expert</h2>
+          <p className="mt-3 max-w-lg leading-relaxed text-blue-100">
+            Share what you want to work on, ask about coaching formats and explore a next step that fits your circumstances.
+          </p>
         </div>
-      </motion.div>
+        <Link
+          href="/expert-connect?source=homepage&back=%2F%23contact"
+          className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-white px-6 py-3 font-semibold text-blue-900 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        >
+          Connect to an Expert
+        </Link>
+      </div>
     </section>
   );
 };

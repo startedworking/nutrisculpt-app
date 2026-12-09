@@ -141,7 +141,7 @@ export const SERVICE_CATEGORIES = [
 
 export const QUALIFICATIONS = [
   {
-    name: "ACSM Certified Personal Trainer (CPT)",
+    name: "ACSM Certified Personal Trainer (CPT) course",
     status: "Course completed",
   },
   {
@@ -149,8 +149,8 @@ export const QUALIFICATIONS = [
     status: "Earned (ACSM-accredited)",
   },
   {
-    name: "NSCA Strength & Conditioning qualification",
-    status: "Currently pursuing",
+    name: "NSCA Strength & Conditioning education",
+    status: "Planned education",
     note: "Not yet completed",
   },
 ];

@@ -1,340 +1,273 @@
-﻿"use client";
-
-import ContactSection from "@/components/atoms/ContactUs";
-import {
-  SERVICE_CATEGORIES,
-  CATEGORY_ICONS,
-  QUALIFICATIONS,
-} from "@/constants/services";
+import Image from "next/image";
+import Link from "next/link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
-  faDumbbell,
+  faArrowRight,
+  faBolt,
+  faCheck,
   faHeartPulse,
   faPersonWalking,
-  faBook,
-  faChartLine,
+  faRulerCombined,
 } from "@fortawesome/free-solid-svg-icons";
-import Link from "next/link";
-import { motion } from "framer-motion";
-import { useReducedMotion } from "@/hooks/useReducedMotion";
+import ContactSection from "@/components/atoms/ContactUs";
+import HomepageMedia from "@/components/atoms/HomepageMedia";
+import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
 
-const Home = () => {
-  const reduced = useReducedMotion();
+const container = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+const heading = "text-3xl font-bold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-4xl";
+const body = "leading-relaxed text-slate-600 dark:text-slate-300";
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300";
+const primary = `inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg bg-blue-700 px-5 py-3 text-center text-sm font-semibold text-white hover:bg-blue-800 ${focus}`;
+const secondary = `inline-flex min-h-12 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-3 text-center text-sm font-semibold text-slate-900 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800 ${focus}`;
+
+const snapshotCategories = [
+  { title: "Body Measurements", detail: "See your measurements in context with screening references.", icon: faRulerCombined, tone: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200", value: "22.9", unit: "kg/m²", metric: "Body mass index" },
+  { title: "Physical Activity", detail: "Compare your reported aerobic and strength activity with general guidance.", icon: faPersonWalking, tone: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200", value: "180", unit: "min/week", metric: "Moderate activity" },
+  { title: "Energy & Nutrition", detail: "Review eligible estimates for energy, macros and total water.", icon: faBolt, tone: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200", value: "2,647", unit: "kcal/day", metric: "Estimated maintenance energy" },
+  { title: "Exercise Intensity", detail: "Explore estimated heart-rate ranges and ways to gauge effort.", icon: faHeartPulse, tone: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200", value: "117–135", unit: "bpm", metric: "Estimated moderate intensity" },
+];
+
+const audiences = [
+  ["General fitness", "Build a sustainable, well-rounded exercise habit."],
+  ["Strength development", "Work on strength with progressive resistance training."],
+  ["Movement & posture", "Work on mobility, alignment and everyday movement."],
+  ["Health-focused exercise", "Exercise programming that accounts for individual health considerations."],
+  ["Athletic performance", "Strength and conditioning for sport-specific goals."],
+  ["Fitness education", "Learn exercise technique and how to train independently."],
+  ["Senior Citizens", "Age-appropriate training for strength and independence."],
+  ["Special populations", "Exercise support that complements appropriate medical care."],
+];
+
+const principles = [
+  ["Individualized goals", "Programmes built around your abilities, needs and stage of life."],
+  ["Thoughtful exercise selection", "Movements chosen for their relevance to your goals and circumstances."],
+  ["Progressive training", "Adjustments to your programme as you develop your capabilities."],
+  ["Coaching and accountability", "Guidance to help you practise consistently and build confidence."],
+  ["Practical fitness education", "Learn how to make informed decisions about your own training."],
+];
+
+const journey = [
+  ["Understand your starting point", "Complete your Fitness & Health Snapshot if you would like an overview."],
+  ["Discuss your goals", "Explore your individual requirements with NutriSculpt."],
+  ["Develop your approach", "Establish appropriate exercise goals and programming."],
+  ["Train, learn and progress", "Develop your capabilities, knowledge and confidence."],
+];
+
+const formats = [
+  ["In-person one-to-one coaching", "Personalized training sessions with guidance and real-time feedback on technique."],
+  ["Online coaching", "Virtual one-to-one sessions with live feedback and customized programming."],
+  ["Fitness Assessments & Consultations", "Individual assessment to understand your goals and movement needs."],
+  ["Individualized programming", "Workout plans with progression tracking tailored to you."],
+];
+
+function HomeHero({ photo }) {
   return (
-    <main className="w-full">
-      {/* A. Hero */}
-      <section id="hero" className="relative bg-white py-24 dark:bg-gray-900 overflow-hidden">
-        <div className="absolute top-0 right-0 w-[600px] h-[600px] -translate-x-1/2 translate-y-[-25%] rounded-full bg-blue-500/10 dark:bg-blue-900/20 blur-[120px] -z-10"></div>
-        <div className="absolute bottom-0 right-0 w-[400px] h-[400px] -translate-x-1/4 translate-y-[10%] rounded-full bg-blue-500/5 dark:bg-blue-900/5 -z-10"></div>
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <div className="mx-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-semibold uppercase tracking-wider mb-8">
-              SCIENCE-INFORMED FITNESS &amp; EXERCISE COACHING
+    <section id="hero" aria-labelledby="hero-title" className="overflow-hidden bg-gradient-to-br from-white via-white to-blue-50 py-12 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950 sm:py-16 lg:py-20">
+      <div className={`${container} grid items-center gap-9 lg:grid-cols-[1.18fr_1fr] lg:gap-12`}>
+        <div>
+          <h1 id="hero-title" className="max-w-3xl text-[clamp(2.65rem,6.3vw,5rem)] font-bold leading-[1.04] tracking-[-0.055em] text-slate-950 dark:text-white">
+            Nourishing Bodies &amp; <span className="text-blue-700 dark:text-blue-300">Sculpting Greatness.</span>
+          </h1>
+          <p className={`mt-6 max-w-lg text-lg sm:text-xl ${body}`}>Personalized exercise coaching for strength, movement, health and long-term fitness.</p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/transformation" aria-describedby="transformation-cta-description" className={primary}>
+              Start Your Transformation
+              <FontAwesomeIcon icon={faArrowRight} className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link href="/#services" className={secondary}>Explore Our Services</Link>
+          </div>
+          <p id="transformation-cta-description" className={`mt-3 text-sm ${body}`}>Get your personalized Fitness &amp; Health Snapshot.</p>
+        </div>
+        <HomepageMedia photo={photo} sizes="(min-width: 1024px) 44vw, 100vw" priority className="aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.15]">
+          <div aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-600 via-blue-800 to-slate-950">
+            <div className="absolute h-[115%] aspect-square rounded-full border border-white/25" />
+            <div className="absolute h-[88%] aspect-square rounded-full border border-white/30" />
+            <div className="absolute h-[63%] aspect-square rounded-full border border-white/35 bg-blue-100/10" />
+            <div className="absolute bottom-0 left-0 right-0 h-px bg-white/50" />
+            <div className="relative grid aspect-square h-[42%] place-items-center rounded-2xl bg-white shadow-2xl sm:rounded-3xl">
+              <Image src="/logo.jpeg" alt="" width={144} height={144} sizes="(min-width: 1024px) 120px, 90px" priority className="h-auto w-[76%]" />
             </div>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 dark:text-white leading-tight mb-6">
-              Nourishing Bodies &amp; Sculpting Greatness
-            </h1>
-            <p className="text-xl text-gray-600 dark:text-gray-300 mb-8 font-medium leading-relaxed">
-              Evidence-informed coaching for strength, health and movement.
-            </p>
-            <p className="text-base text-gray-600 dark:text-gray-400 mb-10 leading-relaxed max-w-lg mx-auto">
-              Personalized exercise coaching to support your strength,
-              health-focused fitness, movement, and performance goals—built
-              around your abilities, needs, and stage of life.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-              <motion.a
-                href="/transformation"
-                className="rounded-lg bg-blue-600 px-8 py-4 font-bold text-white shadow-lg transition hover:bg-blue-700"
-                whileHover={reduced ? {} : { scale: 1.02 }}
-              >
-                Start Your Transformation
-              </motion.a>
-              <Link
-                href="/#services"
-                className="rounded-lg border border-gray-200 dark:border-gray-700 px-8 py-4 font-bold text-gray-900 dark:text-white shadow-sm transition hover:bg-gray-50 dark:hover:bg-gray-800"
-              >
-                Explore Services
-              </Link>
-            </div>
-            <p className="mt-10 text-sm text-gray-500 dark:text-gray-400 max-w-lg mx-auto leading-relaxed">
-              Begin by exploring your fitness metrics with our comprehensive
-              calculators.
-            </p>
           </div>
-        </div>
-      </section>
-
-      {/* B. Who We Help */}
-      <section id="who-we-help" className="bg-gray-50 py-16 dark:bg-gray-800">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              Who We Help
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              NutriSculpt works with people at every stage of life pursuing
-              general fitness, strength, movement, health-focused exercise, and
-              performance goals.
-            </p>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                label: "General fitness",
-                text: "Building a sustainable, well-rounded exercise habit.",
-              },
-              {
-                label: "Strength development",
-                text: "Progressive training to get stronger safely.",
-              },
-              {
-                label: "Movement & posture",
-                text: "Improving mobility, alignment, and everyday function.",
-              },
-              {
-                label: "Health-focused exercise",
-                text: "Individualized programming for health considerations.",
-              },
-              {
-                label: "Athletic performance",
-                text: "Sport-specific conditioning for performance goals.",
-              },
-              {
-                label: "Fitness education",
-                text: "Learning to train independently with confidence.",
-              },
-              {
-                label: "Senior Citizens",
-                text: "Age-appropriate training for strength and independence.",
-              },
-              {
-                label: "Special populations",
-                text: "Exercise support complementary to medical care.",
-              },
-            ].map((item, index) => (
-              <motion.div
-                key={item.label}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 10 }}
-                whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.08 }}
-                className="rounded-lg bg-white p-6 border border-gray-200 dark:border-gray-700 dark:bg-gray-800 text-center"
-              >
-                <h4 className="font-bold text-gray-900 dark:text-white mb-2">
-                  {item.label}
-                </h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {item.text}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* C. Our Services */}
-      <section id="services" className="bg-white py-20 dark:bg-gray-900">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              Our Services
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              Five core categories. Each organizes related services so you can
-              find the right approach for your goals.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-6">
-            {SERVICE_CATEGORIES.map((category, index) => (
-              <motion.div
-                key={category.slug}
-                initial={
-                  reduced ? { opacity: 1 } : { scale: 0.95, opacity: 0 }
-                }
-                whileInView={reduced
-                  ? { opacity: 1 }
-                  : { scale: 1, opacity: 1 }}
-                transition={{ duration: 0.6, delay: index * 0.1 }}
-                className={`flex h-full min-h-[22rem] flex-col rounded-lg border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 lg:col-span-2 ${
-                  index === 3 ? "lg:col-start-2" : ""
-                } ${index === 4 ? "sm:col-span-2 sm:w-[calc(50%-1rem)] sm:justify-self-center lg:col-span-2 lg:w-auto lg:justify-self-stretch" : ""}`}
-              >
-                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                  <FontAwesomeIcon
-                    icon={CATEGORY_ICONS[category.icon]}
-                    className="h-6 w-6"
-                  />
-                </div>
-                <h3 className="mb-2 min-h-[3.5rem] text-center text-xl font-bold text-gray-900 dark:text-white">
-                  {category.title}
-                </h3>
-                <p className="mb-6 flex-1 text-center text-gray-600 dark:text-gray-400">
-                  {category.shortDescription}
-                </p>
-                <Link
-                  href={`/services/category/${category.slug}?back=${encodeURIComponent("/#services")}`}
-                  className="mt-auto block w-full rounded-lg bg-blue-600 px-4 py-2.5 text-center font-semibold text-white shadow transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
-                >
-                  Explore Services →
-                </Link>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* D. The NutriSculpt Approach */}
-      <section id="approach" className="bg-gray-50 py-16 dark:bg-gray-800">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              The NutriSculpt Approach
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              Individualized goals, thoughtful exercise selection, progressive
-              training, coaching, and practical education.
-            </p>
-          </div>
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-5">
-            {[
-              {
-                title: "Individualized goals",
-                text: "Programming built around your abilities, needs, and stage of life.",
-                icon: faChartLine,
-              },
-              {
-                title: "Thoughtful exercise selection",
-                text: "Every movement chosen for purpose, safety, and relevance to your goals.",
-                icon: faDumbbell,
-              },
-              {
-                title: "Progressive training",
-                text: "Structured progression so you keep improving over time.",
-                icon: faHeartPulse,
-              },
-              {
-                title: "Coaching and accountability",
-                text: "Ongoing guidance to help you stay consistent and confident.",
-                icon: faPersonWalking,
-              },
-              {
-                title: "Practical fitness education",
-                text: "Knowledge to train independently and manage your own journey.",
-                icon: faBook,
-              },
-            ].map((item, index) => (
-              <motion.div
-                key={item.title}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 10 }}
-                whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.08 }}
-                className="rounded-lg bg-white p-6 border border-gray-200 dark:border-gray-700 dark:bg-gray-800 text-center"
-              >
-                <div className="w-10 h-10 rounded bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-4">
-                  <FontAwesomeIcon icon={item.icon} className="h-5 w-5" />
-                </div>
-                <h4 className="font-bold text-gray-900 dark:text-white mb-2">
-                  {item.title}
-                </h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                  {item.text}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* E. Qualifications & Experience */}
-      <section id="qualifications" className="bg-white py-20 dark:bg-gray-900">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              Qualifications &amp; Experience
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              Credentials you can trust, stated accurately.
-            </p>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-3 lg:grid-cols-3">
-            {QUALIFICATIONS.map((q, index) => (
-              <motion.div
-                key={q.name}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 10 }}
-                whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.08 }}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white p-6 dark:bg-gray-800 text-center"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400 mb-3">
-                  {q.status}
-                </p>
-                <h4 className="font-bold text-gray-900 dark:text-white mb-2">
-                  {q.name}
-                </h4>
-                {q.note && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400 italic">
-                    {q.note}
-                  </p>
-                )}
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* F. How We Work With You */}
-      <section id="how-we-work" className="bg-gray-50 py-16 dark:bg-gray-800">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
-              How We Work With You
-            </h2>
-            <p className="text-gray-600 dark:text-gray-400">
-              Flexible coaching options built around your life.
-            </p>
-          </div>
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              {
-                title: "In-person one-to-one coaching",
-                text: "Personalized training sessions with expert guidance and real-time form correction.",
-              },
-              {
-                title: "Online coaching",
-                text: "Virtual 1-1 sessions with live feedback and customized programming, anywhere.",
-              },
-              {
-                title: "Fitness Assessments & Consultations",
-                text: "Individualized assessment to understand your goals and movement needs.",
-              },
-              {
-                title: "Individualized programming",
-                text: "Custom workout plans with progression tracking tailored to you.",
-              },
-            ].map((item, index) => (
-              <motion.div
-                key={item.title}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, y: 10 }}
-                whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.08 }}
-                className="rounded-lg bg-white p-6 border border-gray-200 dark:border-gray-700 dark:bg-gray-800 text-center"
-              >
-                <h4 className="font-bold text-gray-900 dark:text-white mb-3">
-                  {item.title}
-                </h4>
-                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                  {item.text}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-      {/* G. Testimonials + enquiry CTA */}
-      {/* Removed unverified testimonials pending owner verification */}
-      <ContactSection />
-    </main>
+        </HomepageMedia>
+      </div>
+    </section>
   );
-};
+}
 
-export default Home;
+function SnapshotFeature() {
+  return (
+    <section id="fitness-health-snapshot" aria-labelledby="snapshot-title" className="scroll-mt-24 bg-slate-50 py-14 dark:bg-slate-900 sm:py-20">
+      <div className={`${container} grid items-center gap-9 lg:grid-cols-[1fr_1fr] lg:gap-14`}>
+        <div>
+          <h2 id="snapshot-title" className={heading}>Discover Your Fitness &amp; Health Snapshot</h2>
+          <p className={`mt-4 max-w-prose ${body}`}>Bring together your fitness measurements, activity habits and estimated nutrition requirements in one comprehensive overview.</p>
+          <ul className="mt-7 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+            {snapshotCategories.map(({ title, detail, icon, tone }) => (
+              <li key={title} className="flex items-start gap-3">
+                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tone}`}>
+                  <FontAwesomeIcon icon={icon} className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="font-semibold text-slate-950 dark:text-white">{title}</h3>
+                  <p className={`mt-1 text-sm ${body}`}>{detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className={`mt-7 text-sm ${body}`}>No account required. Download a PDF or customize a shareable image, with control over which results to include.</p>
+          <Link href="/transformation" className={`mt-4 ${primary}`}>Get My Fitness &amp; Health Snapshot</Link>
+        </div>
+        <figure className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-md shadow-blue-900/5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+          <figcaption className="mb-4 border-b border-slate-200 pb-4 dark:border-slate-700">
+            <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">Illustrative preview</p>
+            <p className="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-white">Fitness &amp; Health Snapshot</p>
+          </figcaption>
+          <dl className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {snapshotCategories.map(({ metric, value, unit, icon, tone }) => (
+              <div key={metric} className="min-w-0 rounded-xl border border-slate-200 px-2.5 py-3 dark:border-slate-700 dark:bg-slate-900 sm:p-4">
+                <dt className="flex flex-col items-start gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 sm:text-sm">
+                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${tone}`}>
+                    <FontAwesomeIcon icon={icon} className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  {metric}
+                </dt>
+                <dd className="mt-1.5 text-xl font-bold leading-tight tracking-tight tabular-nums text-slate-950 dark:text-white sm:text-2xl">
+                  {value} <span className="inline-block text-xs font-medium tracking-normal text-slate-600 dark:text-slate-300">{unit}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className={`mt-3 text-xs ${body}`}>Example values for illustration.</p>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+function MeetYourCoach({ photo }) {
+  return (
+    <section id="qualifications" aria-labelledby="coach-title" className="scroll-mt-24 bg-white py-14 dark:bg-slate-950 sm:py-20">
+      <div className={`${container} grid items-start gap-9 lg:grid-cols-2 lg:gap-16`}>
+        <div>
+          <h2 id="coach-title" className={heading}>Meet Your Coach</h2>
+          <p className="mt-3 text-xl font-semibold text-blue-800 dark:text-blue-300">Ankit Yadav</p>
+          {photo && <HomepageMedia photo={photo} sizes="(min-width: 1024px) 40vw, 100vw" className="mt-5 aspect-[4/3] max-w-md rounded-2xl bg-slate-100 dark:bg-slate-900" />}
+          <p className={`mt-5 max-w-prose ${body}`}>My approach to fitness is built around understanding individuals, applying exercise science and helping people develop the confidence to move and train independently.</p>
+          <p className="mt-5 max-w-prose border-l-2 border-blue-700 pl-4 leading-relaxed text-slate-800 dark:border-blue-400 dark:text-slate-100">I believe fitness should be adapted to the person, rather than expecting every person to adapt to the same fitness programme.</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-900 sm:p-7">
+          <h3 className="text-lg font-semibold text-slate-950 dark:text-white">Qualifications and education</h3>
+          <dl className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+            {QUALIFICATIONS.map(({ name, status, note }) => (
+              <div key={name} className="py-3.5">
+                <dt className="font-semibold text-slate-950 dark:text-white">{name}</dt>
+                <dd className={`mt-1 text-sm ${body}`}>{status}{note && ` · ${note}`}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ServiceCard({ category }) {
+  return (
+    <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+      <HomepageMedia photo={category.photo} sizes="(min-width: 1024px) 28vw, (min-width: 640px) 45vw, 100vw" className={category.photo ? "mb-4 aspect-[16/9] rounded-xl" : "mb-4 grid h-12 w-12 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"}>
+        <FontAwesomeIcon icon={CATEGORY_ICONS[category.icon]} className="h-5 w-5" aria-hidden="true" />
+      </HomepageMedia>
+      <h3 className="text-lg font-bold leading-snug text-slate-950 dark:text-white">{category.title}</h3>
+      <p className={`mb-5 mt-2 flex-1 text-sm ${body}`}>{category.description}</p>
+      <Link href={`/services/category/${category.slug}?back=%2F%23services`} aria-label={`Explore Service, ${category.title}`} className={`mt-auto w-full ${primary}`}>
+        Explore Service <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
+      </Link>
+    </article>
+  );
+}
+
+export default function Home() {
+  return (
+    <>
+      <HomeHero />
+      <SnapshotFeature />
+      <MeetYourCoach />
+
+      <section id="who-we-help" aria-labelledby="audience-title" className="bg-slate-50 py-14 dark:bg-slate-900 sm:py-20">
+        <div className={`${container} grid gap-6 lg:grid-cols-[1fr_2fr] lg:gap-12`}>
+          <div>
+            <h2 id="audience-title" className={heading}>Who We Help</h2>
+            <p className={`mt-4 max-w-md ${body}`}>Coaching for people at different stages of life, from building a regular exercise habit to pursuing specific performance goals.</p>
+          </div>
+          <dl className="grid gap-x-7 sm:grid-cols-2">
+            {audiences.map(([title, detail]) => (
+              <div key={title} className="border-t border-slate-200 py-3 dark:border-slate-700">
+                <dt className="font-semibold text-slate-950 dark:text-white">{title}</dt>
+                <dd className={`mt-1 text-sm ${body}`}>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <section id="services" aria-labelledby="services-title" className="scroll-mt-24 bg-white py-14 dark:bg-slate-950 sm:py-20">
+        <div className={container}>
+          <h2 id="services-title" className={heading}>Our Services</h2>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
+            {SERVICE_CATEGORIES.map((category, index) => (
+              <li key={category.slug} className={`lg:col-span-2 ${index === 3 ? "lg:col-start-2" : ""} ${index === 4 ? "sm:col-span-2 sm:w-[calc(50%_-_0.625rem)] sm:justify-self-center lg:w-full" : ""}`}>
+                <ServiceCard category={category} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="approach" aria-labelledby="approach-title" className="scroll-mt-24 bg-slate-900 py-14 text-white dark:bg-slate-800 sm:py-20">
+        <div className={`${container} grid gap-8 lg:grid-cols-[1fr_1.35fr] lg:gap-16`}>
+          <h2 id="approach-title" className="max-w-md text-3xl font-bold tracking-tight sm:text-4xl">The NutriSculpt Approach</h2>
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {principles.map(([title, detail]) => (
+              <li key={title} className="flex items-start gap-3">
+                <FontAwesomeIcon icon={faCheck} className="mt-1 h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
+                <div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm leading-relaxed text-slate-300">{detail}</p></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section id="fitness-journey" aria-labelledby="journey-title" className="bg-blue-50 py-14 dark:bg-slate-900 sm:py-20">
+        <div className={container}>
+          <h2 id="journey-title" className={heading}>Your Journey with NutriSculpt</h2>
+          <p className={`mt-4 max-w-prose ${body}`}>The Snapshot is optional. You can contact NutriSculpt at any point to discuss your goals.</p>
+          <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {journey.map(([title, detail], index) => (
+              <li key={title} className="border-t border-blue-300 pt-4 dark:border-blue-800">
+                <span aria-hidden="true" className="text-sm font-bold text-blue-800 dark:text-blue-300">{index + 1}.</span>
+                <h3 className="mt-2 font-semibold text-slate-950 dark:text-white">{title}</h3>
+                <p className={`mt-1 text-sm ${body}`}>{detail}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section id="how-we-work" aria-labelledby="formats-title" className="bg-white py-14 dark:bg-slate-950 sm:py-20">
+        <div className={`${container} grid gap-6 lg:grid-cols-[1fr_1.65fr] lg:gap-12`}>
+          <h2 id="formats-title" className={heading}>How We Work With You</h2>
+          <dl className="grid gap-x-6 sm:grid-cols-2">
+            {formats.map(([title, detail]) => (
+              <div key={title} className="border-t border-slate-200 py-3.5 dark:border-slate-700">
+                <dt className="font-semibold text-slate-950 dark:text-white">{title}</dt>
+                <dd className={`mt-1 text-sm ${body}`}>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <ContactSection />
+    </>
+  );
+}
