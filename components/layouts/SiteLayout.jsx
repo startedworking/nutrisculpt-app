@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import Header from "@/components/atoms/Header";
 import Footer from "@/components/atoms/Footer";
+import { clearSnapshotHandoff } from "@/lib/snapshot-attachment-handoff";
 
 const LEGAL_LINKS = [
   { label: "Privacy Notice", href: "/privacy-policy" },
@@ -15,6 +16,12 @@ const SiteLayout = ({ children }) => {
   const [darkMode, setDarkMode] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+
+  useEffect(() => {
+    if (pathname !== "/expert-connect") clearSnapshotHandoff();
+    window.addEventListener("pagehide", clearSnapshotHandoff);
+    return () => window.removeEventListener("pagehide", clearSnapshotHandoff);
+  }, [pathname]);
 
   useEffect(() => {
     const saved = localStorage.getItem("darkMode");

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { ENQUIRY_CATEGORY_ALLOWLIST } from "../constants/services.js";
 import { makeSubmissionFingerprint } from "../lib/enquiries.js";
-import { runExpiryTests, runRollbackTests, runSubmissionTests } from "./enquiries-neon-cases.mjs";
+import {
+  runExpiryTests, runRollbackTests, runSnapshotAttachmentCases, runSubmissionTests, SNAPSHOT_ATTACHMENT_FIXTURE,
+} from "./enquiries-neon-cases.mjs";
 import { runConcurrencyTests, startTestApi } from "./enquiries-neon-http.mjs";
 import {
   applyProtectionSchema,
@@ -10,6 +12,7 @@ import {
   connectTestTarget,
   ensureBaseSchema,
   inspectProtectionSchema,
+  inspectSnapshotSchema,
   TestTargetError,
 } from "./enquiries-neon-target.mjs";
 
@@ -140,14 +143,19 @@ function describeError(error) {
 
 async function main() {
   const [mode, ...extraArguments] = process.argv.slice(2);
-  if (!new Set(["--setup", "--test"]).has(mode) || extraArguments.length) {
-    console.error("Use --setup for isolated schema checks or --test for the integration scenarios.");
+  if (!new Set(["--setup", "--test", "--test-snapshot-before-004", "--test-snapshot", "--check-snapshot-schema"]).has(mode) || extraArguments.length) {
+    console.error("Use --setup, --test, --test-snapshot-before-004, --test-snapshot or --check-snapshot-schema against a verified isolated test target.");
     process.exitCode = 1;
     return;
   }
 
   const { sql, connectionString, branchId, host, database } = await connectTestTarget();
   console.info(`Verified isolated Neon target ${branchId} at ${host}/${database}`);
+  if (mode === "--check-snapshot-schema") {
+    await inspectSnapshotSchema(sql);
+    console.info("Migration 004 columns, primary key, cascading foreign key and v1 check constraint verified.");
+    return;
+  }
   const fingerprintSecret = randomBytes(32).toString("hex");
   const fixtures = createFixtures(fingerprintSecret);
   let passed = 0;
@@ -162,7 +170,8 @@ async function main() {
       return result;
     } catch (error) {
       failed += 1;
-      console.error(`FAIL ${label}. ${describeError(error)}`);
+      console.error(`FAIL ${label}`);
+      console.error(describeError(error));
       throw error;
     }
   }
@@ -200,13 +209,31 @@ async function main() {
           throw new TestTargetError("Run the guarded --setup against this test branch first.");
         }
       });
-      api = await openApi({ webhook: true });
-      await runSubmissionTests({ sql, api, fixtures, check });
-      const concurrency = await runConcurrencyTests({ sql, connectionString, api, fixtures, check });
-      if (concurrency) console.info(`Observed contention ${JSON.stringify(concurrency)}`);
-      await runRollbackTests({ sql, api, fixtures, check });
-      await runExpiryTests({ sql, api, fixtures, check });
-      await runIpTests({ sql, api, openApi, fixtures, check });
+      if (mode === "--test") {
+        api = await openApi({ webhook: true });
+        await runSubmissionTests({ sql, api, fixtures, check });
+        const concurrency = await runConcurrencyTests({ sql, connectionString, api, fixtures, check });
+        if (concurrency) console.info(`Observed contention ${JSON.stringify(concurrency)}`);
+        await runRollbackTests({ sql, api, fixtures, check });
+        await runExpiryTests({ sql, api, fixtures, check });
+        await runIpTests({ sql, api, openApi, fixtures, check });
+      } else {
+        const beforeMigration = mode === "--test-snapshot-before-004";
+        const [{ ready }] = await sql`SELECT to_regclass('public.enquiry_snapshot_attachments') IS NOT NULL AS ready`;
+        if (ready === beforeMigration) {
+          throw new TestTargetError(beforeMigration ? "This scenario requires an isolated target without migration 004." : "Migration 004 must be separately authorized and applied to the isolated target first.");
+        }
+        api = await openApi({ webhook: true, snapshotAttachments: true });
+        await runSnapshotAttachmentCases({ sql, api, openApi, fixtures, check, beforeMigration });
+        if (!beforeMigration) {
+          const attachmentFixtures = {
+            ...fixtures,
+            make: (label, overrides) => fixtures.make(label, { ...overrides, snapshotAttachment: SNAPSHOT_ATTACHMENT_FIXTURE }),
+          };
+          const concurrency = await runConcurrencyTests({ sql, connectionString, api, fixtures: attachmentFixtures, check });
+          if (concurrency) console.info(`Observed attachment contention ${JSON.stringify(concurrency)}`);
+        }
+      }
     }
   } finally {
     try {

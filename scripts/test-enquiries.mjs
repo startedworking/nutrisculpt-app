@@ -11,6 +11,7 @@ import {
 } from "../constants/services.js";
 import { isValidCalculatorSource } from "../lib/back-link-security.mjs";
 import { getDatabaseConfig, __setSqlForTesting, __clearSqlForTesting } from "../lib/db.js";
+import { normalizeSnapshotAttachment } from "../lib/snapshot-attachment.mjs";
 
 // Configure local fixtures before importing the storage module, which reads
 // the data path at import time. Keep this suite offline even with inherited credentials.
@@ -727,6 +728,65 @@ test("a failed database batch propagates the error and retries the same lock key
   await assert.rejects(createEnquiryDb(VALID_PAYLOAD, STORAGE_OPTIONS), { code: "23514" });
   assert.equal(calls.length, 1, "failure must not trigger another insert outside the batch");
   const retry = await createEnquiryDb(VALID_PAYLOAD, STORAGE_OPTIONS);
+  assert.equal(retry.id, STORAGE_ROW.id);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].body.queries.slice(0, 2), calls[1].body.queries.slice(0, 2));
+});
+
+const SNAPSHOT_ATTACHMENT = {
+  version: 1, acknowledged: true, unitSystem: "metric", sections: { body: { bmi: 22.9, waistRatio: 0.48 } },
+};
+
+test("attachment persists in the same transaction and only the new enquiry ID can associate it", async (t) => {
+  const calls = useNeonHttpMock(t, (body) => outcomeResponse(body, "created", STORAGE_ROW));
+  const created = await createEnquiry(VALID_PAYLOAD, { ...STORAGE_OPTIONS, snapshotAttachment: SNAPSHOT_ATTACHMENT });
+  assert.equal(created.id, STORAGE_ROW.id);
+  assert.equal(Object.hasOwn(created, "snapshotAttachment"), false);
+  assert.equal(calls.length, 1);
+  const [{ body: { queries }, headers }] = calls;
+  assert.equal(headers["Neon-Batch-Isolation-Level"], "ReadCommitted");
+  const [, , enquiry, savingAttachment, cleanup] = queries;
+  assert.equal(queries.length, 5);
+  assert.match(savingAttachment.query, /INSERT INTO enquiry_snapshot_attachments/);
+  assert.match(savingAttachment.query, /FROM enquiries WHERE id = \$2/);
+  assert.deepEqual(JSON.parse(savingAttachment.params[0]), SNAPSHOT_ATTACHMENT);
+  assert.ok(enquiry.params.includes(savingAttachment.params[1]));
+  assert.match(cleanup.query, /FOR UPDATE SKIP LOCKED/);
+});
+
+test("normalized attachment replays, changed selection conflicts, and differences keep the rapid duplicate lock", async (t) => {
+  const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(body,
+    ["created", "replay", "conflict", "duplicate"][call - 1],
+    call < 3 ? STORAGE_ROW : null, 245));
+  const options = { ...STORAGE_OPTIONS, snapshotAttachment: SNAPSHOT_ATTACHMENT };
+  const reordered = normalizeSnapshotAttachment({
+    sections: { body: { waistRatio: 0.48, bmi: 22.9 } }, unitSystem: "metric", acknowledged: true, version: 1,
+  });
+  const changed = { ...SNAPSHOT_ATTACHMENT, sections: { body: { bmi: 26 } } };
+  assert.equal((await createEnquiryDb(VALID_PAYLOAD, options)).id, STORAGE_ROW.id);
+  const replay = await createEnquiryDb(VALID_PAYLOAD, { ...options, snapshotAttachment: reordered });
+  assert.equal(replay.id, STORAGE_ROW.id);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(createEnquiryDb(VALID_PAYLOAD, { ...options, snapshotAttachment: changed }), { code: "IDEMPOTENCY_CONFLICT" });
+  await assert.rejects(createEnquiryDb(VALID_PAYLOAD, {
+    ...options, idempotencyKey: "changed-key", snapshotAttachment: changed,
+  }), { code: "DUPLICATE_ENQUIRY", retryAfterSeconds: 245 });
+  const [initial, retried, conflicting, duplicate] = calls.map(({ body }) => body.queries);
+  assert.equal(initial[2].params[1], retried[2].params[1]);
+  assert.notEqual(initial[2].params[1], conflicting[2].params[1]);
+  assert.notEqual(initial[2].params[1], hashPayload(VALID_PAYLOAD));
+  for (const batch of [retried, conflicting, duplicate]) assert.deepEqual(initial[1], batch[1]);
+  assert.notEqual(initial[0].params[0], duplicate[0].params[0]);
+});
+
+test("attachment storage failure fails the whole batch with no fallback, and allows a retry", async (t) => {
+  const calls = useNeonHttpMock(t, (body, call) => call === 1
+    ? databaseError("42P01", 'relation "enquiry_snapshot_attachments" does not exist')
+    : outcomeResponse(body, "created", STORAGE_ROW));
+  const options = { ...STORAGE_OPTIONS, snapshotAttachment: SNAPSHOT_ATTACHMENT };
+  await assert.rejects(createEnquiry(VALID_PAYLOAD, options), { code: "42P01" });
+  assert.equal(calls.length, 1);
+  const retry = await createEnquiry(VALID_PAYLOAD, options);
   assert.equal(retry.id, STORAGE_ROW.id);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].body.queries.slice(0, 2), calls[1].body.queries.slice(0, 2));

@@ -43,6 +43,8 @@ import {
 } from "@/lib/transformation-session";
 import numericInputs from "@/components/atoms/numericInputs.module.css";
 import SnapshotExport from "./SnapshotExport";
+import { snapshotAttachmentCandidate } from "@/lib/snapshot-attachment.mjs";
+import { clearSnapshotHandoff, offerSnapshotHandoff, useSnapshotAttachmentAvailability } from "@/lib/snapshot-attachment-handoff";
 import { NUTRITION_CONFIRMATION_GUIDANCE, snapshotExportEntries } from "./snapshot-export-model.mjs";
 
 const round1 = (value) => Math.round(value * 10) / 10;
@@ -207,9 +209,12 @@ function SnapshotDisclaimer() {
 
 const nextStepActionClass = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500 dark:focus-visible:outline-blue-300";
 
-function SnapshotNextSteps({ goal, service, category, goalId, source }) {
+function SnapshotNextSteps({ goal, service, category, goalId, source, entries, unitSystem, attachmentsEnabled }) {
   const categoryHref = service ? `/services/category/${service.slug}?${new URLSearchParams({ source, back: "/transformation" })}` : "/services";
-  const expertHref = `/expert-connect?${new URLSearchParams({ category, goal: goalId, source, back: "/transformation" })}`;
+  const expertParams = attachmentsEnabled === false
+    ? { category, goal: goalId, source, back: "/transformation" }
+    : { source, back: "/transformation" };
+  const expertHref = `/expert-connect?${new URLSearchParams(expertParams)}`;
   const serviceIcon = service ? (
     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
       <FontAwesomeIcon icon={CATEGORY_ICONS[service.icon]} className="h-4 w-4" aria-hidden="true" />
@@ -233,7 +238,9 @@ function SnapshotNextSteps({ goal, service, category, goalId, source }) {
           {service && <ul className="list-disc space-y-1 pl-5">{service.areas.slice(0, 3).map(({ title }) => <li key={title}>{title}</li>)}</ul>}
         </MeasurementCard>
         <MeasurementCard title="Let's Discuss Your Fitness Goals" icon={<SnapshotIcon name="chat" tone="purple" />} footer={
-          <Link href={expertHref} className={nextStepActionClass}>Connect to an Expert</Link>
+          <Link href={expertHref} className={nextStepActionClass} onNavigate={() => {
+            offerSnapshotHandoff(attachmentsEnabled === true ? snapshotAttachmentCandidate(entries, unitSystem) : null);
+          }}>Connect to an Expert</Link>
         }>
           <p>Not sure where to begin? Connect with NutriSculpt to discuss your starting point and possible next steps.</p>
           <ul className="list-disc space-y-1 pl-5">
@@ -385,6 +392,7 @@ function TransformationForm() {
   }, [submitted]);
 
   const reopenOptionalCard = (setOpen, fieldId) => {
+    clearSnapshotHandoff();
     pendingFocus.current = fieldId;
     setOpen(true);
     setSubmitted(false);
@@ -406,6 +414,7 @@ function TransformationForm() {
   const hasCalculatorReferral = isValidCalculatorSource(urlSource);
   const resolvedSource = hasCalculatorReferral ? urlSource : "";
   const router = useRouter();
+  const attachmentsEnabled = useSnapshotAttachmentAvailability(true);
 
   // Restore a completed Transformation snapshot from session storage on mount.
   // Runs only on the client, so SSR/initial render stays a blank form with no
@@ -654,6 +663,7 @@ function TransformationForm() {
   };
 
   const handleAdjustInputs = () => {
+    clearSnapshotHandoff();
     clearTransformationSession();
     clearLegacyTransformationSession();
     setErrors({});
@@ -665,6 +675,7 @@ function TransformationForm() {
   // user's theme and measurement-system preference, and never touches
   // unrelated sessionStorage / localStorage keys or external records.
   const handleStartOver = () => {
+    clearSnapshotHandoff();
     startOverDialog.current?.close();
     clearTransformationSession();
     pendingFocus.current = "transformation-form-title";
@@ -2077,7 +2088,7 @@ function TransformationForm() {
             <SnapshotDisclaimer />
           </div>
 
-          <SnapshotNextSteps goal={selectedGoal} service={suggestedService} category={selectedServiceCategory} goalId={form.primaryGoal} source={resolvedSource} />
+          <SnapshotNextSteps goal={selectedGoal} service={suggestedService} category={selectedServiceCategory} goalId={form.primaryGoal} source={resolvedSource} entries={exportEntries} unitSystem={unitSystem} attachmentsEnabled={attachmentsEnabled} />
         </div>
       )}
     </>

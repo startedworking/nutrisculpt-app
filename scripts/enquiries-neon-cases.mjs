@@ -1,7 +1,116 @@
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
+import { TestTargetError } from "./enquiries-neon-target.mjs";
 
 const GENERIC_SAVE_ERROR = "We couldn't save your enquiry. Please try again.";
 const DUPLICATE_WINDOW_SECONDS = 600;
+export const SNAPSHOT_ATTACHMENT_FIXTURE = { version: 1, acknowledged: true, unitSystem: "metric", sections: { body: { bmi: 22.9 } } };
+
+// Pass only HTTP statuses, row counts or boolean comparisons to diagnostics.
+function expectLifecycle(operation, actual, expected) {
+  if (actual !== expected) {
+    throw new TestTargetError(`${operation}: expected ${expected}, got ${actual}.`);
+  }
+}
+
+export async function runSnapshotAttachmentCases({ sql, api, openApi, fixtures, check, beforeMigration }) {
+  const attachment = SNAPSHOT_ATTACHMENT_FIXTURE;
+  const adminPath = "/api/admin/enquiries";
+  const snapshotPath = `${adminPath}/snapshot`;
+
+  if (beforeMigration) {
+    await check("absent attachment table rolls back the enquiry, idempotency key and fingerprint", async () => {
+      const payload = fixtures.make("snapshot table absent", { snapshotAttachment: attachment });
+      const reply = await api.submit(payload);
+      assert.equal(reply.status, 500);
+      assert.equal(api.webhookCalls(), 0);
+      const state = await readState(sql, fixtures, payload);
+      assert.deepEqual(state.enquiries, []);
+      assert.equal(state.key, undefined);
+      assert.equal(state.fingerprint, undefined);
+      const { snapshotAttachment: discarded, ...ordinary } = payload;
+      const disabledApi = await openApi();
+      try {
+        assert.equal((await disabledApi.submit(payload)).status, 400);
+        assertAccepted(await disabledApi.submit(ordinary));
+      } finally {
+        await disabledApi.close();
+      }
+    });
+    return;
+  }
+
+  await check("ordered replays, changed-attachment conflict, rapid duplicate and forwarding boundary", async () => {
+    const payload = fixtures.make("attachment submission", { snapshotAttachment: attachment });
+    const first = await api.submit(payload);
+    const id = assertAccepted(first);
+    assert.deepEqual(Object.keys(first.body).sort(), ["data", "id", "success"]);
+    const [stored] = await sql`SELECT attachment FROM enquiry_snapshot_attachments WHERE enquiry_id = ${id}`;
+    assert.deepEqual(stored?.attachment, attachment);
+    const replay = await api.submit({ ...payload, snapshotAttachment: {
+      sections: attachment.sections, unitSystem: "metric", acknowledged: true, version: 1,
+    } });
+    assert.equal(assertAccepted(replay), id);
+    const changed = { ...payload, snapshotAttachment: { ...attachment, sections: { body: { bmi: 24 } } } };
+    assert.equal((await api.submit(changed)).status, 409);
+    assert.equal((await api.submit(fixtures.withKey(changed))).status, 429);
+    const forwarded = api.webhookBodies();
+    assert.equal(forwarded.length, 1);
+    assert.equal(Object.hasOwn(forwarded[0], "snapshotAttachment"), false);
+    assert.equal(JSON.stringify(forwarded[0]).includes("22.9"), false);
+  });
+
+  await check("authorized on-demand view and removal, Trash and Restore, permanent-delete cascade", async () => {
+    const adminStatus = async (operation, expected, ...request) => {
+      let reply;
+      try {
+        reply = await api.adminRequest(...request);
+      } catch {
+        throw new TestTargetError(`${operation}: expected HTTP ${expected} with JSON, but no JSON response was readable.`);
+      }
+      expectLifecycle(`${operation} HTTP status`, reply.status, expected);
+      return reply;
+    };
+    const viewAttachment = async (operation, id, expected) => {
+      const reply = await adminStatus(operation, 200, snapshotPath, "POST", { id });
+      expectLifecycle(`${operation} attachment matches expected state`, isDeepStrictEqual(reply.body?.attachment, expected), true);
+      return reply;
+    };
+    const submitFixture = async (operation, fixture) => {
+      const reply = await api.submit(fixture);
+      expectLifecycle(`${operation} HTTP status`, reply.status, 200);
+      expectLifecycle(`${operation} success flag`, reply.body?.success === true, true);
+      expectLifecycle(`${operation} returned a valid enquiry ID`, /^[0-9a-f-]{36}$/i.test(reply.body?.id), true);
+      return reply.body.id;
+    };
+
+    const payload = fixtures.make("attachment lifecycle", { snapshotAttachment: attachment });
+    const id = await submitFixture("create removal fixture", payload);
+    const anotherID = await submitFixture("create cascade fixture", fixtures.make("attachment cascade", { snapshotAttachment: attachment }));
+    await adminStatus("unauthenticated attachment retrieval", 401, snapshotPath, "POST", { id }, { authorized: false });
+    const view = await viewAttachment("authenticated attachment retrieval", id, attachment);
+    expectLifecycle("authenticated retrieval cache-control contains no-store", /no-store/.test(view.headers.get("cache-control")), true);
+    const listing = await adminStatus("generic enquiry listing", 200, adminPath, "GET");
+    expectLifecycle("generic listing exposes attachment keys", /"snapshotAttachment"|"attachment"|"waistRatio"|"bmi"/.test(JSON.stringify(listing.body)), false);
+    await adminStatus("cross-origin attachment removal", 403, snapshotPath, "DELETE", { id, confirm: true }, { origin: "https://example.invalid" });
+    await adminStatus("attachment removal without confirmation", 400, snapshotPath, "DELETE", { id });
+    await adminStatus("confirmed independent attachment removal", 200, snapshotPath, "DELETE", { id, confirm: true });
+    await viewAttachment("retrieval after attachment removal", id, null);
+    expectLifecycle("original enquiry remains after attachment removal", (await readEnquiries(sql, payload))[0]?.id === id, true);
+    expectLifecycle("idempotent replay returns the original enquiry", (await submitFixture("replay after attachment removal", payload)) === id, true);
+    await viewAttachment("retrieval after replay", id, null);
+
+    await adminStatus("close cascade fixture for Trash", 200, adminPath, "PATCH", { id: anotherID, status: "closed" });
+    for (const [operation, action] of [["move to Trash", "trash"], ["Restore", "restore"], ["move to Trash again", "trash"]]) {
+      await adminStatus(operation, 200, adminPath, "DELETE", { id: anotherID, action });
+      await viewAttachment(`retrieval after ${operation}`, anotherID, attachment);
+    }
+    await adminStatus("confirmed permanent enquiry deletion", 200, adminPath, "DELETE", { id: anotherID, action: "delete", confirm: "DELETE" });
+    await viewAttachment("retrieval after permanent deletion", anotherID, null);
+    const children = await sql`SELECT enquiry_id FROM enquiry_snapshot_attachments WHERE enquiry_id = ${anotherID}`;
+    expectLifecycle("PostgreSQL attachment cascade remaining row count", children.length, 0);
+  });
+}
 
 function fixtureEmail(payload) {
   const email = payload.email.trim().toLowerCase();

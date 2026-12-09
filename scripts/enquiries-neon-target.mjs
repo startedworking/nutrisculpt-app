@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { neon } from "@neondatabase/serverless";
 
 const NEON_API = "https://console.neon.tech/api/v2";
-const TABLES = ["enquiries", "enquiry_idempotency_keys", "enquiry_submission_fingerprints"];
-const PROTECTION_TABLES = TABLES.slice(1);
+const PROTECTION_TABLES = ["enquiry_idempotency_keys", "enquiry_submission_fingerprints"];
+const TABLES = ["enquiries", ...PROTECTION_TABLES, "enquiry_snapshot_attachments"];
 const verifiedClients = new WeakSet();
 
 export class TestTargetError extends Error {}
@@ -342,5 +342,36 @@ export async function applyProtectionSchema(sql) {
   await applyMigrations(sql, ["003_add_idempotency.sql"]);
   if (await inspectProtectionSchema(sql) !== "ready") {
     throw new TestTargetError("Migration 003 did not create the expected test schema.");
+  }
+}
+
+export async function inspectSnapshotSchema(sql) {
+  assertVerified(sql);
+  const table = "enquiry_snapshot_attachments";
+  const columns = await getColumns(sql, table);
+  assertColumns(table, columns, { enquiry_id: "text", attachment: "jsonb" }, new Set());
+  if (columns.size !== 2) throw new TestTargetError("Migration 004 has an unexpected column count.");
+  const constraints = await getConstraints(sql, table);
+  assertPrimaryKey(constraints, table, "enquiry_id");
+  if (!constraints.some((key) => key.type === "f" && key.validated && !key.deferrable && key.on_delete === "c" &&
+    key.reference_schema === "public" && key.reference_table === "enquiries" &&
+    isSingleColumn(key.columns, "enquiry_id") && isSingleColumn(key.reference_columns, "id"))) {
+    throw new TestTargetError("Migration 004 is missing the validated cascading enquiry foreign key.");
+  }
+  const [check] = await sql`
+    SELECT c.convalidated AS validated, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiry_snapshot_attachments')
+      AND c.conname = 'enquiry_snapshot_attachment_v1'
+      AND c.contype = 'c'
+  `;
+  // PostgreSQL adds parentheses/casts and renders the JSONB literal in its own
+  // format. Compare the complete predicate after removing display whitespace.
+  const compact = (expression) => expression.replace(/[\s()]/g, "");
+  const expected = compact(
+    `jsonb_typeof(attachment) = 'object'::text AND attachment @> '{"version":1,"acknowledged":true}'::jsonb AND octet_length(attachment::text) <= 1024`,
+  );
+  if (!check?.validated || compact(check.expression) !== expected) {
+    throw new TestTargetError("Migration 004 is missing the validated v1 attachment check constraint or its predicate differs.");
   }
 }

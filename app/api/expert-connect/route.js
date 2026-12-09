@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { ENQUIRY_CATEGORY_ALLOWLIST, ENQUIRY_SERVICE_OPTIONS, GOAL_ALLOWLIST } from "@/constants/services";
 import { createEnquiry, resolveFingerprintSecret } from "@/lib/enquiries";
+import { readSnapshotAttachment } from "@/lib/snapshot-attachment.mjs";
+import { readBoundedEnquiryBody, snapshotAttachmentsEnabled } from "@/lib/snapshot-attachment-server.mjs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9][0-9\s()-]{5,20}$/;
@@ -86,10 +88,18 @@ function unavailableResponse() {
   );
 }
 
+export function GET() {
+  return NextResponse.json(
+    { snapshotAttachments: snapshotAttachmentsEnabled() },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 export async function POST(request) {
   try {
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") {
+    const { body, oversized } = await readBoundedEnquiryBody(request);
+    if (oversized) return NextResponse.json({ error: "The enquiry is too large." }, { status: 413 });
+    if (!body) {
       return NextResponse.json({ error: "Invalid submission." }, { status: 400 });
     }
 
@@ -113,6 +123,9 @@ export async function POST(request) {
       );
     }
 
+    const { attachment, error: attachmentError } = readSnapshotAttachment(body, snapshotAttachmentsEnabled());
+    if (attachmentError) return NextResponse.json({ error: attachmentError }, { status: 400 });
+
     const fullName = clean(body.fullName || body.name, 120);
     const email = clean(body.email, 254).toLowerCase();
     const countryCode = clean(body.countryCode, 5);
@@ -121,6 +134,9 @@ export async function POST(request) {
     const primaryGoal = clean(body.primaryGoal || body.goals || body.reason, 500);
     const coachingPreference = clean(body.coachingPreference, 80);
     const ageGroup = clean(body.ageGroup, 40);
+    if (attachment && ageGroup === "Under 18") {
+      return NextResponse.json({ error: "Submit this enquiry without Snapshot results." }, { status: 400 });
+    }
     const city = clean(body.city, 120);
     const requestedSource = clean(body.source || body.entrySource, 40);
     const rawGoalCategory = clean(body.primaryGoalCategory, 40);
@@ -202,6 +218,7 @@ export async function POST(request) {
       created = await createEnquiry(payload, {
         idempotencyKey,
         fingerprintSecret,
+        snapshotAttachment: attachment,
       });
     } catch (err) {
       // Idempotency conflict: same key, different payload → 409.
@@ -238,7 +255,20 @@ export async function POST(request) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ...payload,
+            fullName: payload.fullName,
+            email: payload.email,
+            countryCode: payload.countryCode,
+            phoneNumber: payload.phoneNumber,
+            selectedServiceCategory: payload.selectedServiceCategory,
+            selectedServiceCategoryLabel: payload.selectedServiceCategoryLabel,
+            primaryGoal: payload.primaryGoal,
+            primaryGoalCategory: payload.primaryGoalCategory,
+            coachingPreference: payload.coachingPreference,
+            ageGroup: payload.ageGroup,
+            city: payload.city,
+            source: payload.source,
+            submittedAt: payload.submittedAt,
+            status: payload.status,
             enquiryStatus: "new",
           }),
         });

@@ -37,6 +37,7 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] `ENQUIRY_TRUSTED_IP_HEADER` only where trusted ingress overwrites it
 - [ ] `NEXT_PUBLIC_INSTA` / `NEXT_PUBLIC_YOUTUBE` only if approved public links exist
 - [ ] No secret values committed to git or shared in logs
+- [ ] `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED` remains disabled until the separate Snapshot activation gate passes
 
 ## 4. Isolated Preview database validation
 
@@ -64,6 +65,14 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] Admin login works with authorized credentials.
 - [ ] Admin status update, Trash, Restore, Permanent Delete work in Preview.
 - [ ] Analytics behavior matches owner decision/environment.
+
+## Separate Snapshot attachment activation gate
+
+- [ ] Approve the privacy notice, granular consent wording, minors policy, access roles, retention, backup handling and applicable legal review.
+- [ ] Verify the target PostgreSQL identity and separately authorize migration 004 for production. Confirm the installed constraints after migration.
+- [ ] Review provider request logging and forwarding, then separately authorize controlled activation.
+- [ ] Verify the public URL, Firefox, WebKit and physical-device journeys under the controlled release plan.
+- [ ] Record who can pause intake and how to verify ordinary enquiries and authorized removal after the flag is disabled.
 
 ## 7. Final review of dev versus main
 

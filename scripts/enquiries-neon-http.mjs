@@ -6,15 +6,23 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Client, neonConfig } from "@neondatabase/serverless";
+import { createSessionToken } from "../lib/admin-auth.js";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repository = path.resolve(path.dirname(scriptPath), "..");
 const workerVariable = "NUTRISCULPT_NEON_HTTP_TEST_WORKER";
+const fixtureAdmin = "snapshot-admin@nutrisculpt.invalid";
 const nextFiles = [
+  "app/api/admin/enquiries/snapshot/route.js",
+  "app/api/admin/enquiries/route.js",
   "app/api/expert-connect/route.js",
+  "app/transformation/snapshot-export-model.mjs",
   "constants/services.js",
+  "lib/admin-auth.js",
   "lib/db.js",
   "lib/enquiries.js",
+  "lib/snapshot-attachment-server.mjs",
+  "lib/snapshot-attachment.mjs",
   "jsconfig.json",
   "package.json",
 ];
@@ -49,7 +57,7 @@ async function copyRoute(directory) {
   }
 }
 
-function workerEnv(directory, connectionString, fingerprintSecret, trustedIpHeader, webhookUrl) {
+function workerEnv(directory, connectionString, fingerprintSecret, trustedIpHeader, webhookUrl, snapshotAttachments) {
   const env = {};
   for (const name of ["PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR"]) {
     if (process.env[name]) env[name] = process.env[name];
@@ -61,6 +69,10 @@ function workerEnv(directory, connectionString, fingerprintSecret, trustedIpHead
     ENQUIRY_FINGERPRINT_SECRET: fingerprintSecret,
     ENQUIRY_TRUSTED_IP_HEADER: trustedIpHeader ?? "",
     GOOGLE_APPS_SCRIPT_URL: webhookUrl,
+    SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED: snapshotAttachments ? "true" : "",
+    ADMIN_SESSION_SECRET: fingerprintSecret,
+    ADMIN_EMAIL: fixtureAdmin,
+    ADMIN_PASSWORD_HASH: "unused-by-signed-fixture-session",
     NEXT_TELEMETRY_DISABLED: "1",
   };
 }
@@ -113,14 +125,14 @@ async function stopWorker(child) {
 }
 
 /** Start the real Next route in a private environment with only the verified test URL. */
-export async function startTestApi({ connectionString, fingerprintSecret, trustedIpHeader, webhook = false }) {
+export async function startTestApi({ connectionString, fingerprintSecret, trustedIpHeader, webhook = false, snapshotAttachments = false }) {
   assert.ok(connectionString && fingerprintSecret, "The loopback API requires test-only database and fingerprint configuration.");
   const requestedRoot = path.join(repository, ".next");
   await mkdir(requestedRoot, { recursive: true });
   const artifactRoot = await realpath(requestedRoot);
   assert.equal(artifactRoot, path.join(await realpath(repository), ".next"), "The validation artifact root must remain in the repository.");
   const directory = await mkdtemp(path.join(artifactRoot, "neon-http-test-"));
-  let webhookCount = 0;
+  const webhookBodies = [];
   let webhookServer;
   let child;
 
@@ -141,9 +153,10 @@ export async function startTestApi({ connectionString, fingerprintSecret, truste
           response.writeHead(404).end();
           return;
         }
-        request.resume();
+        const chunks = [];
+        request.on("data", (chunk) => chunks.push(chunk));
         request.once("end", () => {
-          webhookCount += 1;
+          webhookBodies.push(JSON.parse(Buffer.concat(chunks)));
           response.writeHead(200, { "content-type": "text/plain" }).end("fixture-forwarded");
         });
       });
@@ -152,7 +165,7 @@ export async function startTestApi({ connectionString, fingerprintSecret, truste
 
     child = fork(scriptPath, [], {
       cwd: directory,
-      env: workerEnv(directory, connectionString, fingerprintSecret, trustedIpHeader, webhookUrl),
+      env: workerEnv(directory, connectionString, fingerprintSecret, trustedIpHeader, webhookUrl, snapshotAttachments),
       execArgv: [],
       stdio: ["ignore", "ignore", "ignore", "ipc"],
     });
@@ -169,8 +182,23 @@ export async function startTestApi({ connectionString, fingerprintSecret, truste
       return { status: response.status, body, headers: response.headers };
     }
 
+    async function adminRequest(path, method, payload, { authorized = true, origin } = {}) {
+      const base = `http://localhost:${port}`;
+      const response = await fetch(base + path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Origin: origin ?? base,
+          ...(authorized && { Cookie: `ns_admin_session=${createSessionToken(fixtureAdmin, fingerprintSecret)}` }),
+        },
+        body: payload === undefined ? undefined : JSON.stringify(payload),
+        signal: AbortSignal.timeout(45_000),
+      });
+      return { status: response.status, body: await response.json(), headers: response.headers };
+    }
+
     assert.equal((await submit(null)).status, 400, "The loopback route must respond before database tests start.");
-    return { submit, webhookCalls: () => webhookCount, close };
+    return { submit, adminRequest, webhookCalls: () => webhookBodies.length, webhookBodies: () => structuredClone(webhookBodies), close };
   } catch (error) {
     await close();
     throw error;
@@ -275,6 +303,19 @@ async function assertConcurrentRows(sql, fixtures, attempted, accepted) {
     assert.equal(enquiry.primary_goal, payload.primaryGoal.trim(), "The winning enquiry goal must remain intact.");
     assert.ok(keyRows.some((row) => row.idempotency_key === payload.idempotencyKey && row.enquiry_id === enquiry.id), "The winning key must refer to the persisted enquiry.");
     assert.ok(fingerprintRows.some((row) => row.fingerprint === fixtures.fingerprint(payload)), "The winning normalized fingerprint must exist.");
+  }
+
+  if (attempted.some(({ payload }) => payload.snapshotAttachment)) {
+    const attachments = await sql`
+      SELECT a.enquiry_id, a.attachment FROM enquiry_snapshot_attachments a
+      JOIN enquiries e ON a.enquiry_id = e.id WHERE e.email = ANY(${emails}::text[])
+    `;
+    const acceptedWithAttachment = accepted.filter(({ payload }) => payload.snapshotAttachment);
+    assert.equal(attachments.length, acceptedWithAttachment.length);
+    for (const { payload, response } of acceptedWithAttachment) {
+      const stored = attachments.find(({ enquiry_id }) => enquiry_id === response.body.id);
+      assert.deepEqual(stored?.attachment, payload.snapshotAttachment);
+    }
   }
 }
 
@@ -405,8 +446,12 @@ async function runWorker() {
   };
 
   const { default: next } = await import("next");
-  const app = next({ dev: true, dir: process.env[workerVariable], hostname: "127.0.0.1", quiet: true });
-  const server = createServer(app.getRequestHandler());
+  const server = createServer();
+  const port = await listenOnLoopback(server);
+  // Match the localhost URL Next exposes to the admin same-origin guard,
+  // including the worker's bound port. The socket remains IPv4 loopback only.
+  const app = next({ dev: true, dir: process.env[workerVariable], hostname: "localhost", port, quiet: true });
+  server.on("request", app.getRequestHandler());
   const stop = async () => {
     await stopServer(server);
     await app.close();
@@ -415,7 +460,6 @@ async function runWorker() {
   process.on("message", (message) => { if (message === "close") void stop(); });
   process.once("disconnect", stop);
   await app.prepare();
-  const port = await listenOnLoopback(server);
   process.send({ port });
 }
 

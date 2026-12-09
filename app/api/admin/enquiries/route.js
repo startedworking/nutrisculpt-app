@@ -11,11 +11,18 @@ import {
 import { ENQUIRY_CATEGORY_ALLOWLIST } from "@/constants/services";
 
 const TRASH_ACTIONS = new Set(["trash", "restore", "delete"]);
+const PRIVATE_RESPONSE = { "Cache-Control": "no-store, private" };
+const DIAGNOSTIC_CODES = new Set([
+  "DB_CONFIG_MISSING", "28P01", "3D000", "42501", "42P01", "42703",
+  "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ENETUNREACH", "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "CERT_HAS_EXPIRED",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "SELF_SIGNED_CERT_IN_CHAIN",
+]);
 
 export async function GET(request) {
   const auth = requireAdmin(request);
   if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+    return NextResponse.json({ error: auth.error }, { status: auth.status, headers: PRIVATE_RESPONSE });
   }
   const { searchParams } = new URL(request.url);
   const search = searchParams.get("search") || "";
@@ -34,19 +41,27 @@ export async function GET(request) {
     return NextResponse.json({ error: "Invalid category filter." }, { status: 400 });
   }
 
-  const data = await listEnquiries({
-    search,
-    status,
-    category,
-    dateFrom,
-    dateTo,
-    page,
-    pageSize,
-    trashed,
-  });
-  const res = NextResponse.json(data);
-  res.headers.set("Cache-Control", "no-store, private");
-  return res;
+  try {
+    const data = await listEnquiries({
+      search,
+      status,
+      category,
+      dateFrom,
+      dateTo,
+      page,
+      pageSize,
+      trashed,
+    });
+    return NextResponse.json(data, { headers: PRIVATE_RESPONSE });
+  } catch (error) {
+    const code = [error?.code, error?.sourceError?.code, error?.sourceError?.cause?.code, error?.cause?.code]
+      .find((value) => DIAGNOSTIC_CODES.has(value));
+    console.error("Admin enquiry list failed", code ?? (error?.sourceError ? "DATABASE_TRANSPORT" : "UNCLASSIFIED"));
+    return NextResponse.json(
+      { error: "Enquiries are temporarily unavailable." },
+      { status: 503, headers: PRIVATE_RESPONSE },
+    );
+  }
 }
 
 export async function PATCH(request) {

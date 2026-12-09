@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useMemo, useRef, useState, Suspense } from "react";
+import React, { useEffect, useMemo, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { isSafeBackHref } from "@/lib/back-link-security";
+import SnapshotAttachmentSummary from "@/components/SnapshotAttachmentSummary";
+import { describeSnapshotAttachment, SNAPSHOT_ATTACHMENT_WARNING } from "@/lib/snapshot-attachment.mjs";
+import { clearSnapshotHandoff, fetchSnapshotAttachmentAvailability, takeSnapshotHandoff, useSnapshotAttachmentAvailability } from "@/lib/snapshot-attachment-handoff";
 import {
   ENQUIRY_CATEGORY_ALLOWLIST,
   ENQUIRY_SERVICE_OPTIONS,
@@ -108,6 +111,46 @@ function ExpertConnectForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const fromSnapshot = rawBackHref === "/transformation";
+  const attachmentsEnabled = useSnapshotAttachmentAvailability(fromSnapshot);
+  const [candidate, setCandidate] = useState(null);
+  const [includeSnapshot, setIncludeSnapshot] = useState(false);
+  const [selectedSections, setSelectedSections] = useState([]);
+  const [retentionAcknowledged, setRetentionAcknowledged] = useState(false);
+  const canOfferAttachment = attachmentsEnabled === true && candidate && form.ageGroup !== "Under 18";
+  const selectedAttachment = canOfferAttachment && includeSnapshot && selectedSections.length ? {
+    ...candidate,
+    version: 1,
+    sections: Object.fromEntries(Object.entries(candidate.sections).filter(([id]) => selectedSections.includes(id))),
+  } : null;
+
+  useEffect(() => {
+    const offered = takeSnapshotHandoff();
+    if (offered && fromSnapshot) setCandidate(offered);
+    const clearOnPageHide = () => {
+      setCandidate(null);
+      setIncludeSnapshot(false);
+      setSelectedSections([]);
+      setRetentionAcknowledged(false);
+    };
+    const clearOnRestore = (event) => {
+      if (event.persisted) clearOnPageHide();
+    };
+    window.addEventListener("pagehide", clearOnPageHide);
+    window.addEventListener("pageshow", clearOnRestore);
+    return () => {
+      window.removeEventListener("pagehide", clearOnPageHide);
+      window.removeEventListener("pageshow", clearOnRestore);
+    };
+  }, [fromSnapshot]);
+
+  const removeSnapshot = () => {
+    clearSnapshotHandoff();
+    setCandidate(null);
+    setIncludeSnapshot(false);
+    setSelectedSections([]);
+    setRetentionAcknowledged(false);
+  };
 
   const idempotencyKeyRef = useRef(null);
   const submissionInFlight = useRef(false);
@@ -125,6 +168,7 @@ function ExpertConnectForm() {
     }));
     setFieldErrors((prev) => ({ ...prev, [name]: "" }));
     setError("");
+    if (name === "ageGroup" && value === "Under 18") removeSnapshot();
   };
 
   const validate = () => {
@@ -159,6 +203,9 @@ function ExpertConnectForm() {
     if (!form.privacyConsent) {
       errors.privacyConsent = "Please confirm we may use your details to respond to your enquiry.";
     }
+    if (selectedAttachment && !retentionAcknowledged) {
+      errors.snapshotAttachment = "Confirm permission to share these results, or clear your selection to submit without it.";
+    }
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -173,6 +220,11 @@ function ExpertConnectForm() {
     submissionInFlight.current = true;
     setLoading(true);
     try {
+      if (selectedAttachment && !(await fetchSnapshotAttachmentAvailability())) {
+        removeSnapshot();
+        setError("Snapshot sharing is currently unavailable. You can send the enquiry without the attachment.");
+        return;
+      }
       // Keep the key through errors that may occur after the server saves the enquiry.
       if (!idempotencyKeyRef.current) {
         idempotencyKeyRef.current = window.crypto.randomUUID?.() ??
@@ -195,6 +247,9 @@ function ExpertConnectForm() {
         source,
         privacyConsent: form.privacyConsent,
         website: form.website,
+        ...(selectedAttachment && retentionAcknowledged && {
+          snapshotAttachment: { ...selectedAttachment, acknowledged: true },
+        }),
       };
 
       const response = await fetch("/api/expert-connect", {
@@ -212,6 +267,7 @@ function ExpertConnectForm() {
       }
 
       setSubmitted(true);
+      removeSnapshot();
       idempotencyKeyRef.current = null;
       setForm((prev) => ({
         ...prev,
@@ -276,6 +332,7 @@ function ExpertConnectForm() {
         <div className="mb-6">
           <Link
             href={backTarget}
+            onNavigate={removeSnapshot}
             className="text-blue-600 hover:underline dark:text-blue-400"
           >
             ← Back
@@ -420,6 +477,62 @@ function ExpertConnectForm() {
               <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300" role="alert">
                 {error}
               </div>
+            )}
+
+            {canOfferAttachment && (
+              <fieldset disabled={loading} className="space-y-3 rounded-lg border border-gray-200 p-4 text-sm dark:border-gray-600">
+                <legend className="px-1 font-semibold">Include Your Fitness &amp; Health Snapshot</legend>
+                <p>Share selected assessment results with NutriSculpt to provide additional context for your initial consultation.</p>
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" checked={includeSnapshot} onChange={(event) => {
+                    setIncludeSnapshot(event.target.checked);
+                    setSelectedSections([]);
+                    setRetentionAcknowledged(false);
+                    setFieldErrors((prev) => ({ ...prev, snapshotAttachment: "" }));
+                  }} />
+                  Include selected Snapshot results
+                </label>
+                {includeSnapshot && (
+                  <>
+                    <fieldset className="space-y-2">
+                      <legend className="mb-2 font-medium">Choose result categories</legend>
+                      {describeSnapshotAttachment(candidate).map(({ id, title }) => (
+                        <label key={id} className="flex items-start gap-2">
+                          <input type="checkbox" checked={selectedSections.includes(id)} onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelectedSections((previous) => checked ? [...previous, id] : previous.filter((section) => section !== id));
+                            setRetentionAcknowledged(false);
+                            setFieldErrors((prev) => ({ ...prev, snapshotAttachment: "" }));
+                          }} />
+                          {title}
+                        </label>
+                      ))}
+                    </fieldset>
+                    {selectedAttachment && (
+                      <div className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-600">
+                        <p className="font-semibold">Selected results preview</p>
+                        <p>{SNAPSHOT_ATTACHMENT_WARNING}</p>
+                        <SnapshotAttachmentSummary attachment={selectedAttachment} />
+                        <label className="flex items-start gap-2">
+                          <input type="checkbox" checked={retentionAcknowledged} aria-describedby={fieldErrors.snapshotAttachment ? "snapshot-attachment-error" : undefined} onChange={(event) => {
+                            setRetentionAcknowledged(event.target.checked);
+                            setFieldErrors((prev) => ({ ...prev, snapshotAttachment: "" }));
+                          }} />
+                          <span>I agree that these selected results will be sent to NutriSculpt and retained with my enquiry to prepare for the consultation.</span>
+                        </label>
+                        {fieldErrors.snapshotAttachment && <p id="snapshot-attachment-error" role="alert" className={errorClass}>{fieldErrors.snapshotAttachment}</p>}
+                      </div>
+                    )}
+                  </>
+                )}
+                <button type="button" onClick={() => {
+                  removeSnapshot();
+                  setFieldErrors((prev) => ({ ...prev, snapshotAttachment: "" }));
+                }} className="font-medium text-blue-700 underline dark:text-blue-300">Remove Snapshot from this form</button>
+              </fieldset>
+            )}
+            {attachmentsEnabled === true && !candidate && (
+              <p className="text-sm">Continue without a Snapshot, or <Link href={backTarget} className="text-blue-700 underline dark:text-blue-300">return to the assessment</Link> to choose results.</p>
             )}
 
             <button

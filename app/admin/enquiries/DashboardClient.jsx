@@ -1,8 +1,9 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ENQUIRY_SERVICE_OPTIONS, GOAL_LABELS } from "@/constants/services";
+import EnquirySnapshot from "./EnquirySnapshot";
 
 const STATUS_OPTIONS = [
   { value: "new", label: "New" },
@@ -47,9 +48,9 @@ function isOverdue(dateStr, status) {
 
 export default function DashboardClient({ adminEmail }) {
   const router = useRouter();
-  const [data, setData] = useState({ items: [], total: 0, page: 1, pageSize: 20, totalPages: 1, counts: { total: 0, new: 0, contacted: 0, consultation_scheduled: 0 }, byCategory: {} });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [enquiries, setEnquiries] = useState({ status: "loading", data: null });
+  const listRequest = useRef(null);
+  const { status: loadStatus, data } = enquiries;
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -72,8 +73,10 @@ export default function DashboardClient({ adminEmail }) {
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    setEnquiries({ status: "loading", data: null });
     try {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
@@ -83,15 +86,21 @@ export default function DashboardClient({ adminEmail }) {
       if (dateTo) params.set("dateTo", dateTo);
       params.set("page", String(page));
       params.set("pageSize", "20");
-      const res = await fetch(`/api/admin/enquiries?${params.toString()}`, { cache: "no-store" });
-      const json = await res.json().catch(() => ({}));
-      if (res.status === 401) { router.replace("/admin/login"); return; }
-      if (!res.ok) { setError(json.error || "Failed to load enquiries."); return; }
-      setData(json);
+      const res = await fetch(`/api/admin/enquiries?${params.toString()}`, { cache: "no-store", signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (res.status === 401) {
+        setSelected(null);
+        setEnquiries({ status: "unauthorized", data: null });
+        router.replace("/admin/login");
+        return;
+      }
+      if (!res.ok) throw new Error();
+      const result = await res.json();
+      if (!Array.isArray(result?.items) || !Number.isInteger(result.total) ||
+          !result.counts || !result.byCategory) throw new Error();
+      if (!controller.signal.aborted) setEnquiries({ status: "ready", data: result });
     } catch {
-      setError("Failed to load enquiries.");
-    } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setEnquiries({ status: "unavailable", data: null });
     }
   }, [search, statusFilter, categoryFilter, dateFrom, dateTo, page, router]);
 
@@ -115,7 +124,10 @@ export default function DashboardClient({ adminEmail }) {
     }
   }, [router]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+    return () => listRequest.current?.abort();
+  }, [fetchData]);
 
   useEffect(() => {
     if (selected) {
@@ -197,10 +209,11 @@ export default function DashboardClient({ adminEmail }) {
     }
   };
 
-  const categoryCounts = useMemo(() => {
-    const bc = data.byCategory || {};
-    return FIVE_CATEGORIES.map((c) => ({ ...c, count: bc[c.value] || 0 }));
-  }, [data.byCategory]);
+  const categoryCounts = data ? FIVE_CATEGORIES.map((category) => ({
+    ...category,
+    count: data.byCategory[category.value] ?? 0,
+  })) : [];
+  const maxCategoryCount = Math.max(1, ...categoryCounts.map(({ count }) => count));
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-6 dark:bg-gray-900 sm:px-6 lg:px-8">
@@ -223,7 +236,9 @@ export default function DashboardClient({ adminEmail }) {
 
         {(!viewTrash) && (
           <div>
-        <p className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">Summary (all-time totals)</p>
+        {data && (
+          <>
+        <p className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">Enquiry summary for the current filters</p>
         <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[
             { label: "Total Enquiries", value: data.counts?.total ?? 0 },
@@ -237,6 +252,8 @@ export default function DashboardClient({ adminEmail }) {
             </div>
           ))}
         </div>
+          </>
+        )}
 
         <div className="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
           <form onSubmit={onSearchSubmit} className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
@@ -273,11 +290,13 @@ export default function DashboardClient({ adminEmail }) {
         </div>
 
         <div className="mb-8 rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          {loading ? (
-            <div className="p-8 text-center text-gray-600 dark:text-gray-400">Loading enquiries...</div>
-          ) : error ? (
+          {loadStatus === "loading" ? (
+            <div role="status" className="p-8 text-center text-gray-600 dark:text-gray-400">Loading enquiries...</div>
+          ) : loadStatus === "unauthorized" ? (
+            <div role="status" className="p-8 text-center text-gray-600 dark:text-gray-400">Sign in again to view enquiries.</div>
+          ) : loadStatus === "unavailable" ? (
             <div className="p-8 text-center text-red-700 dark:text-red-300">
-              <p className="text-lg font-medium text-red-700 dark:text-red-300">Failed to load enquiries.</p>
+              <p role="alert" className="text-lg font-medium text-red-700 dark:text-red-300">Enquiries are temporarily unavailable.</p>
               <button
                 onClick={fetchData}
                 className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-800/20"
@@ -346,13 +365,13 @@ export default function DashboardClient({ adminEmail }) {
           )}
         </div>
 
+        {data && (
         <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Service interest overview</h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Enquiries by service category (all-time, based on submitted categories).</p>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Enquiries by submitted service category for the current filters.</p>
           <div className="mt-4 space-y-3">
             {categoryCounts.map((c) => {
-              const max = Math.max(1, ...categoryCounts.map((x) => x.count));
-              const pct = Math.round((c.count / max) * 100);
+              const pct = Math.round((c.count / maxCategoryCount) * 100);
               return (
                 <div key={c.value}>
                   <div className="mb-1 flex items-center justify-between gap-3 text-sm">
@@ -367,6 +386,7 @@ export default function DashboardClient({ adminEmail }) {
             })}
           </div>
         </div>
+        )}
           </div>
         )}
 
@@ -469,6 +489,8 @@ export default function DashboardClient({ adminEmail }) {
               {selected.contactedAt && <div className="sm:col-span-2"><dt className="font-medium text-gray-500 dark:text-gray-400">First contacted</dt><dd className="text-gray-900 dark:text-white">{fmtDate(selected.contactedAt)}</dd></div>}
               <div className="sm:col-span-2"><dt className="font-medium text-gray-500 dark:text-gray-400">Primary goal / message</dt><dd className="mt-1 whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-gray-900 dark:bg-gray-900/40 dark:text-white">{selected.primaryGoal || "—"}</dd></div>
             </dl>
+
+            <EnquirySnapshot key={selected.id} id={selected.id} formatDate={fmtDate} onUnauthorized={() => router.replace("/admin/login")} />
 
             <div className="mt-6 border-t border-gray-200 pt-5 dark:border-gray-700">
               <h3 className="text-base font-semibold text-gray-900 dark:text-white">Follow-up management</h3>
