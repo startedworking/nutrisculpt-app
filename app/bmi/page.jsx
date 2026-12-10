@@ -3,14 +3,16 @@
 import Gauge from "@/components/pages/bmi/Gauge";
 import InputField from "@/components/atoms/InputField";
 import React, { useMemo, useState } from "react";
-import BMICategories from "@/components/pages/bmi/BMICategories";
+import { faWeightScale } from "@fortawesome/free-solid-svg-icons";
+import BMICategories, { bmiCategoryStyles } from "@/components/pages/bmi/BMICategories";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { formatAdultBmi, speakBmi } from "@/lib/bmi-display.mjs";
+import { bmiImageResult } from "@/lib/calculator-image-model.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import {
   calculateBMI,
   classifyBMI,
@@ -45,9 +47,6 @@ export default function BmiCalculator() {
   const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
-
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('bmi');
 
   // Weight handlers — convert only finite values; blank clears the pair.
   const handleWeightChange = (value, unit) => {
@@ -102,47 +101,29 @@ export default function BmiCalculator() {
     if (bmi == null) return { label: "—", color: "text-gray-500" };
     return classifyBMI(bmi, isAdult);
   }, [bmi, isAdult]);
-  const { label, color, obesityClass } = classification;
+  const { label, category, obesityClass } = classification;
   const healthyRange = useMemo(() => {
     if (height.cm == null) return null;
     return bmiHealthyRange(height.cm);
   }, [height.cm]);
+  const weightUnit = unitSystem === "metric" ? "kg" : "lb";
+  const unitLabel = unitSystem === "metric" ? "kg" : "lbs";
+  const hasAdultResult = isAdult && bmi !== null;
+  const displayedBmi = hasAdultResult ? formatAdultBmi(bmi) : null;
+  const referenceRange = healthyRange ? `${healthyRange.min[weightUnit]}–${healthyRange.max[weightUnit]}` : null;
 
-  // Prepare share data for BMI results. Adult share requires eligibility
-  // confirmation so that youth BMI never leaks into adult sharing.
-  const shareResult = useMemo(() => {
-    if (!isAdult) return null;
-    if (!isFinite(bmi) || bmi <= 0) return null;
-
-    return validateResultForPrivacy({
-      value: round(bmi, 1),
-      category: label,
-      healthyRange: healthyRange
-        ? `${healthyRange.min[unitSystem === 'metric' ? 'kg' : 'lb']} - ${healthyRange.max[unitSystem === 'metric' ? 'kg' : 'lb']} ${unitSystem === 'metric' ? 'kg' : 'lbs'}`
-        : "—",
-    }, ['weight', 'height']); // Exclude sensitive input data
-  }, [bmi, label, healthyRange, unitSystem, isAdult, validateResultForPrivacy]);
-
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
+  const imageResult = useMemo(() => bmiImageResult(bmi, isAdult), [bmi, isAdult]);
 
   const displayValue = (v) => (v == null ? "" : v);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 text-center">
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Body Mass Index Calculator
-        </h2>
+        </h1>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
-            Calculate your BMI and get instant health classification
+            Calculate your BMI and see the adult screening category.
           </p>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
             Enter your own data for personalized results
@@ -251,121 +232,96 @@ export default function BmiCalculator() {
       </div>
 
       {/* Results Section */}
-      <div className="mt-6 sm:mt-8 grid gap-4 sm:gap-6 lg:grid-cols-2">
+      <div className="mt-6 sm:mt-8 grid gap-4 sm:gap-6 md:grid-cols-2 md:items-start">
         {/* BMI Result */}
-        <div className="rounded-xl bg-white p-4 sm:p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700">
-          <div className="text-center">
-            <h3 className="mb-4 text-lg font-semibold">Your BMI Result</h3>
-            {isAdult ? (
-              <>
-                <div className="mb-4">
-                  <p className="text-5xl font-extrabold tracking-tight">
-                    {isFinite(bmi) && bmi > 0 ? round(bmi, 1) : "—"}
+        <CalculatorResult title="Your BMI Result" icon={faWeightScale} delay={null}>
+          <ResultAnnouncement message={hasAdultResult ? `BMI ${speakBmi(displayedBmi)} kilograms per square metre. ${obesityClass?.label ?? label}.` : ""} />
+          {isAdult ? (
+            <>
+              {hasAdultResult ? (
+                <>
+                  <ResultValue value={displayedBmi} unit="kg/m²" accessibleValue={speakBmi(displayedBmi)} />
+                  <p className={`mt-2 font-semibold ${bmiCategoryStyles[category].text}`}>
+                    {label}{obesityClass && <span className="ml-1 text-sm font-normal">({obesityClass.label})</span>}
                   </p>
-                  <p className={`mt-2 text-lg font-semibold ${color}`}>
-                    {label}
-                    {obesityClass && (
-                      <span className="text-xs font-normal ml-1 opacity-80">
-                        ({obesityClass.label})
-                      </span>
-                    )}
-                  </p>
-                </div>
+                  <p className="mb-4 mt-1 text-sm text-slate-600 dark:text-slate-300">Adult screening estimate based on weight and height.</p>
+                </>
+              ) : (
+                <p className="my-4 text-sm text-slate-600 dark:text-slate-300">Enter your weight and height to see your adult BMI result.</p>
+              )}
+              {referenceRange && <ResultMetric title="Healthy weight range for your height">
+                <ResultValue value={referenceRange} unit={unitLabel} compact />
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Rounded weight endpoints for adult BMI 18.5 to under 25.</p>
+              </ResultMetric>}
 
-                <div className="mb-6">
-                  <Gauge value={bmi} />
-                </div>
+              {/* Educational explanation */}
+              {hasAdultResult && (
+                <ResultExplanation
+                  whatItMeans={
+                    <>
+                      Your BMI of{" "}
+                      <span className="font-semibold">
+                        {speakBmi(displayedBmi)}
+                      </span>{" "}
+                      places you in the{" "}
+                      <span className="font-semibold">{label}</span>{" "}
+                      {obesityClass && (
+                        <>
+                          <span className="text-xs font-normal ml-1 opacity-80">
+                            ({obesityClass.label})
+                          </span>
+                        </>
+                      )}
+                      category. BMI is a simple, widely used screening tool
+                      that relates body weight to height.
+                    </>
+                  }
+                  whyItMatters={
+                    <>
+                      Maintaining a BMI within the{" "}
+                      <span className="font-semibold">
+                        18.5 to under 25
+                      </span>{" "}
+                      range is associated with lower risk of chronic diseases
+                      such as heart disease, type 2 diabetes, and certain
+                      cancers. Your healthy weight range for your height is{" "}
+                      <span className="font-semibold">
+                        {referenceRange} {unitLabel}
+                      </span>.
+                    </>
+                  }
+                  limitations={
+                    <>
+                      BMI is a screening tool and does not directly measure
+                      body fat or distinguish between muscle and fat. It may
+                      not be accurate for athletes, older adults, pregnant
+                      women, or people with high muscle mass. Use it as one
+                      piece of information, not a diagnosis. BMI categories
+                      apply to adults only; children and teenagers use
+                      age- and sex-specific percentile charts.
+                    </>
+                  }
+                />
+              )}
 
-                <div className="text-left">
-                  <h4 className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Healthy weight range for your height:
-                  </h4>
-                  <p className="text-lg font-semibold text-emerald-600">
-                    {healthyRange
-                      ? `${healthyRange.min[unitSystem === "metric" ? "kg" : "lb"]} - ${healthyRange.max[unitSystem === "metric" ? "kg" : "lb"]} ${unitSystem === "metric" ? "kg" : "lbs"}`
-                      : "—"}
-                  </p>
-                </div>
-
-                {/* Educational explanation */}
-                <div className="mt-4">
-                  <ResultExplanation
-                    whatItMeans={
-                      <>
-                        Your BMI of{" "}
-                        <span className="font-semibold">
-                          {isFinite(bmi) && bmi > 0 ? round(bmi, 1) : "—"}
-                        </span>{" "}
-                        places you in the{" "}
-                        <span className="font-semibold">{label}</span>{" "}
-                        {obesityClass && (
-                          <>
-                            <span className="text-xs font-normal ml-1 opacity-80">
-                              ({obesityClass.label})
-                            </span>
-                          </>
-                        )}
-                        category. BMI is a simple, widely used screening tool
-                        that relates body weight to height.
-                      </>
-                    }
-                    whyItMatters={
-                      <>
-                        Maintaining a BMI within the{" "}
-                        <span className="font-semibold">
-                          18.5–24.9
-                        </span>{" "}
-                        range is associated with lower risk of chronic diseases
-                        such as heart disease, type 2 diabetes, and certain
-                        cancers. Your healthy weight range for your height is{" "}
-                        <span className="font-semibold">
-                          {healthyRange
-                            ? `${healthyRange.min[unitSystem === "metric" ? "kg" : "lb"]} - ${healthyRange.max[unitSystem === "metric" ? "kg" : "lb"]} ${unitSystem === "metric" ? "kg" : "lbs"}`
-                            : "—"}
-                        </span>.
-                      </>
-                    }
-                    limitations={
-                      <>
-                        BMI is a screening tool and does not directly measure
-                        body fat or distinguish between muscle and fat. It may
-                        not be accurate for athletes, older adults, pregnant
-                        women, or people with high muscle mass. Use it as one
-                        piece of information, not a diagnosis. BMI categories
-                        apply to adults only; children and teenagers use
-                        age- and sex-specific percentile charts.
-                      </>
-                    }
-                  />
-                </div>
-
-                {/* Share Button */}
-                {shareResult && shareData && (
-                  <div className="mt-6 text-center">
-                    <ShareButton
-                      onGenerateImage={handleGenerateImage}
-                      shareData={shareData}
-                      className="w-full"
-                    />
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="text-center py-8">
-                <p className="text-gray-600 dark:text-gray-300">
-                  Please confirm that you are 20 years of age or older to see
-                  your adult BMI classification.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+            </>
+          ) : (
+            <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-900/50">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Please confirm that you are 20 years of age or older to see
+                your adult BMI classification.
+              </p>
+            </div>
+          )}
+          <ShareButton kind="bmi" result={imageResult} scope={unitSystem} className="mt-4" />
+        </CalculatorResult>
 
         {/* BMI Categories */}
-        <div className="rounded-xl bg-white p-4 sm:p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700">
-          <h3 className="mb-4 text-lg font-semibold">BMI Categories</h3>
+        <section aria-labelledby="bmi-category-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+          <h2 id="bmi-category-heading" className="mb-4 text-lg font-semibold">Adult BMI Categories</h2>
+          {hasAdultResult && <div className="mb-4"><Gauge value={bmi} accessibleBmi={speakBmi(displayedBmi)} /></div>}
           <BMICategories />
-        </div>
+        </section>
       </div>
 
       {/* Health Disclaimer */}
@@ -401,46 +357,9 @@ export default function BmiCalculator() {
         />
       </div>
 
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="bmi"
-                value={shareResult.value}
-                category={shareResult.category}
-                subtitle={`Healthy range: ${shareResult.healthyRange}`}
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Calculator Next Step */}
       <CalculatorNextStep calculatorId="bmi" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="bmi"
-            value={shareResult.value}
-            category={shareResult.category}
-            subtitle={`Healthy range: ${shareResult.healthyRange}`}
-          />
-        </div>
-      )}
     </div>
   );
 }

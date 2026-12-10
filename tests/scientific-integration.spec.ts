@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { closeCalculatorShare, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04E-2F targeted scientific integration coverage.
@@ -13,35 +14,19 @@ test.describe("Scientific integration", () => {
   // ------------------------------------------------------------------
   // BMI — adult share eligibility
   // ------------------------------------------------------------------
-  test("BMI: blank age → no share; age 16 → no adult share; age 30 → share", async ({
-    page,
-  }) => {
+  test("BMI: only confirmed adult results are available for disclosure", async ({ page }) => {
     await page.goto("/bmi");
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Height (cm)").fill("175");
-
-    // Blank age: internal BMI exists but no adult result or share.
     await expect(page.getByText("26.1", { exact: true })).not.toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
+    let dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+    await closeCalculatorShare(dialog);
 
-    // Age 16: adult classification unavailable, adult share unavailable.
-    await page.getByLabel("Age").fill("16");
-    await expect(
-      page.getByText(/intended for adults age 20 and older/)
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
-
-    // Age 30: adult BMI result and share preview available.
-    await page.getByLabel("Age").fill("30");
-    await expect(page.getByText("Your BMI Result")).toBeVisible();
+    await page.getByLabel("I am 20 years of age or older.").check();
     await expect(page.getByText("26.1", { exact: true }).first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
+    dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Overweight: 26\.1 kg\/m²/);
   });
 
   // ------------------------------------------------------------------
@@ -93,18 +78,19 @@ test.describe("Scientific integration", () => {
   });
 
   // ------------------------------------------------------------------
-  // 1RM — rep policy and whole-unit display
+  // 1RM — rep policy and primary display precision
   // ------------------------------------------------------------------
-  test("1RM: 10 reps allowed, 11–15 warning, 16 rejected, whole-unit display", async ({
+  test("1RM: 10 reps allowed, 11–15 warning, 16 rejected, primary precision", async ({
     page,
   }) => {
     await page.goto("/one-rm");
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Reps Performed").fill("10");
 
-    // 10 reps allowed; primary display whole unit (Brzycki 80 kg @ 10 reps = 106.67 → 107).
-    await expect(page.getByText("Primary Estimate (Brzycki)")).toBeVisible();
-    await expect(page.getByText("107", { exact: true }).first()).toBeVisible();
+    // 10 reps allowed. The primary Brzycki display shows the estimate to one decimal.
+    const estimate = page.getByRole("heading", { name: "Estimated one-rep maximum", exact: true });
+    await expect(estimate).toBeAttached();
+    await expect(page.getByText("106.7", { exact: true }).first()).toBeVisible();
 
     // 11–15 reps → lower-confidence caution note.
     await page.getByLabel("Reps Performed").fill("12");
@@ -113,7 +99,7 @@ test.describe("Scientific integration", () => {
     // 16 reps → unsupported/rejected (no primary estimate shown).
     await page.getByLabel("Reps Performed").fill("16");
     await expect(page.getByText(/For a more useful 1RM estimate/)).toBeVisible();
-    await expect(page.getByText("Primary Estimate (Brzycki)")).not.toBeVisible();
+    await expect(estimate).toHaveCount(0);
   });
 
   // ------------------------------------------------------------------
@@ -166,14 +152,10 @@ test.describe("Scientific integration", () => {
     await page.getByLabel("Age").fill("20");
     await page.locator('input[name="gender"]').first().click();
 
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-    const shareCard = page.locator('[data-shareable-card]').first();
-    await expect(shareCard).toContainText("53.5-72");
-    await expect(shareCard).toContainText("kg");
-    // No duplicated/mixed unit (the subtitle's "63.6 kg" is a legitimate
-    // reference point, not a duplicated unit badge).
-    await expect(page.locator("body")).not.toContainText("kg kg");
-    await expect(page.locator("body")).not.toContainText("Ideal Weight");
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /53\.5–72\.3 kg/);
+    await expect(preview).not.toHaveAttribute("alt", /kg kg|Ideal Weight/i);
   });
 
   test("Reference Weight: Imperial share unit correct, no duplicated unit", async ({
@@ -189,12 +171,10 @@ test.describe("Scientific integration", () => {
     await expect(page.getByText(/Weight-for-Height Reference Range/)).toBeVisible();
     await expect(page.getByText(/\d+(\.\d+)? - \d+(\.\d+)? lbs/).first()).toBeVisible();
 
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-    const shareCard = page.locator('[data-shareable-card]').first();
-    await expect(shareCard).toContainText("lbs");
-    await expect(page.locator("body")).not.toContainText("lbs lbs");
-    await expect(page.locator("body")).not.toContainText("lbs kg");
-    await expect(page.locator("body")).not.toContainText("Ideal Weight");
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /118\.1–159\.7 lb/);
+    await expect(preview).not.toHaveAttribute("alt", /lb lb|lb kg|Ideal Weight/i);
   });
 
   // ------------------------------------------------------------------

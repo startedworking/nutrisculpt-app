@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import { faFire } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { calorieImageResult } from "@/lib/calculator-image-model.mjs";
+import { EnergyComparison } from "@/components/atoms/CalculatorVisuals";
+import { energyComparison } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   calculateRMR,
@@ -60,14 +63,6 @@ export default function CalorieCalculator() {
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
 
-  // Share functionality
-  const {
-    shareableCardRef,
-    generateImage,
-    generateShareData,
-    validateResultForPrivacy,
-  } = useShareableImage("calories");
-
   // Weight handlers — convert only finite values; blank clears the pair.
   const handleWeightChange = (value, unit) => {
     const parsed = parseFiniteNumber(value);
@@ -115,7 +110,7 @@ export default function CalorieCalculator() {
   // for any invalid input so no NaN/0 leaks into rendering.
   // Maintenance energy now uses the 2023 DRI adult EER equation (age 19+);
   // Mifflin RMR is shown separately as a resting reference.
-  const { rmr, eer, goalAdjustedCalories, eerRaw, goalAdjustedRaw, inputsValid } = useMemo(() => {
+  const calorieResults = useMemo(() => {
     if (
       weight.kg == null ||
       height.cm == null ||
@@ -148,6 +143,7 @@ export default function CalorieCalculator() {
     }
     return {
       rmr: round(computedRMR),
+      rmrRaw: computedRMR,
       eer: round(computedEER),
       goalAdjustedCalories: round(computedGoalAdjusted),
       eerRaw: computedEER,
@@ -155,6 +151,8 @@ export default function CalorieCalculator() {
       inputsValid: true,
     };
   }, [weight.kg, height.cm, age, gender, palCategory, goal]);
+  const { rmr, rmrRaw, eer, goalAdjustedCalories, eerRaw, goalAdjustedRaw, inputsValid } = calorieResults;
+  const energyVisual = inputsValid ? energyComparison({ estimate: goalAdjustedRaw, maintenance: eerRaw, resting: rmrRaw }) : null;
 
   const selectedPal = ADULT_PAL_CATEGORIES.find((p) => p.id === palCategory);
   const selectedGoal = CALORIE_GOALS.find((g) => g.value === goal);
@@ -171,50 +169,17 @@ export default function CalorieCalculator() {
   const sexCoefficientLabel =
     gender === "male" ? "men" : "women";
 
-  // Prepare share data for calorie results
-  const shareResult = useMemo(() => {
-    if (!goalAdjustedCalories || goalAdjustedCalories <= 0) return null;
-
-    return validateResultForPrivacy(
-      {
-        value: goalAdjustedCalories,
-        unit: "kcal/day",
-        goal: selectedGoal?.label || "Maintain Weight",
-        goalAdjustment: goal,
-        rmr,
-        maintenanceEER: eer,
-      },
-      ["weight", "height", "age", "gender", "palCategory"],
-    ); // Exclude sensitive input data
-  }, [goalAdjustedCalories, selectedGoal, goal, rmr, eer, validateResultForPrivacy]);
-
-  // Supporting details rendered on both the preview and the exported PNG card.
-  // For maintenance the primary value already equals maintenance energy, so the
-  // duplicate maintenance line is omitted to avoid implying two measurements.
-  const shareDetails = useMemo(() => {
-    if (!shareResult) return [];
-    const details = [];
-    if (goal !== 0) {
-      details.push({ label: "Maintenance", value: `${shareResult.maintenanceEER} kcal/day` });
-    }
-    details.push({ label: "RMR", value: `${shareResult.rmr} kcal/day` });
-    return details;
-  }, [shareResult, goal]);
-
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error("No results to share");
-    return await generateImage();
-  };
+  const imageResult = useMemo(() => calorieImageResult({
+    estimate: calorieResults.goalAdjustedRaw,
+    maintenance: calorieResults.eerRaw,
+    resting: calorieResults.rmrRaw,
+    eligible: calorieResults.inputsValid,
+  }), [calorieResults]);
 
   const genderChecked = (g) => gender === g;
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -463,100 +428,42 @@ export default function CalorieCalculator() {
           </div>
         </motion.div>
 
-        {/* Results Section */}
-        {inputsValid ? (
-          <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-            {/* RMR Result */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.4 }}
-              className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-            >
-                <div className="text-center">
-                <h3 className="mb-4 text-lg font-semibold">
-                  Resting Metabolic Rate
-                </h3>
-                <div className="mb-4">
-                  <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                    {rmr}
-                  </p>
-                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                    calories/day
-                  </p>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Estimated resting energy expenditure
+        <CalculatorResult title="Daily Calorie Estimates" icon={faFire} className="mt-8">
+          <ResultAnnouncement message={inputsValid ? `Goal-adjusted estimate ${goalAdjustedCalories} kilocalories per day.` : ""} />
+          {inputsValid ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <ResultMetric title="Goal-Adjusted Estimate" className="bg-purple-50 dark:bg-purple-950/40 sm:col-span-2 lg:col-span-1">
+                <ResultValue value={goalAdjustedCalories} unit="kcal/day" className="text-purple-800 dark:text-purple-200" />
+                <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
+                  <span>Main planning result</span> · {selectedGoal?.label}
                 </p>
-              </div>
-            </motion.div>
-
-            {/* Estimated Maintenance Energy (EER) Result */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.5 }}
-              className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-            >
-              <div className="text-center">
-                <h3 className="mb-4 text-lg font-semibold">
-                  Estimated Maintenance Energy
-                </h3>
-                <div className="mb-4">
-                  <p className="text-4xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400">
-                    {eer}
-                  </p>
-                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                    calories/day
-                  </p>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  2023 DRI adult Estimated Energy Requirement at {selectedPal?.label.toLowerCase()} activity
-                </p>
-                <p className="mt-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  Reference for the goal adjustment
-                </p>
-              </div>
-            </motion.div>
-
-            {/* Goal-Adjusted Estimate Result (primary planning result) */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.6 }}
-              className="rounded-xl bg-white p-6 shadow-lg ring-2 ring-purple-400 dark:bg-gray-800 dark:ring-purple-500"
-            >
-              <div className="text-center">
-                <span className="inline-block rounded-full bg-purple-100 px-2 py-0.5 text-xs font-semibold text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
-                  Main planning result
-                </span>
-                <h3 className="mb-4 mt-2 text-lg font-semibold">Goal-Adjusted Estimate</h3>
-                <div className="mb-4">
-                  <p className="text-4xl font-extrabold tracking-tight text-purple-600 dark:text-purple-400">
-                    {goalAdjustedCalories}
-                  </p>
-                  <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                    calories/day
-                  </p>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                   {goal === 0
-                    ? "No adjustment — equals your maintenance estimate."
+                    ? "No adjustment. This equals your maintenance estimate."
                     : `${selectedGoal?.description} relative to maintenance.`}
                 </p>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {selectedGoal?.label}
+              </ResultMetric>
+              <ResultMetric title="Estimated Maintenance Energy">
+                <ResultValue value={eer} unit="kcal/day" compact className="text-emerald-800 dark:text-emerald-300" />
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                  2023 DRI Estimated Energy Requirement (EER) for adults at {selectedPal?.label.toLowerCase()} activity.
                 </p>
-              </div>
-            </motion.div>
-          </div>
-        ) : (
-          <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
+              </ResultMetric>
+              <ResultMetric title="Resting Metabolic Rate">
+                <ResultValue value={rmr} unit="kcal/day" compact className="text-blue-800 dark:text-blue-300" />
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                  Estimated resting energy expenditure using Mifflin–St Jeor.
+                </p>
+              </ResultMetric>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-600 dark:text-slate-300">
               Complete your details above to see your calorie targets.
             </p>
-          </div>
-        )}
+          )}
+          <EnergyComparison visual={energyVisual} />
+          <ShareButton kind="calories" result={imageResult} scope={unitSystem} className="mt-4" />
+        </CalculatorResult>
 
         {/* Educational explanation */}
         {inputsValid && (
@@ -731,56 +638,10 @@ export default function CalorieCalculator() {
           />
         </div>
 
-        {/* Enhanced Interactive Result Card Preview */}
-        {shareResult && (
-          <div className="mt-8">
-            <div className="text-center mb-6">
-              <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                Your Shareable Result
-              </h3>
-              <p className="text-gray-600 dark:text-gray-300">
-                Interactive fitness-inspired result card with animations
-              </p>
-            </div>
-            <div className="flex justify-center px-2 sm:px-4">
-              <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-                <ResultCard
-                  type="calorie"
-                  value={shareResult.value}
-                  unit={shareResult.unit}
-                  category={shareResult.goal}
-                  details={shareDetails}
-                  aspectRatio="square"
-                />
-              </div>
-            </div>
-            <div className="text-center mt-6">
-              <ShareButton
-                onGenerateImage={handleGenerateImage}
-                shareData={shareData}
-                className="mx-auto"
-              />
-            </div>
-          </div>
-        )}
-
         {/* Calculator Next Step */}
         <CalculatorNextStep calculatorId="calories" />
 
-        {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="calorie"
-            value={shareResult.value}
-            unit={shareResult.unit}
-            category={shareResult.goal}
-            details={shareDetails}
-          />
-        </div>
-      )}
     </div>
-    </>
+    </MotionConfig>
   );
 }

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04E-2G final numerical accuracy & session persistence coverage.
@@ -123,28 +124,24 @@ test.describe("Scientific final regression", () => {
   // ------------------------------------------------------------------
   // 3. 1RM Imperial page/share numerical agreement (80 kg × 10 reps)
   // ------------------------------------------------------------------
-  test("1RM: Metric 107 kg and Imperial 235 lb agree across page and share", async ({
+  test("1RM: Metric 106.7 kg and Imperial 235.2 lb agree across page and share", async ({
     page,
   }) => {
     await page.goto("/one-rm");
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Reps Performed").fill("10");
 
-    // Metric primary display (Brzycki 106.695… → 107 kg).
-    await expect(page.getByText("107", { exact: true }).first()).toBeVisible();
+    // Metric primary display (Brzycki 106.666… → 106.7 kg).
+    await expect(page.getByText("106.7", { exact: true }).first()).toBeVisible();
 
-    // Toggle to Imperial: the same canonical 80 kg must display/share 235 lb.
+    // The same canonical input produces 235.2 lb in Imperial.
     await page.getByRole("button", { name: /Imperial/ }).click();
-    await expect(page.getByText("235", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("235.2", { exact: true }).first()).toBeVisible();
 
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("235");
-    await expect(card).toContainText("lb");
-    // No unconverted kilogram value leaked into the Imperial share.
-    await expect(card).not.toContainText("107");
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /Estimated one-rep maximum: 235\.2 lb/);
+    await expect(preview).not.toHaveAttribute("alt", /106\.7 kg/);
   });
 
   // ------------------------------------------------------------------
@@ -169,12 +166,9 @@ test.describe("Scientific final regression", () => {
     // Imperial BMI-22 reference point: 63.6 kg → 140.2 lb.
     await expect(page.getByText("140.2 lbs").first()).toBeVisible();
 
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("117.9-159.3");
-    await expect(card).toContainText("140.2");
-    await expect(card).toContainText("lbs");
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /117\.9–159\.3 lb/);
+    await expect(preview).not.toHaveAttribute("alt", /140\.2/);
   });
 });

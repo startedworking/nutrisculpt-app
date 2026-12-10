@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import { faChartPie } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { macroImageResult } from "@/lib/calculator-image-model.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   calculateAdultEER,
@@ -25,6 +26,12 @@ import {
 } from "@/lib/calculators";
 
 // Utility functions
+const macroMetrics = [
+  { key: "protein", label: "Protein", text: "text-red-700 dark:text-red-300", bar: "bg-red-600 dark:bg-red-400" },
+  { key: "carbs", label: "Carbohydrates", text: "text-blue-700 dark:text-blue-300", bar: "bg-blue-600 dark:bg-blue-400" },
+  { key: "fat", label: "Fat", text: "text-amber-800 dark:text-amber-300", bar: "bg-amber-600 dark:bg-amber-400" },
+];
+
 const round = (value, digits = 0) => {
   const p = Math.pow(10, digits);
   return Math.round(value * p) / p;
@@ -71,8 +78,6 @@ export default function MacroCalculator() {
   const [weight, setWeight] = useState({ kg: null, lb: null });
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
 
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('macros');
 
   // Weight handlers — convert only finite values; blank clears the pair.
   const handleWeightChange = (value, unit) => {
@@ -264,36 +269,10 @@ export default function MacroCalculator() {
   };
 
   // Prepare share data for macro results
-  const shareResult = useMemo(() => {
-    if (!macroBreakdown || !distributionValid) return null;
-
-    return validateResultForPrivacy({
-      protein: macroBreakdown.protein.grams,
-      carbs: macroBreakdown.carbs.grams,
-      fat: macroBreakdown.fat.grams,
-      totalCalories: useCalculatedCalories ? calculatedCalories : calories,
-      preset: selectedPreset !== 'Custom' ? selectedPreset : 'Custom Split'
-    }, ['weight', 'height', 'age', 'gender', 'activityLevel']); // Exclude sensitive input data
-  }, [macroBreakdown, distributionValid, useCalculatedCalories, calculatedCalories, calories, selectedPreset, validateResultForPrivacy]);
-
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
-
-  const macroValue = (macro) =>
-    macroBreakdown ? macroBreakdown[macro].grams : "—";
-  const macroCalories = (macro) =>
-    macroBreakdown ? macroBreakdown[macro].calories : "—";
-  const macroPct = (macro) =>
-    macroBreakdown ? macroBreakdown[macro].percentage : "—";
-  const barWidth = (macro) =>
-    macroBreakdown ? macroBreakdown[macro].percentage : 0;
+  const imageResult = useMemo(
+    () => macroImageResult(macroBreakdown?.protein, macroBreakdown?.carbs, macroBreakdown?.fat),
+    [macroBreakdown],
+  );
 
   // Illustrative meal distribution. Whole-gram totals reconcile exactly with
   // the displayed daily totals via the shared distributeMeals helper. Changing
@@ -315,7 +294,7 @@ export default function MacroCalculator() {
       ? ["Breakfast", "Lunch", "Dinner"]
       : Array.from({ length: mealCount }, (_, i) => `Meal ${i + 1}`);
 
-  return (
+  return (<MotionConfig reducedMotion="user">
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -323,9 +302,9 @@ export default function MacroCalculator() {
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Macro Calculator
-        </h2>
+        </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your daily macronutrient distribution
         </p>
@@ -654,99 +633,44 @@ export default function MacroCalculator() {
         </div>
       </motion.div>
 
-      {/* Results Section */}
-      {macroBreakdown ? (
-        <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          {/* Protein */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
-            className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-          >
-            <div className="text-center">
-              <h3 className="mb-4 text-lg font-semibold">Protein</h3>
-              <div className="mb-4">
-                <p className="text-4xl font-extrabold tracking-tight text-red-600 dark:text-red-400">
-                  {macroValue("protein")}g
-                </p>
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  {macroCalories("protein")} calories ({macroPct("protein")}%)
-                </p>
-              </div>
-              <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-                <div
-                  className="bg-red-600 h-2 rounded-full dark:bg-red-400"
-                  style={{ width: `${barWidth("protein")}%` }}
-                ></div>
-              </div>
-              {proteinPerKgDisplay != null && (
-                <p className="mt-3 text-xs text-gray-500 dark:text-gray-400 text-center">
-                  ≈ {proteinPerKgDisplay} g per kg body weight — {proteinContextText}
-                </p>
-              )}
+      <CalculatorResult title="Daily Macronutrient Distribution" icon={faChartPie} className="mt-8">
+        <ResultAnnouncement
+          message={macroBreakdown ? `${macroBreakdown.protein.grams} grams protein, ${macroBreakdown.carbs.grams} grams carbohydrates and ${macroBreakdown.fat.grams} grams fat per day.` : ""}
+        />
+        {macroBreakdown ? (
+          <>
+            <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+              <strong>{useCalculatedCalories ? calculatedCalories : calories} kcal/day</strong> used for this distribution.
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              {macroMetrics.map(({ key, label, text, bar }) => {
+                const { grams, calories: energy, percentage } = macroBreakdown[key];
+                return (
+                  <ResultMetric key={key} title={label}>
+                    <ResultValue value={grams} unit="g" className={text} />
+                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                      {energy} kcal/day · {percentage}% of daily energy
+                    </p>
+                    <div aria-hidden="true" className="mt-3 h-2 rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div className={`h-full rounded-full ${bar}`} style={{ width: `${percentage}%` }} />
+                    </div>
+                    {key === "protein" && proteinPerKgDisplay != null && (
+                      <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+                        ≈ {proteinPerKgDisplay} g per kg body weight · {proteinContextText}
+                      </p>
+                    )}
+                  </ResultMetric>
+                );
+              })}
             </div>
-          </motion.div>
-
-          {/* Carbohydrates */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-            className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-          >
-            <div className="text-center">
-              <h3 className="mb-4 text-lg font-semibold">Carbohydrates</h3>
-              <div className="mb-4">
-                <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                  {macroValue("carbs")}g
-                </p>
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  {macroCalories("carbs")} calories ({macroPct("carbs")}%)
-                </p>
-              </div>
-              <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-                <div
-                  className="bg-blue-600 h-2 rounded-full dark:bg-blue-400"
-                  style={{ width: `${barWidth("carbs")}%` }}
-                ></div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Fat */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-            className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-          >
-            <div className="text-center">
-              <h3 className="mb-4 text-lg font-semibold">Fat</h3>
-              <div className="mb-4">
-                <p className="text-4xl font-extrabold tracking-tight text-yellow-600 dark:text-yellow-400">
-                  {macroValue("fat")}g
-                </p>
-                <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                  {macroCalories("fat")} calories ({macroPct("fat")}%)
-                </p>
-              </div>
-              <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-                <div
-                  className="bg-yellow-600 h-2 rounded-full dark:bg-yellow-400"
-                  style={{ width: `${barWidth("fat")}%` }}
-                ></div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      ) : (
-        <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
-          <p className="text-sm text-gray-600 dark:text-gray-400">
+          </>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             Complete your details above to see your macro breakdown.
           </p>
-        </div>
-      )}
+        )}
+        <ShareButton kind="macros" result={imageResult} scope={`${unitSystem}:${useCalculatedCalories}`} className="mt-4" />
+      </CalculatorResult>
 
       {/* Educational explanation */}
       <div className="mt-6">
@@ -783,41 +707,6 @@ export default function MacroCalculator() {
           }
         />
       </div>
-
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-                <ResultCard
-                  type="macro"
-                  value={`${shareResult.protein}g • ${shareResult.carbs}g • ${shareResult.fat}g`}
-                  category={shareResult.preset}
-                  subtitle={`Protein • Carbs • Fat | ${shareResult.totalCalories} calories/day`}
-                  aspectRatio="square"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
-              variant="primary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
 
       {/* Meal Distribution */}
       {macroBreakdown && mealPlan && (
@@ -977,18 +866,6 @@ export default function MacroCalculator() {
       {/* Calculator Next Step */}
       <CalculatorNextStep calculatorId="macros" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="macro"
-            value={`${shareResult.protein}g • ${shareResult.carbs}g • ${shareResult.fat}g`}
-            category={shareResult.preset}
-            subtitle={`Protein • Carbs • Fat | ${shareResult.totalCalories} calories/day`}
-          />
-        </div>
-      )}
     </div>
-  );
+  </MotionConfig>);
 }

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import * as fs from "fs";
+import { calculatorImage, downloadCalculatorPreview, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04F-3 Water & Heart Rate refinement coverage.
@@ -8,31 +8,12 @@ import * as fs from "fs";
  * production build via `npm run start` (http://localhost:3000).
  *
  * Expected values:
- *   Heart (Tanaka, age 40) → 208 − 0.7×40 = 180 bpm; share label "HRMAX ESTIMATE".
- *   Entered max HR 190 → label "ENTERED MAX HR", detail "Entered value".
+ *   Heart (Tanaka, age 40) → 208 − 0.7×40 = 180 bpm.
+ *   Entered max HR 190 displays locally and offers the calculator-only image.
  *   Custom max 120 with resting 120 → reserve error only; %HRmax still shown.
- *   Water daily (70 kg, male, adult) → 70 × 35.5 = 2485 mL ≈ 2.49 L/day;
+ *   Water daily (70 kg, male, adult) → 70 × 35.5 = 2485 mL = 2.485 L/day;
  *     share label "TOTAL WATER REFERENCE".
  */
-
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-const exportPng = async (page) => {
-  await page.getByRole("button", { name: /Share Result/i }).click();
-  await page.waitForTimeout(800);
-  await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible();
-  // The client-side blob download fires a real Playwright download event;
-  // verify the saved file is an actual PNG.
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download Image/i }).click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).toBeTruthy();
-  const buffer = fs.readFileSync(path!);
-  expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
-  expect(buffer.length).toBeGreaterThan(5000);
-  await expect(page.getByRole("button", { name: /Share Result/i })).toBeVisible({ timeout: 5000 });
-};
 
 const fillHeart = async (page, { age, resting, customMax }) => {
   if (age != null) await page.getByLabel("Age").fill(String(age));
@@ -55,17 +36,15 @@ test.describe("Water & heart rate refinements", () => {
     await page.goto("/heart-rate");
     await fillHeart(page, { age: 40 });
 
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("180");
-    await expect(card).toContainText("HRMAX ESTIMATE");
-    await expect(card).toContainText("Tanaka");
-
     // Info box distinguishes an estimate from an entered value.
-    await expect(page.getByText("Estimated Maximum Heart Rate: 180 bpm")).toBeVisible();
+    const zones = page.getByRole("region", { name: "Your Heart Rate Training Zones" });
+    await expect(zones.getByRole("heading", { name: "Estimated Maximum Heart Rate" })).toBeVisible();
+    await expect(zones.getByText("180 bpm", { exact: true })).toBeVisible();
     await expect(page.getByText("About the methods")).toBeVisible();
-
-    await exportPng(page);
+    await expect(zones.getByText(/Estimated using Tanaka.*Individual maximum heart rate may vary/)).toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Predicted maximum heart rate: 180 bpm/);
+    await downloadCalculatorPreview(page, dialog);
   });
 
   // 2. Entered (measured) max HR uses the entered label and is not called an estimate
@@ -73,11 +52,12 @@ test.describe("Water & heart rate refinements", () => {
     await page.goto("/heart-rate");
     await fillHeart(page, { customMax: 190 });
 
-    await expect(page.getByText(/Entered Maximum Heart Rate/)).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("190");
-    await expect(card).toContainText("ENTERED MAX HR");
-    await expect(card).toContainText("Entered value");
+    const entered = page.getByRole("heading", { name: "Entered Maximum Heart Rate" }).locator("..");
+    await expect(entered.getByText("190 bpm")).toBeVisible();
+    await expect(entered.getByText(/without independent verification/)).toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+    await expect(calculatorImage(dialog)).not.toHaveAttribute("alt", /190|Entered Maximum Heart Rate/i);
   });
 
   // 3. Reserve-only error keeps %HRmax but blocks Heart Rate Reserve
@@ -114,15 +94,9 @@ test.describe("Water & heart rate refinements", () => {
     await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
     await expect(page.getByText(/≈ 2485 mL/)).toBeVisible();
 
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("TOTAL WATER REFERENCE");
-    await expect(card).toContainText("Population reference");
-    await expect(card).toContainText("Includes beverages and food");
-
-    await exportPng(page);
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Total water reference: 2\.485 L\/day.*food and beverages/);
+    await downloadCalculatorPreview(page, dialog);
   });
 
   // 6. Medical restriction hides the estimate
@@ -135,9 +109,8 @@ test.describe("Water & heart rate refinements", () => {
     // Heart disease (medical restriction) hides the estimate
     await page.getByLabel("Heart Disease").check();
     await expect(page.getByText("General estimate not shown")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
   });
 
   // Focused mobile layout check

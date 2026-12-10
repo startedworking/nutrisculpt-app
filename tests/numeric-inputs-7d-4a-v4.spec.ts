@@ -62,7 +62,7 @@ async function expectWheelScroll(page: Page, field: Locator, value: string) {
 }
 
 const test = base.extend<{ checkNumber: NumericCheck }>({
-  checkNumber: async ({ page, browserName }, use) => {
+  checkNumber: async ({ page, browserName }, provide) => {
     const errors: Error[] = [];
     page.on("pageerror", (error) => errors.push(error));
     const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
@@ -71,7 +71,7 @@ const test = base.extend<{ checkNumber: NumericCheck }>({
       await cdp.send("CSS.enable");
     }
 
-    await use(async (field, value, min, step = "0.1") => {
+    await provide(async (field, value, min, step = "0.1") => {
       await test.step(`Numeric behavior for ${field}`, async () => {
         await expect(field).toHaveAttribute("type", "number");
         await expect(field).toHaveAttribute("min", min);
@@ -223,7 +223,7 @@ test("One-Rep Max protects the mounted custom number field and keeps the slider 
   const percentage = page.getByRole("spinbutton", { name: "Custom training percentage value" });
   await expect(percentage).toHaveCount(0);
   await checkNumber(page.getByLabel("Reps Performed"), "10", "1", "1");
-  await expect(page.getByText("107", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("106.7", { exact: true }).first()).toBeVisible();
   await checkNumber(percentage, "75", "30", "1");
   await expect(percentage).toHaveAttribute("max", "100");
   const slider = page.getByRole("slider", { name: "Custom training percentage", exact: true });
@@ -303,11 +303,14 @@ test("Heart Rate preserves optional resting and mounted maximum inputs, estimate
   await page.goto("/heart-rate");
   await checkNumber(page.getByLabel("Age", { exact: true }), "40", "18");
   await checkNumber(page.getByLabel(/Resting Heart Rate \(bpm\)/), "60", "30");
-  await expect(page.getByText("Estimated Maximum Heart Rate: 180 bpm", { exact: true })).toBeVisible();
+  const zones = page.getByRole("region", { name: "Your Heart Rate Training Zones" });
+  const estimated = zones.getByRole("heading", { name: "Estimated Maximum Heart Rate" }).locator("..");
+  await expect(estimated.getByText("180 bpm", { exact: true })).toBeVisible();
   const known = page.getByLabel("Known Max Heart Rate (bpm)");
   await expect(known).toHaveCount(0);
   await page.getByLabel("Use known max heart rate").check();
   await checkNumber(known, "190", "120");
-  await expect(page.getByText("Entered Maximum Heart Rate: 190 bpm", { exact: true })).toBeVisible();
+  const entered = zones.getByRole("heading", { name: "Entered Maximum Heart Rate" }).locator("..");
+  await expect(entered.getByText("190 bpm", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Heart Rate Reserve (Karvonen)" })).toBeVisible();
 });

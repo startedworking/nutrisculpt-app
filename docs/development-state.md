@@ -3,10 +3,49 @@
 ## Resume point
 
 - Stage 2 closed on `dev` at `3f4a752dc568b17d11705cd91d21cc06b079a25c`. The owner-approved 15-file commit was verified on live `origin/dev`. The committed Vercel configuration disables deployment from `dev`.
-- Stage 3 was committed and synchronized to `origin/dev` at `48962c668a42dd060764bb03b865b1f135629d63`. Stage 3B implementation, owner review and isolated verification are complete on `dev`. Stage 4 is the next checkpoint after the owner reviews the closure report.
+- Stage 3 was committed and synchronized to `origin/dev` at `48962c668a42dd060764bb03b865b1f135629d63`. Stage 3B closed and synchronized on `dev` at `8126ec9ecc22c1a799fc022726cf433aa3c24b57`. Stage 4A uses that committed baseline.
 - Public Snapshot attachment intake remains disabled. Production migrations 004 and 005 and public Snapshot activation each require separate authorization. The controlled release checklist records the remaining approvals and verification.
 - Batch 7 was implemented and verified on `dev` from base commit `1ed61e9`.
 - The local report `7D-4B3-TO-4C3-CONSOLIDATED-EVIDENCE.md` records the earlier Snapshot and export baseline. The owner accepted the 7D-4D visual refinements and approved targeted 7D-5 export changes and validation.
+
+## Stage 4A · Standalone calculator results
+
+- Seven standalone calculators share the result section, metric layout, visible units and polite result announcements. The BMI marker and export styling follow the existing full-precision adult classification. Macro bars show real energy shares and heart-rate zones display the existing intensity bands separately from the maximum heart rate and session planner.
+- This checkpoint introduced a keyboard-accessible modal for the then-current 640×640 capture card. Stage 4B replaced that capture with the local 1080×1080 renderer. The comprehensive Snapshot, its A4 PDF and 1080×1080 PNG, and its enquiry attachment setting retain the Stage 3B baseline.
+- The focused pass covered 71 core Node tests, 131 additional Node entries and 77 distinct browser checks per project in Chromium and Mobile Chrome emulation. The PNG and offline attribution suites used production build `15qggkoqOa0KvLnI0MKSj`. A focused webpack dev pass verified the final BMI band labels and export. Synthetic screenshots and the local verification report are in `test-results/stage-4a/`.
+- The owner accepted the Stage 4A visual review and authorized the Stage 4B implementation.
+
+## Stage 4B · Standalone calculator sharing
+
+- The seven calculators generate branded 1080×1080 PNGs locally. The neutral image is the initial choice, and each session requires explicit selection of eligible results and any supporting details. Preview, download and native sharing all use the current PNG bytes. Changes to the result, units or disclosure invalidate the old preview.
+- BMI formatting uses extra precision or a boundary qualifier when ordinary rounding would imply a different class. The adult category panel now includes the gauge. Macros show the daily energy used for the distribution. Heart-rate method groups have clearer separation and the active prediction explains individual variation.
+- One-repetition loads and entered maximum heart rates offer the neutral image. Hydration requires the short recovery window before optional rapid-rehydration content is available. Generic calculator links remain unavailable until the owner approves and configures a public HTTPS origin.
+- Final build `zSsRX7KlwUBJHM5BBfRot` passed 170 focused calculator browser checks, 10 Snapshot checks and both offline attribution checks. The repeated mobile Snapshot PNG layout case passed with a longer encoding wait and the same assertions. Node passed 71 core and 155 additional checks, and lint and whitespace checks passed. The canonical link and clipboard scenarios passed in an isolated synthetic fixture.
+- The standalone sharing evidence is under `test-results/stage-4b/`. Snapshot export and public attachment release gates are independent of standalone sharing.
+
+## Stage 4C · Personalized calculator visualizations
+
+- The seven standalone calculators use the existing BMI dial and macro proportions, a zero-based energy comparison, a strength load ladder, a reference-weight ruler, water-volume vessels and separate heart-rate methods. The charts use canonical results on screen and selected export values for shared geometry. The exercise vessel distinguishes a recorded zero deficit from an unavailable result.
+- Final production build `3_x7lnvqPMmogKct-xRIm` passed 156 calculator, 10 focused Snapshot and 6 referral and offline attribution browser checks across Chromium and Mobile Chrome emulation. Node passed 71 core and 163 focused entries. Lint and whitespace checks passed. The eight synthetic downloads and contact sheet are under `test-results/stage-4c/`. The BMI and Macros specimens match their approved Stage 4B files byte for byte.
+- Stage 4C brought the cumulative implementation inventory to 47 paths. Public Snapshot attachments are disabled.
+
+## Stage 4C-1 · 1RM sharing and display
+
+- Eligible 1RM sharing offers predefined and validated custom exercise names through a separate unchecked choice that identifies the custom name. The 20-character field limit and plain-text rendering apply. The neutral default, consent reset, one-repetition restriction and file-only native sharing are verified.
+- The Brzycki estimate, its matching comparison entry, the announcement and the 100% load use the same precision in both units. For 100 kg and five repetitions, the result and the 100% load display 112.5 kg. Other equations and the raw inputs to training-load calculations retain their existing behavior.
+- Production build `8D1LuDnVCNoyVP105PkB8` verified 36 distinct focused Playwright checks across Chromium and Mobile Chrome emulation. Three test cases passed a focused rerun in both projects after an exact locator and longer PNG assertion waits were applied. Core Node passed 71 checks, focused Node passed 35, and affected lint and whitespace checks passed. The Chest Press dialog screenshot and test reports are under `test-results/stage-4c-1/`.
+
+## Stage 4C-2 · 1RM visual hierarchy
+
+- The 1RM result leads with a bold purple exercise name when available and the estimate remains the largest reading. Shared images with the name withheld lead with the weight. The Brzycki attribution and limitations follow the proportional ladder. Both the estimate and the 100% row display 112.5 kg for a synthetic 100 kg set of five repetitions.
+- Production build `RCpgdL55uqUQTJxyabdkE` passed 32 focused Playwright checks across Chromium and Mobile Chrome emulation, including measured text fit for a 20-character exercise name. Core Node passed 71 checks and focused Node passed 35. Lint and whitespace checks passed. The two reviewed 1080×1080 downloads and browser results are under `test-results/stage-4c-2/`.
+- The local production review route is `http://localhost:3000/one-rm`.
+
+## Stage 4 closure
+
+- The owner accepted the completed Stage 4A through 4C-2 implementation on 11 December 2026. The approved inventory comprises 47 paths for one closure commit on `dev` based on `8126ec9ecc22c1a799fc022726cf433aa3c24b57`, with `origin/dev` as the synchronization target.
+- Stage 5 · Content and polish is the next planned stage. Premium 3D illustrations and a hybrid result popup remain deferred. International consultation, analytics and booking decisions are tracked in the roadmap. [Development roadmap](development-roadmap.md)
+- Release still requires a verified canonical public origin, Firefox and WebKit, physical devices, screen readers and real native share sheets. Admin security review, distributed throttling, database transport reliability and privacy, consent, retention and minors decisions remain open. Production migrations 004 and 005 and public Snapshot attachment activation each require separate approval. Controlled release verification and rollback planning remain required. [Controlled release checklist](controlled-release-checklist.md)
 
 ## 7D-4D checkpoints
 

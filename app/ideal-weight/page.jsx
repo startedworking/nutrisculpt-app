@@ -1,17 +1,21 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import { faRuler } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { referenceWeightImageResult } from "@/lib/calculator-image-model.mjs";
+import { ReferenceWeightRuler } from "@/components/atoms/CalculatorVisuals";
+import { referenceWeightRuler } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   calculateIdealWeight,
+  bmiHealthyRangeKg,
   calculateAllIdealWeights,
   idealWeightHealthyRange,
   historicalFormulasApplicable,
@@ -53,9 +57,6 @@ export default function IdealWeightCalculator() {
 
   // Store both metric and imperial values; null = blank / not provided.
   const [height, setHeight] = useState({ cm: null, ft: null, in: null });
-
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('ideal-weight');
 
   // Adult applicability: adult BMI reference and historical adult formulas
   // are intended for ages 20 and above.
@@ -144,38 +145,23 @@ export default function IdealWeightCalculator() {
     return historicalWeights;
   }, [historicalWeights]);
 
-  // Prepare share data for ideal weight results
-  const shareResult = useMemo(() => {
-    if (!referenceWeight || !healthyRange) return null;
+  const weightUnit = unitSystem === "metric" ? "kg" : "lbs";
+  const displayedRange = healthyRange && (unitSystem === "metric"
+    ? `${fmt1(healthyRange.min.kg)} - ${fmt1(healthyRange.max.kg)}`
+    : `${fmt1(healthyRange.min.lb)} - ${fmt1(healthyRange.max.lb)}`);
+  const rawRange = referenceWeight ? bmiHealthyRangeKg(height.cm) : null;
+  const toWeightUnit = unitSystem === "imperial" ? kgToLb : (kg) => kg;
+  const ruler = rawRange ? referenceWeightRuler(
+    toWeightUnit(rawRange.min), toWeightUnit(rawRange.max),
+    unitSystem === "imperial" ? "lb" : "kg", toWeightUnit(referenceWeight),
+  ) : null;
 
-    const rangeValue = unitSystem === 'metric'
-      ? `${fmt1(healthyRange.min.kg)}-${fmt1(healthyRange.max.kg)}`
-      : `${fmt1(healthyRange.min.lb)}-${fmt1(healthyRange.max.lb)}`;
+  const imageResult = useMemo(() => {
+    const unit = unitSystem === "metric" ? "kg" : "lb";
+    return referenceWeightImageResult(healthyRange?.min[unit], healthyRange?.max[unit], unitSystem, Boolean(referenceWeight));
+  }, [healthyRange, referenceWeight, unitSystem]);
 
-    return validateResultForPrivacy({
-      value: rangeValue,
-      unit: unitSystem === 'metric' ? 'kg' : 'lbs',
-      healthyRange: rangeValue,
-      // referenceWeight is always kilograms; convert the secondary BMI-22
-      // reference point for Imperial display before final rounding.
-      referencePoint: round(
-        unitSystem === 'metric' ? referenceWeight : kgToLb(referenceWeight),
-        1
-      ),
-    }, ['height', 'age', 'gender']); // Exclude sensitive input data
-  }, [referenceWeight, healthyRange, unitSystem, validateResultForPrivacy]);
-
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
-
-  return (
+  return (<MotionConfig reducedMotion="user">
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -183,9 +169,9 @@ export default function IdealWeightCalculator() {
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Reference Weight Estimates
-        </h2>
+        </h1>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             Historical population-level reference formulas, not a personal target weight
           </p>
@@ -292,73 +278,44 @@ export default function IdealWeightCalculator() {
         </div>
       </motion.div>
 
-      {/* Results Section */}
-      {Number.isFinite(age) && age < 20 && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-        >
-          <div className="text-center">
-            <h3 className="mb-3 text-lg font-semibold">
-              Reference Weight Not Available for Your Age
-            </h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              These reference-weight estimates use adult BMI and historical
-              adult formulas and are intended for ages 20 and above.
-            </p>
+      <CalculatorResult title="Weight-for-Height Reference Range" icon={faRuler} className="mt-8">
+        <ResultAnnouncement message={referenceWeight && displayedRange ? `Reference range ${displayedRange} ${weightUnit}.` : ""} />
+        {referenceWeight && displayedRange ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ResultMetric title="Adult BMI 18.5 to Under 25" className="bg-emerald-50 dark:bg-emerald-950/40">
+              <ResultValue value={displayedRange} unit={weightUnit} className="text-emerald-800 dark:text-emerald-200" />
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                Rounded weight endpoints for the adult BMI interval of 18.5 to under 25.
+              </p>
+            </ResultMetric>
+            <ResultMetric title="BMI 22 Reference Point">
+              <ResultValue
+                value={fmt1(unitSystem === "metric" ? referenceWeight : kgToLb(referenceWeight))}
+                unit={weightUnit}
+                compact
+              />
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                An illustrative weight at the entered height. It should not be used as a personal target.
+              </p>
+            </ResultMetric>
           </div>
-        </motion.div>
-      )}
+        ) : Number.isFinite(age) && age < 20 ? (
+          <>
+            <h3 className="font-semibold">Reference Weight Not Available for Your Age</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              The adult BMI and historical reference formulas apply from age 20.
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Enter your age and height to see the adult reference range.
+          </p>
+        )}
+        <ReferenceWeightRuler visual={ruler} />
+        <ShareButton kind="ideal-weight" result={imageResult} scope={unitSystem} className="mt-4" />
+      </CalculatorResult>
       {referenceWeight && (
         <>
-          {/* Primary Result: Healthy Weight Range (BMI 18.5–24.9) */}
-          {healthyRange && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.4 }}
-              className="mt-8 rounded-xl bg-gradient-to-r from-emerald-100 to-blue-100 p-6 text-center shadow-lg dark:from-emerald-900/30 dark:to-blue-900/30"
-            >
-              <h3 className="mb-4 text-lg font-semibold">
-                Weight-for-Height Reference Range
-              </h3>
-              <p className="text-5xl font-extrabold tracking-tight text-emerald-600 dark:text-emerald-400">
-                {unitSystem === "metric"
-                  ? `${fmt1(healthyRange.min.kg)} - ${fmt1(healthyRange.max.kg)} kg`
-                  : `${fmt1(healthyRange.min.lb)} - ${fmt1(healthyRange.max.lb)} lbs`}
-              </p>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                Population-level reference (BMI 18.5 to under 25), not an
-                individualized target. The upper weight bound is exclusive.
-              </p>
-            </motion.div>
-          )}
-
-          {/* BMI 22 reference point (educational) */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-            className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-          >
-            <h3 className="mb-4 text-center text-lg font-semibold">
-              BMI 22 Reference Point
-            </h3>
-            <div className="text-center">
-              <p className="text-4xl font-bold text-gray-700 dark:text-gray-300">
-                {unitSystem === "metric"
-                  ? `${fmt1(referenceWeight)} kg`
-                  : `${fmt1(kgToLb(referenceWeight))} lbs`}
-              </p>
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                An illustrative weight corresponding to a BMI of 22 at your
-                entered height. This is not a recommended target weight.
-              </p>
-            </div>
-          </motion.div>
-
           {/* Educational explanation */}
           <div className="mt-6">
             <ResultExplanation
@@ -534,66 +491,9 @@ export default function IdealWeightCalculator() {
         />
       </div>
 
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="idealWeight"
-                value={shareResult.value}
-                unit={shareResult.unit}
-                category="Weight-for-height reference"
-                details={[
-                  {
-                    label: "BMI 22 reference",
-                    value: `${fmt1(shareResult.referencePoint)} ${shareResult.unit}`,
-                  },
-                ]}
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
-              variant="secondary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Calculator Next Step */}
       <CalculatorNextStep calculatorId="ideal-weight" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="idealWeight"
-            value={shareResult.value}
-            unit={shareResult.unit}
-            category="Weight-for-height reference"
-            details={[
-              {
-                label: "BMI 22 reference",
-                value: `${fmt1(shareResult.referencePoint)} ${shareResult.unit}`,
-              },
-            ]}
-          />
-        </div>
-      )}
     </div>
-  );
+  </MotionConfig>);
 }

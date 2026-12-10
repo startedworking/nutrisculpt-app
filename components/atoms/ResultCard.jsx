@@ -1,9 +1,10 @@
 "use client";
 
 import React, { forwardRef, useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import CircularProgress from "./CircularProgress";
+import { BMI_CATEGORIES, classifyBMI } from "@/lib/calculators";
 
 const CALCULATOR_CONFIGS = {
   bmi: {
@@ -71,20 +72,21 @@ const CALCULATOR_CONFIGS = {
   },
 };
 
-const getColorByType = (type, value) => {
+const bmiColors = {
+  underweight: "#3B82F6",
+  normal: "#00F5A0",
+  overweight: "#F59E0B",
+  obesity: "#EF4444",
+};
+
+const getColorByType = (type, value, label) => {
   // BMI is the only type with established categorical thresholds; it keeps
   // value-dependent coloring. All other types use their configured base color
   // so no fabricated "good/bad/safe/unsafe" health status is implied by the
   // numerical value alone.
   if (type === "bmi") {
-    const val = parseFloat(value);
-    return val < 18.5
-      ? "#3B82F6"
-      : val < 25
-        ? "#00F5A0"
-        : val < 30
-          ? "#F59E0B"
-          : "#EF4444";
+    const displayedCategory = BMI_CATEGORIES.find((category) => category.label === label);
+    return bmiColors[(displayedCategory ?? classifyBMI(parseFloat(value), true)).category] || CALCULATOR_CONFIGS.bmi.color;
   }
   return CALCULATOR_CONFIGS[type]?.color || "#00F5A0";
 };
@@ -125,15 +127,17 @@ const ResultCard = forwardRef(
     const config = CALCULATOR_CONFIGS[type] || CALCULATOR_CONFIGS.bmi;
     const headerLabel = label || config.label;
     const ringProgress = getRingProgress(progressValue);
-    const currentColor = getColorByType(type, value);
+    const currentColor = getColorByType(type, value, category);
     const [animatedProgress, setAnimatedProgress] = useState(0);
+    const reduceMotion = useReducedMotion();
+    const targetProgress = ringProgress ?? 100;
     const displayUnit = unit || config.unit;
 
     useEffect(() => {
-      const target = ringProgress === null ? 100 : ringProgress;
-      const timer = setTimeout(() => setAnimatedProgress(target), 300);
+      if (reduceMotion) return;
+      const timer = setTimeout(() => setAnimatedProgress(targetProgress), 300);
       return () => clearTimeout(timer);
-    }, [ringProgress]);
+    }, [reduceMotion, targetProgress]);
 
     return (
       <div
@@ -163,7 +167,7 @@ const ResultCard = forwardRef(
               />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xs font-bold text-white truncate">NutriSculpt</h1>
+              <p className="text-xs font-bold text-white truncate">NutriSculpt</p>
               <p className="text-xs text-gray-400 truncate">{headerLabel}</p>
             </div>
           </div>
@@ -204,7 +208,7 @@ const ResultCard = forwardRef(
           {/* Circular indicator (decorative unless a real percentage is given) */}
           <div className="mb-3">
             <CircularProgress
-              percentage={animatedProgress}
+              percentage={reduceMotion ? targetProgress : animatedProgress}
               label={ringProgress === null ? config.ringLabel || null : null}
               size={50}
               strokeWidth={5}

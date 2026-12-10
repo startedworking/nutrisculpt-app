@@ -37,6 +37,7 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] `GOOGLE_APPS_SCRIPT_URL` only if forwarding is explicitly approved/enabled
 - [ ] `ENQUIRY_TRUSTED_IP_HEADER` only where trusted ingress overwrites it
 - [ ] `NEXT_PUBLIC_INSTA` / `NEXT_PUBLIC_YOUTUBE` only if approved public links exist
+- [ ] Set `NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN` only for an owner-approved public HTTPS origin. Verify that copied links contain only the expected calculator path and keep the link action unavailable when the origin is absent.
 - [ ] No secret values committed to git or shared in logs
 - [ ] `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED` remains disabled until the separate Snapshot activation gate passes
 - [ ] Distributed admin login throttling is enforced and verified across instances at trusted ingress or through shared enforcement. The current process-local limiter is a secondary control.
@@ -60,6 +61,8 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] Homepage loads; navigation works.
 - [ ] Legal pages load and show approved content.
 - [ ] Calculator pages load and compute locally.
+- [ ] Verify the neutral and opted-in calculator PNGs, copy-link availability, and manual share instructions in Firefox and WebKit as well as Chromium. Check physical phones, screen readers, native image sharing and cancellation where supported.
+- [ ] Review the calculator charts at phone size and increased text size. Verify that shared-image labels, markers, scales and geometry use the disclosed results or approved static context.
 - [ ] Transformation Snapshot save/restore/reset behaves as expected.
 - [ ] Expert Connect submission succeeds and stores enquiry in Preview DB.
 - [ ] Duplicate/idempotency protections behave as expected.

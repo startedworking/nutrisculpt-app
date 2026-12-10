@@ -10,16 +10,20 @@ This order was specified in the 7D-4D handover. The [development state](developm
 | 3B-1 · Admin foundation | Audit functionality, security and reliability. Establish a dedicated admin shell and database-backed dashboard counts. Preserve existing enquiry and Snapshot safeguards. |
 | 3B-2 · Admin dashboard experience | Complete. Overview, responsive enquiry management, secure Snapshot viewing and Kolkata-based follow-up reminders passed owner review and isolated verification. |
 | 3B · Enquiry attribution and consultation scheduling | Complete. Private IST appointments, independent reminders, attribution and dashboard refinements passed the guarded PostgreSQL suite twice on the approved isolated target. |
-| 4 · Standalone calculators | Redesign shared calculator result cards, build a professional sharing dialog, align high-resolution PNG exports with their previews, and run calculator regressions. |
-| 5 · Content and polish | Professional and service photography, personal content refinement, authentic client experiences with permission, visual polish, international consultation support, and planning for discovery sources, campaigns, traffic and visitor conversion. |
+| 4A · Standalone calculator results | Complete. All seven calculators use unified result cards and retain the existing calculations and optional Snapshot and enquiry journey. |
+| 4B · Standalone calculator sharing and verification | Complete. The owner accepted the local 1080×1080 PNGs, neutral-first sharing and per-field privacy controls. Public origin, physical devices and native share sheets remain controlled release checks. |
+| 4C · Personalized calculator visualizations | Complete through 4C-2. The owner accepted the BMI gauge, macro distribution and new energy, strength, weight, water and heart-rate charts. The 1RM refinements include consent-based custom exercise names, consistent precision and an exercise-first result layout. |
+| 5 · Content and polish | Next planned stage. Professional and service photography, personal content refinement, authentic client experiences with permission, visual polish, international consultation support, and planning for discovery sources, campaigns, traffic and visitor conversion. |
 
 Stage 1 local verification and owner review do not authorize a release. The [owner release decisions](owner-release-decisions.md), [legal review](owner-legal-review.md) and [release checklist](controlled-release-checklist.md) govern separate approvals.
 
 Batch 7 closed with the eligibility correction in 7D-5A and the authorized 7E commit to `origin/dev`. Stage 2 closed with the owner-approved homepage commit `3f4a752` on `origin/dev`. Minor copy changes, photography and polish are deferred.
 
-Stage 3 was committed and synchronized to `origin/dev` as `48962c6`. Stage 3B implementation and isolated PostgreSQL verification are complete. The owner passed 4/4 before 005, applied only 005 to the isolated target with 004 retained, and passed the combined suite 17/17 twice. The owner confirmed ordinary admin retrieval resumed and accepted the Overview design. Stage 4 is next after the owner reviews the final closure report. [Isolated verification evidence](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
+Stage 3 was committed and synchronized to `origin/dev` as `48962c6`. Stage 3B closed on `dev` at `8126ec9`. The owner passed 4/4 before 005, applied only 005 to the isolated target with 004 retained, and passed the combined suite 17/17 twice. The owner confirmed ordinary admin retrieval resumed and accepted the Overview design. [Isolated verification evidence](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
 
 Snapshot attachments remain disabled by default. Production migration 004, production migration 005 and public Snapshot activation are separate approval gates. Distributed admin login throttling, privacy and retention decisions, international consultation scope, analytics decisions and controlled release verification remain pre-launch work. [Controlled release checklist](controlled-release-checklist.md)
+
+Premium 3D artwork and a hybrid result popup redesign remain deferred design ideas for a separate owner decision.
 
 ## Stage 5 · International consultations
 

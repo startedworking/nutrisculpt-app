@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { downloadCalculatorPreview, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04J-2B-4 Hydration Calculator upgrade coverage.
@@ -6,22 +7,16 @@ import { test, expect } from "@playwright/test";
  * (http://localhost:3000).
  *
  * Expected values:
- *   Daily (70 kg, male, adult) → 70 × 35.5 = 2485 mL ≈ 2.49 L/day.
+ *   Daily (70 kg, male, adult) → 70 × 35.5 = 2485 mL = 2.485 L/day.
  *   Exercise (75 → 74 kg, 500 mL fluid, 0 mL urine, 60 min):
  *     Body mass change −1 kg (−1.33%), deficit 1 L, sweat loss 1.5 L,
  *     sweat rate 1.5 L/hour, rapid rehydration 1.25–1.5 L.
  */
 
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
 const exportPng = async (page) => {
-  await page.getByRole("button", { name: /Share Result/i }).click();
-  await page.waitForTimeout(800);
-  await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible();
-  // Client-side blob download doesn't trigger Playwright download event.
-  // Verify the share flow completes by clicking Download and confirming menu closes.
-  await page.getByRole("button", { name: /Download Image/i }).click();
-  await expect(page.getByRole("button", { name: /Share Result/i })).toBeVisible({ timeout: 5000 });
+  const dialog = await openCalculatorShare(page);
+  await selectCalculatorResults(dialog);
+  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
 };
 
 const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
@@ -61,7 +56,7 @@ test.describe("Hydration Calculator upgrade", () => {
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
     await expect(page.getByRole("heading", { name: "Weight-Based Daily Water Reference" })).toBeVisible();
-    await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
     await expect(page.getByText(/≈ 2485 mL/)).toBeVisible();
   });
 
@@ -88,9 +83,8 @@ test.describe("Hydration Calculator upgrade", () => {
 
     await page.getByLabel("Heart Disease").check();
     await expect(page.getByText("General estimate not shown")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
   });
 
   // 4. Switching calculation modes
@@ -100,12 +94,12 @@ test.describe("Hydration Calculator upgrade", () => {
     await page.goto("/water-intake");
     await page.waitForLoadState("networkidle");
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
-    await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("heading", { name: /Exercise Measurements/ })).toBeVisible();
-    await expect(page.getByText("2.49 L/day", { exact: true })).not.toBeVisible();
+    await expect(page.getByText("2.485 L/day", { exact: true })).not.toBeVisible();
   });
 
   // 5. Correct exercise numerical example
@@ -264,7 +258,7 @@ test.describe("Hydration Calculator upgrade", () => {
     await page.waitForLoadState("networkidle");
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
-    await expect(page.getByText("2.49 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
     await exportPng(page);
   });
 

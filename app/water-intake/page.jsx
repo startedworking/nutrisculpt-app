@@ -1,14 +1,16 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
 import InputField from "@/components/atoms/InputField";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { dailyWaterImageResult, exerciseWaterImageResult } from "@/lib/calculator-image-model.mjs";
+import { WaterVessel } from "@/components/atoms/CalculatorVisuals";
+import { waterVessel } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   lifeStageWaterReference,
@@ -23,9 +25,11 @@ import {
   exerciseHydrationCalculation,
   lbToKgHydration,
   flOzToLiterHydration,
+  literToFlOzHydration,
   parseFiniteNumber,
 } from "@/lib/calculators.mjs";
 import {
+  faDroplet,
   faDumbbell,
   faSun,
   faAppleAlt,
@@ -171,22 +175,6 @@ export default function HydrationCalculator() {
     );
   };
 
-  // Share functionality (two separate shareable card refs, one per mode).
-  // The hook-owned refs must be attached to the hidden export cards so
-  // generateImage() can capture them.
-  const {
-    shareableCardRef: dailyShareableCardRef,
-    generateImage: generateDailyImage,
-    generateShareData: generateDailyShareData,
-    validateResultForPrivacy: validateDailyResultForPrivacy,
-  } = useShareableImage('water-intake-daily');
-  const {
-    shareableCardRef: exerciseShareableCardRef,
-    generateImage: generateExerciseImage,
-    generateShareData: generateExerciseShareData,
-    validateResultForPrivacy: validateExerciseResultForPrivacy,
-  } = useShareableImage('water-intake-exercise');
-
   const handleConditionChange = (conditionId) => {
     setSelectedConditions(prev =>
       prev.includes(conditionId)
@@ -249,8 +237,7 @@ export default function HydrationCalculator() {
     weightKg,
   ]);
 
-  // One display formatter feeds the visible result, the shareable preview,
-  // the hidden export card, and the share text so they always agree.
+  // The display formatter supplies the value and units for both the page and PNG.
   const dailyDisplay = useMemo(
     () =>
       dailyResult.kind === "weight" || dailyResult.kind === "population"
@@ -273,31 +260,6 @@ export default function HydrationCalculator() {
       })),
     [unitSystem]
   );
-
-  const dailyShareResult = useMemo(() => {
-    if (!isAdult || hasMedicalRestriction || !dailyDisplay) return null;
-    return validateDailyResultForPrivacy(
-      {
-        value: dailyDisplay.value,
-        unit: dailyDisplay.unit,
-        alternativeUnits:
-          dailyDisplay.system === "imperial"
-            ? `${dailyDisplay.litersText} L | ${dailyDisplay.cups} US cups`
-            : `${dailyDisplay.ml} mL | ${dailyDisplay.cups} US cups`,
-      },
-      ["age", "weightKg", "gender", "selectedConditions", "lifeStage"]
-    );
-  }, [dailyDisplay, isAdult, hasMedicalRestriction, validateDailyResultForPrivacy]);
-
-  const dailyShareData = useMemo(() => {
-    if (!dailyShareResult) return null;
-    return generateDailyShareData(dailyShareResult);
-  }, [dailyShareResult, generateDailyShareData]);
-
-  const handleGenerateDailyImage = async () => {
-    if (!dailyShareResult) throw new Error('No results to share');
-    return await generateDailyImage();
-  };
 
   const handleGenderChange = (value) => {
     setGender(value);
@@ -348,45 +310,29 @@ export default function HydrationCalculator() {
     };
   }, [exerciseResult, unitSystem]);
 
-  const exerciseShareResult = useMemo(() => {
-    if (!exerciseDisplay || !exerciseDisplay.deficit || hasMedicalRestriction) {
-      return null;
-    }
-    return validateExerciseResultForPrivacy(
-      {
-        value: exerciseDisplay.deficit.value,
-        unit: exerciseDisplay.deficit.unit,
-        alternativeUnits: [
-          exerciseDisplay.sweatLoss
-            ? `Sweat loss ≈ ${exerciseDisplay.sweatLoss.value} ${exerciseDisplay.sweatLoss.unit}`
-            : null,
-          exerciseDisplay.sweatRate
-            ? `Sweat rate ≈ ${exerciseDisplay.sweatRate.value} ${exerciseDisplay.sweatRate.unit}`
-            : null,
-          exerciseDisplay.rapid
-            ? `Rapid rehydration ≈ ${exerciseDisplay.rapid.lower.value}–${exerciseDisplay.rapid.upper.value} ${exerciseDisplay.rapid.lower.unit}`
-            : null,
-        ].filter(Boolean).join(" | "),
-      },
-      ["preWeightKg", "postWeightKg", "fluidConsumedL", "urinePassedL", "exerciseDurationMinutes", "recoveryWindow", "selectedConditions"]
-    );
-  }, [exerciseDisplay, hasMedicalRestriction, validateExerciseResultForPrivacy]);
+  const dailyImage = useMemo(
+    () => isAdult && !hasMedicalRestriction && dailyDisplay ? dailyWaterImageResult(dailyDisplay.value, unitSystem) : null,
+    [dailyDisplay, unitSystem, isAdult, hasMedicalRestriction],
+  );
 
-  const exerciseShareData = useMemo(() => {
-    if (!exerciseShareResult) return null;
-    return generateExerciseShareData(exerciseShareResult);
-  }, [exerciseShareResult, generateExerciseShareData]);
+  // Use the same recovery-window gate for the visible result and export.
+  const rapidRecovery = recoveryWindow === "short" ? exerciseDisplay?.rapid : null;
+  const exerciseImage = useMemo(() => {
+    if (!exerciseDisplay?.deficit || hasMedicalRestriction) return null;
+    const shortRange = rapidRecovery ? { min: rapidRecovery.lower.value, max: rapidRecovery.upper.value } : null;
+    return exerciseWaterImageResult(exerciseDisplay.deficit.value, unitSystem, shortRange);
+  }, [exerciseDisplay, unitSystem, rapidRecovery, hasMedicalRestriction]);
 
-  const handleGenerateExerciseImage = async () => {
-    if (!exerciseShareResult) throw new Error('No results to share');
-    return await generateExerciseImage();
-  };
+  const volumeUnit = unitSystem === "imperial" ? "US fl oz" : "L";
+  const toVolumeUnit = unitSystem === "imperial" ? literToFlOzHydration : (liters) => liters;
+  const dailyVessel = dailyDisplay && waterVessel(toVolumeUnit(dailyResult.liters), volumeUnit, true);
+  const exerciseVessel = exerciseResult && waterVessel(toVolumeUnit(exerciseResult.remainingDeficitL), volumeUnit, false);
 
   const modeLabel = mode === "daily"
     ? "Daily Hydration"
     : "Exercise Hydration & Recovery";
 
-  return (
+  return (<MotionConfig reducedMotion="user">
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -394,9 +340,9 @@ export default function HydrationCalculator() {
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Hydration Calculator
-        </h2>
+        </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Explore your daily hydration needs and exercise-related fluid losses.
         </p>
@@ -653,32 +599,25 @@ export default function HydrationCalculator() {
               )}
 
               {dailyResult.kind === "population" && dailyDisplay && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.4 }}
-                  className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                <CalculatorResult
+                  title={dailyResult.reference.basis === "pregnancy" ? "Pregnancy Total-Water Reference" : "Breastfeeding Total-Water Reference"}
+                  icon={faDroplet}
+                  className="mt-8"
                 >
-                  <div className="text-center">
-                    <h3 className="mb-4 text-lg font-semibold">
-                      {dailyResult.reference.basis === "pregnancy"
-                        ? "Pregnancy Total-Water Reference"
-                        : "Breastfeeding Total-Water Reference"}
-                    </h3>
-                    <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                      {dailyDisplay.value} {dailyDisplay.unit}
-                    </p>
-                    <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                      ≈ {dailyDisplay.ml} mL &middot; ≈ {dailyDisplay.flOz} US fl oz &middot; ≈ {dailyDisplay.cups} US cups
-                    </p>
-                    <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                      National Academies population Adequate Intake for total
-                      water from food and beverages. This population reference
-                      includes water from food and beverages. The weight-based
-                      observational equation is not used for this life stage.
-                    </p>
+                  <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <ResultValue value={dailyDisplay.value} unit={dailyDisplay.unit} className="text-blue-800 dark:text-blue-200" />
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                        ≈ {dailyDisplay.ml} mL · ≈ {dailyDisplay.flOz} US fl oz · ≈ {dailyDisplay.cups} US cups
+                      </p>
+                      <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                        National Academies population Adequate Intake for total water from food and beverages.
+                        The weight-based observational equation does not apply to this life stage.
+                      </p>
+                    </div>
+                    <WaterVessel visual={dailyVessel} />
                   </div>
-                </motion.div>
+                </CalculatorResult>
               )}
 
               {dailyResult.kind === "enter-weight" && (
@@ -691,77 +630,48 @@ export default function HydrationCalculator() {
               )}
 
               {dailyResult.kind === "weight" && dailyDisplay && (
-                <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.4 }}
-                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-                  >
-                    <div className="text-center">
-                      <h3 className="mb-4 text-lg font-semibold">
-                        Weight-Based Daily Water Reference
-                      </h3>
-                      <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                        {dailyDisplay.value} {dailyDisplay.unit}
-                      </p>
-                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                        ≈ {dailyDisplay.ml} mL &middot; ≈ {dailyDisplay.flOz} US fl oz &middot; ≈ {dailyDisplay.cups} US cups
-                      </p>
-                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                        Includes beverages and water contained in food (adult
-                        population reference). This is not an individual
-                        prescription or a plain-water drinking target.
-                      </p>
+                <div className="mt-8 grid gap-4 md:grid-cols-2">
+                  <CalculatorResult title="Weight-Based Daily Water Reference" icon={faDroplet} className="md:col-span-2">
+                    <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
+                      <div className="min-w-0 flex-1 basis-56">
+                        <ResultValue value={dailyDisplay.value} unit={dailyDisplay.unit} className="text-blue-800 dark:text-blue-200" />
+                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                          ≈ {dailyDisplay.ml} mL · ≈ {dailyDisplay.flOz} US fl oz · ≈ {dailyDisplay.cups} US cups
+                        </p>
+                        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                          Includes beverages and water in food. Use this adult population reference for context.
+                          Individual fluid needs vary.
+                        </p>
+                      </div>
+                      <WaterVessel visual={dailyVessel} />
                     </div>
-                  </motion.div>
+                  </CalculatorResult>
 
-                  {/* Population reference comparison */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.4 }}
-                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-                  >
-                    <div className="text-center">
-                      <h3 className="mb-4 text-lg font-semibold">
-                        Population Guideline Comparison
-                      </h3>
-                      <table className="w-full text-left text-sm">
-                        <thead>
-                          <tr>
-                            <th className="px-2 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300">Population</th>
-                            <th className="px-2 py-1 text-xs font-semibold text-gray-600 dark:text-gray-300 text-right">Total Water</th>
+                  <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+                    <h2 className="mb-3 text-lg font-semibold">Population Guideline Comparison</h2>
+                    <table aria-label="National Academies adequate intakes for total water" className="w-full text-left text-sm">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="py-2 font-semibold">Population</th>
+                          <th scope="col" className="py-2 pl-2 text-right font-semibold">Total Water</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {comparisonRows.map((row) => (
+                          <tr key={row.label} className="border-t border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-300">
+                            <th scope="row" className="py-2 text-left font-medium">{row.label}</th>
+                            <td className="py-2 pl-2 text-right tabular-nums">{row.display.value} {row.display.unit}</td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {comparisonRows.map((row) => (
-                            <tr
-                              key={row.label}
-                              className="border-t border-gray-100 dark:border-gray-700"
-                            >
-                              <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300">
-                                {row.label}
-                              </td>
-                              <td className="px-2 py-1 text-sm text-gray-700 dark:text-gray-300 text-right">
-                                {row.display.value} {row.display.unit}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                        Adequate Intakes for total water from all beverages and
-                        food (National Academies, 2005). ICMR&ndash;NIN 2024
-                        provides general drinking-fluid guidance of{" "}
-                        {unitSystem === "imperial"
-                          ? "about 67.6 US fl oz/day"
-                          : "about 2 L/day"}{" "}
-                        for a generally healthy adult. Total water is not the
-                        same as a drinking-water target.
-                      </p>
-                    </div>
-                  </motion.div>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                      National Academies (2005) values include water from all beverages and food.
+                      Separately, ICMR–NIN 2024 gives general drinking-fluid guidance of{" "}
+                      {unitSystem === "imperial" ? "about 67.6 US fl oz/day" : "about 2 L/day"}{" "}
+                      for a generally healthy adult.
+                    </p>
+                  </section>
 
                   {/* Factors Affecting Hydration */}
                   <motion.div
@@ -991,146 +901,78 @@ export default function HydrationCalculator() {
                   </p>
                 </div>
               ) : exerciseResult ? (
-                <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                  {/* Body mass change */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.4 }}
-                    className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-                  >
-                    <div className="text-center">
-                      <h3 className="mb-2 text-lg font-semibold">
-                        Body Mass Change
-                      </h3>
-                      <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                        {exerciseDisplay.mass.value === 0
-                          ? `0 ${exerciseDisplay.mass.unit}`
-                          : exerciseDisplay.mass.value > 0
-                          ? `+${exerciseDisplay.mass.value} ${exerciseDisplay.mass.unit}`
-                          : `${exerciseDisplay.mass.value} ${exerciseDisplay.mass.unit}`}
-                      </p>
-                      <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                        {exerciseResult.bodyMassChangePct === 0
-                          ? "0%"
-                          : exerciseResult.bodyMassChangePct >= 0
-                          ? `+${exerciseResult.bodyMassChangePct}%`
-                          : `${exerciseResult.bodyMassChangePct}%`}
-                      </p>
-                      <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                        Post-exercise weight minus pre-exercise weight. Not fat
-                        loss.
-                      </p>
-                    </div>
-                  </motion.div>
-
-                  {/* Remaining fluid deficit */}
-                  {exerciseResult.remainingDeficitL > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.6, delay: 0.4 }}
-                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                <CalculatorResult title="Exercise Hydration Results" icon={faDroplet} className="mt-8">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <ResultMetric
+                      title={exerciseResult.remainingDeficitL > 0 ? "Remaining Estimated Fluid Deficit" : "No Estimated Fluid Deficit"}
+                      className="bg-blue-50 dark:bg-blue-950/40"
                     >
-                      <div className="text-center">
-                        <h3 className="mb-2 text-lg font-semibold">
-                          Remaining Estimated Fluid Deficit
-                        </h3>
-                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseDisplay.deficit.value} {exerciseDisplay.deficit.unit}
-                        </p>
-                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                          ≈ {exerciseDisplay.deficitAlt.value} {exerciseDisplay.deficitAlt.unit}
-                        </p>
-                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                          Estimated from acute body mass loss (~1 kg mass
-                          change ≈ 1 L fluid). Not a direct hydration
-                          measurement.
-                        </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <div className="min-w-0 flex-1 basis-44">
+                          <ResultValue value={exerciseDisplay.deficit.value} unit={exerciseDisplay.deficit.unit} className="text-blue-800 dark:text-blue-200" />
+                          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                            ≈ {exerciseDisplay.deficitAlt.value} {exerciseDisplay.deficitAlt.unit}
+                          </p>
+                          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                            {exerciseResult.remainingDeficitL > 0
+                              ? "Estimated from acute body mass loss (about 1 kg per litre). This is an estimate of fluid loss."
+                              : "Based on the entered pre- and post-exercise weights."}
+                          </p>
+                        </div>
+                        <WaterVessel visual={exerciseVessel} />
                       </div>
-                    </motion.div>
-                  )}
-
-                  {/* Estimated sweat loss */}
-                  {exerciseResult.sweatLossL != null && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.6, delay: 0.4 }}
-                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-                    >
-                      <div className="text-center">
-                        <h3 className="mb-2 text-lg font-semibold">
-                          Estimated Sweat Loss
-                        </h3>
-                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseDisplay.sweatLoss.value} {exerciseDisplay.sweatLoss.unit}
-                        </p>
-                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                    </ResultMetric>
+                    <ResultMetric title="Body Mass Change">
+                      <ResultValue
+                        value={exerciseDisplay.mass.value > 0 ? `+${exerciseDisplay.mass.value}` : exerciseDisplay.mass.value}
+                        unit={exerciseDisplay.mass.unit}
+                        compact
+                      />
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                        {exerciseResult.bodyMassChangePct > 0 ? "+" : ""}{exerciseResult.bodyMassChangePct}% of pre-exercise mass
+                      </p>
+                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                        Post-exercise weight minus pre-exercise weight. This measures short-term mass change.
+                      </p>
+                    </ResultMetric>
+                    {exerciseResult.sweatLossL != null && (
+                      <ResultMetric title="Estimated Sweat Loss">
+                        <ResultValue value={exerciseDisplay.sweatLoss.value} unit={exerciseDisplay.sweatLoss.unit} compact />
+                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                           ≈ {exerciseDisplay.sweatLossAlt.value} {exerciseDisplay.sweatLossAlt.unit}
                         </p>
-                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                          Pre − post weight + fluid consumed − urine passed.
+                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                          Pre-exercise weight minus post-exercise weight, plus fluid consumed, minus urine passed.
                         </p>
                         {exerciseResult.measurementWarning && (
-                          <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                            {exerciseResult.measurementWarning}
-                          </p>
+                          <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">{exerciseResult.measurementWarning}</p>
                         )}
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* Estimated sweat rate */}
-                  {exerciseResult.sweatRateLph != null && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.6, delay: 0.4 }}
-                      className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-                    >
-                      <div className="text-center">
-                        <h3 className="mb-2 text-lg font-semibold">
-                          Estimated Sweat Rate
-                        </h3>
-                        <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                          {exerciseDisplay.sweatRate.value} {exerciseDisplay.sweatRate.unit}
+                      </ResultMetric>
+                    )}
+                    {exerciseResult.sweatRateLph != null && (
+                      <ResultMetric title="Estimated Sweat Rate">
+                        <ResultValue value={exerciseDisplay.sweatRate.value} unit={exerciseDisplay.sweatRate.unit} compact />
+                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                          Sweat loss divided by exercise duration. This rate can vary between workouts.
                         </p>
-                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                          Sweat loss ÷ exercise duration
+                      </ResultMetric>
+                    )}
+                    {rapidRecovery && (
+                      <ResultMetric title="Conditional Rapid-Rehydration Reference" className="bg-amber-50 dark:bg-amber-950/40 sm:col-span-2">
+                        <ResultValue
+                          value={`${rapidRecovery.lower.value}-${rapidRecovery.upper.value}`}
+                          unit={rapidRecovery.lower.unit}
+                          compact
+                          className="text-amber-800 dark:text-amber-200"
+                        />
+                        <p className="mt-2 text-sm text-amber-900 dark:text-amber-200">
+                          Approx. 125–150% of remaining fluid deficit for short recovery windows.
+                          Drink in small amounts over the recovery window.
                         </p>
-                        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                          One session&rsquo;s rate is not constant across every
-                          workout.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* Rapid rehydration reference */}
-                  {exerciseResult.rapidRehydration && recoveryWindow === "short" && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.6, delay: 0.4 }}
-                      className="rounded-xl bg-amber-50 p-6 shadow-lg ring-1 ring-gray-100 dark:bg-amber-950/40 dark:ring-amber-900/40"
-                    >
-                      <div className="text-center">
-                        <h3 className="mb-2 text-lg font-semibold text-amber-900 dark:text-amber-200">
-                          Conditional Rapid-Rehydration Reference
-                        </h3>
-                        <p className="text-4xl font-extrabold tracking-tight text-amber-600 dark:text-amber-400">
-                          {exerciseDisplay.rapid.lower.value}-{exerciseDisplay.rapid.upper.value} {exerciseDisplay.rapid.lower.unit}
-                        </p>
-                        <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
-                          Approx. 125&ndash;150% of remaining fluid deficit for
-                          short recovery windows. Distribute gradually&mdash;do
-                          not drink all at once.
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </div>
+                      </ResultMetric>
+                    )}
+                  </div>
+                </CalculatorResult>
               ) : (
                 <div className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50">
                   <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -1143,6 +985,18 @@ export default function HydrationCalculator() {
           )}
         </motion.div>
       )}
+
+      <ResultAnnouncement message={mode === "daily"
+        ? dailyDisplay ? `Daily water reference ${dailyDisplay.value} ${dailyDisplay.unit}.` : ""
+        : exerciseDisplay ? `Exercise body mass change ${exerciseDisplay.mass.value} ${exerciseDisplay.mass.unit}.` : ""}
+      />
+
+      <ShareButton
+        kind={mode === "daily" ? "water-intake" : "exercise-hydration"}
+        result={mode === "daily" ? dailyImage : exerciseImage}
+        scope={mode === "daily" ? unitSystem : `${unitSystem}:${recoveryWindow}`}
+        className="mt-6"
+      />
 
       {/* Educational explanation */}
       {mode === "daily" && dailyResult.kind === "weight" && dailyDisplay && (
@@ -1280,103 +1134,8 @@ export default function HydrationCalculator() {
         </p>
       </div>
 
-      {/* Shareable results section */}
-      {mode === "daily" && dailyShareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="water"
-                value={dailyShareResult.value}
-                unit={dailyShareResult.unit}
-                category="Population reference"
-                subtitle="Includes beverages and food"
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateDailyImage}
-              shareData={dailyShareData}
-              variant="secondary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
-      {mode === "exercise" && exerciseShareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="water"
-                value={exerciseShareResult.value}
-                unit={exerciseShareResult.unit}
-                category="Exercise hydration"
-                subtitle={exerciseShareResult.alternativeUnits}
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateExerciseImage}
-              shareData={exerciseShareData}
-              variant="secondary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Hidden Shareable Cards for Image Generation */}
-      {dailyShareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={dailyShareableCardRef}
-            type="water"
-            value={dailyShareResult.value}
-            unit={dailyShareResult.unit}
-            category="Population reference"
-            subtitle="Includes beverages and food"
-            aspectRatio="square"
-          />
-        </div>
-      )}
-      {exerciseShareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={exerciseShareableCardRef}
-            type="water"
-            value={exerciseShareResult.value}
-            unit={exerciseShareResult.unit}
-            category="Exercise hydration"
-            subtitle={exerciseShareResult.alternativeUnits}
-            aspectRatio="square"
-          />
-        </div>
-      )}
-
       {/* Calculator Next Step */}
       <CalculatorNextStep calculatorId="water-intake" />
     </div>
-  );
+  </MotionConfig>);
 }

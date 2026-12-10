@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
-import * as fs from "fs";
+import {
+  calculatorImage, closeCalculatorShare, downloadCalculatorPreview, openCalculatorShare, recordCalculatorCanvas,
+  renderedCalculatorText, selectCalculatorResults,
+} from "./fixtures/calculator-sharing";
+
+declare global {
+  interface Window {
+    oneRmTextBounds: Record<string, { top: number; right: number; bottom: number; size: number; fill: string }>;
+  }
+}
 
 /*
  * NutriSculpt — 04F-2 1RM & Reference Weight refinement coverage.
@@ -8,25 +17,10 @@ import * as fs from "fs";
  * production build via `npm run start` (http://localhost:3000).
  *
  * Expected values:
- *   1RM 80 kg × 10 reps → Brzycki ≈ 106.695 kg → 107 kg (metric) / 235 lb.
+ *   1RM 80 kg × 10 reps → Brzycki 106.666… kg → 106.7 kg / 235.2 lb.
  *   Custom load 70% → 74.7 kg; 75% → 80 kg.
  *   Reference Weight 170 cm: range 53.5–72.3 kg / 117.9–159.3 lbs; BMI-22 63.6 kg / 140.2 lb.
  */
-
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-const exportPng = async (page) => {
-  await page.getByRole("button", { name: /Share Result/i }).click();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download Image/i }).click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).toBeTruthy();
-  const buffer = fs.readFileSync(path!);
-  expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
-  expect(buffer.length).toBeGreaterThan(500);
-  expect(download.suggestedFilename()).toMatch(/\.png$/);
-};
 
 const fillOneRM = async (page, { exercise, customName, weight, reps }) => {
   if (exercise) {
@@ -40,22 +34,143 @@ const fillOneRM = async (page, { exercise, customName, weight, reps }) => {
 };
 
 test.describe("Strength & reference refinements", () => {
-  // 1. Custom exercise name in results and sharing
-  test("1RM: custom exercise name appears in results and share card", async ({ page }) => {
+  test("1RM: an unchecked custom exercise name stays in the local result", async ({ page }) => {
     await page.goto("/one-rm");
     await fillOneRM(page, { exercise: "Other", customName: "Leg Press", weight: 80, reps: 10 });
 
-    await expect(page.getByText("107", { exact: true }).first()).toBeVisible();
-    // Exercise name appears in the primary result and the share card.
+    await expect(page.getByText("106.7", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Leg Press", { exact: true }).first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("Leg Press");
-    await expect(card).toContainText("107");
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /Estimated one-rep maximum: 106\.7 kg/);
+    await expect(preview).not.toHaveAttribute("alt", /Leg Press|10 reps|80 kg/);
+    await expect(dialog.getByRole("checkbox", { name: "Include the exercise name — Leg Press", exact: true })).not.toBeChecked();
+    await downloadCalculatorPreview(page, dialog);
+  });
 
-    await exportPng(page);
+  test("1RM: blank and unsafe custom names stay out of sharing", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/one-rm");
+    await fillOneRM(page, { exercise: "Other", customName: "", weight: 100, reps: 5 });
+    const name = page.getByLabel("Exercise Name");
+
+    for (const value of ["Chest\nPress", "Chest\u202ePress"]) {
+      const pasteRejected = await name.evaluate((input, unsafe) => {
+        const clipboard = new DataTransfer();
+        clipboard.setData("text/plain", unsafe);
+        return !input.dispatchEvent(new ClipboardEvent("paste", {
+          clipboardData: clipboard, cancelable: true, bubbles: true,
+        }));
+      }, value);
+      expect(pasteRejected).toBe(true);
+      await expect(name).toHaveValue("");
+    }
+
+    for (const value of ["", "   ", "Other"]) {
+      await name.fill(value);
+      const dialog = await openCalculatorShare(page);
+      await dialog.getByRole("radio", { name: "Include my results" }).check();
+      const result = calculatorImage(dialog);
+      await expect(result).toHaveAttribute("alt", /Estimated one-rep maximum: 112\.5 kg/, { timeout: 12_000 });
+      await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+      await expect(result).not.toHaveAttribute("alt", /Exercise:|Other|Custom Exercise/);
+      await closeCalculatorShare(dialog);
+    }
+  });
+
+  test("1RM: a maximum-length custom name fits the PNG at readable size", async ({ page }) => {
+    await recordCalculatorCanvas(page);
+    const wideName = "W".repeat(20);
+    await page.addInitScript((name) => {
+      window.oneRmTextBounds = {};
+      const tracked = [name, "112.5", "kg", "Illustrative load equivalents", "67.5 kg"];
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (value, x, y, maxWidth) {
+        if (this.canvas.width === 1080 && this.canvas.height === 1080 && (tracked.includes(value) || (y >= 826 && y < 990))) {
+          const metrics = this.measureText(value);
+          window.oneRmTextBounds[value] = {
+            top: y - metrics.actualBoundingBoxAscent,
+            right: x + metrics.actualBoundingBoxRight,
+            bottom: y + metrics.actualBoundingBoxDescent,
+            size: Number(this.font.match(/(\d+)px/)?.[1]),
+            fill: String(this.fillStyle),
+          };
+        }
+        if (maxWidth === undefined) fillText.call(this, value, x, y);
+        else fillText.call(this, value, x, y, maxWidth);
+      };
+    }, wideName);
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/one-rm");
+    await fillOneRM(page, { exercise: "Other", customName: wideName, weight: 100, reps: 5 });
+    await expect(page.getByLabel("Exercise Name")).toHaveAttribute("maxlength", "20");
+    const nameHeading = page.getByRole("heading", { name: wideName, exact: true });
+    await expect(nameHeading).toHaveCSS("font-weight", "700");
+    expect(await nameHeading.evaluate((heading) => {
+      const reading = heading.parentElement!.querySelector("[data-result-value] > span")!;
+      return heading.scrollWidth <= heading.clientWidth + 1
+        && heading.getBoundingClientRect().bottom < reading.getBoundingClientRect().top
+        && parseFloat(getComputedStyle(heading).fontSize) < parseFloat(getComputedStyle(reading).fontSize);
+    })).toBe(true);
+
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await dialog.getByRole("checkbox", { name: `Include the exercise name — ${wideName}`, exact: true }).check();
+    await expect(preview).toHaveAttribute("alt", new RegExp(`Exercise: ${wideName}\\.`));
+    expect(await renderedCalculatorText(dialog)).toContain(`${wideName}\n112.5\nkg`);
+    const bounds = await page.evaluate(() => window.oneRmTextBounds);
+    const name = bounds[wideName];
+    const weight = bounds["112.5"];
+    const method = Object.entries(bounds).find(([line]) => line.startsWith("Estimated using the Brzycki equation."))![1];
+    expect(name.fill).toBe("#624398");
+    expect(name.top).toBeGreaterThan(305);
+    expect(name.right).toBeLessThanOrEqual(970);
+    expect(name.size).toBeGreaterThanOrEqual(40);
+    expect(name.size).toBeLessThan(weight.size);
+    expect(bounds.kg.size).toBeLessThan(weight.size);
+    expect(name.bottom).toBeLessThan(weight.top);
+    expect(weight.bottom).toBeLessThan(bounds["Illustrative load equivalents"].top);
+    expect(bounds["67.5 kg"].bottom).toBeLessThan(method.top);
+    expect(Math.max(...Object.values(bounds).map(({ bottom }) => bottom))).toBeLessThan(925);
+    expect((await renderedCalculatorText(dialog)).split("\n").slice(-3).join(" ")).toMatch(/A maximal lift is unnecessary\./);
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await downloadCalculatorPreview(page, dialog, "nutrisculpt-one-rm.png");
+  });
+
+  test("1RM: Brzycki, the 100% load and the announcement agree for fractional and whole estimates", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/one-rm");
+    await fillOneRM(page, { exercise: "Squat", weight: 100, reps: 5 });
+    const panel = page.getByRole("region", { name: "Estimated 1RM Results" });
+    const primary = panel.getByRole("heading", { name: "Squat", exact: true }).locator("..");
+    const comparison = panel.getByRole("heading", { name: "Brzycki (primary)", exact: true }).locator("..");
+    const firstLoad = panel.locator('[data-chart="strength"] li').first();
+    await expect(firstLoad).toContainText("100%");
+    await expect(panel.locator('[data-chart="strength"] + div')).toContainText("Estimated using the Brzycki equation.");
+
+    async function expectEstimate(value: string, unit: string) {
+      const displayUnit = unit === "lb" ? "lbs" : unit;
+      await expect(primary.locator("[data-result-value]")).toHaveText(`${value} ${displayUnit}`);
+      await expect(comparison.locator("[data-result-value]")).toHaveText(`${value} ${displayUnit}`);
+      await expect(firstLoad.locator("strong")).toHaveText(`${value} ${unit}`);
+      await expect(panel.getByRole("status")).toHaveText(`Estimated one-repetition maximum ${value} ${displayUnit}.`);
+    }
+
+    await expectEstimate("112.5", "kg");
+    await page.getByRole("button", { name: /^Imperial/ }).click();
+    await expectEstimate("248", "lb");
+    const imperial = await openCalculatorShare(page);
+    await imperial.getByRole("radio", { name: "Include my results" }).check();
+    await expect(calculatorImage(imperial)).toHaveAttribute("alt", /Estimated one-rep maximum: 248 lb.*100% 248 lb/, { timeout: 12_000 });
+    await downloadCalculatorPreview(page, imperial, "nutrisculpt-one-rm.png");
+    await closeCalculatorShare(imperial);
+    await page.getByRole("button", { name: /^Metric/ }).click();
+    await expectEstimate("112.5", "kg");
+    await page.getByLabel("Weight (kg)").fill("80");
+    await expectEstimate("90", "kg");
+    await page.getByRole("button", { name: /^Imperial/ }).click();
+    await expectEstimate("198.4", "lb");
   });
 
   // 2. Custom percentage updates the calculated training load
@@ -63,7 +178,7 @@ test.describe("Strength & reference refinements", () => {
     await page.goto("/one-rm");
     await fillOneRM(page, { exercise: "Squat", weight: 80, reps: 10 });
 
-    // Default 70% → 106.695 × 0.70 = 74.7 kg.
+    // Default 70% → 106.666… × 0.70 = 74.7 kg.
     await expect(page.getByText(/74\.7/).first()).toBeVisible();
 
     // 75% → 80 kg.
@@ -97,15 +212,11 @@ test.describe("Strength & reference refinements", () => {
     await expect(page.getByText("117.9 - 159.3 lbs").first()).toBeVisible();
     await expect(page.getByText("140.2 lbs").first()).toBeVisible();
 
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("117.9-159.3");
-    await expect(card).toContainText("140.2");
-    await expect(card).toContainText("lbs");
-
-    await exportPng(page);
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /117\.9–159\.3 lb.*BMI 18\.5 to under 25/);
+    await expect(preview).not.toHaveAttribute("alt", /140\.2|lbs lbs/);
+    await downloadCalculatorPreview(page, dialog);
   });
 
   // 5. Historical formulas separate + applicability limitation

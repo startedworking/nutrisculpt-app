@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { calculatorShareButton } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04I UI, Copy & Accessibility Polish coverage.
@@ -232,10 +233,7 @@ test.describe("UI, copy & accessibility polish", () => {
     await page.getByLabel(/Height \(cm\)/).fill("175");
     await page.getByLabel(/Weight \(kg\)/).fill("70");
 
-    // Wait for result card
-    await expect(page.getByRole("heading", { name: /Your Shareable Result/ })).toBeVisible();
-
-    const shareButton = page.getByRole("button", { name: /Share Result/ });
+    const shareButton = calculatorShareButton(page);
     await expect(shareButton).toBeVisible();
     await shareButton.focus();
     await expect(shareButton).toBeFocused();

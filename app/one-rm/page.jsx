@@ -2,15 +2,18 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import { faDumbbell } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import numericInputs from "@/components/atoms/numericInputs.module.css";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { ONE_RM_EXERCISE_LABELS, strengthImageResult } from "@/lib/calculator-image-model.mjs";
+import { StrengthLadder } from "@/components/atoms/CalculatorVisuals";
+import { strengthLadder, strengthLoad } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   round,
@@ -23,8 +26,9 @@ import {
   oneRmReliability,
   evaluateOneRmInputPolicy,
   parseFiniteNumber,
-  resolveExerciseName,
-  customTrainingLoad,
+  ONE_RM_EXERCISE_NAME_LIMIT,
+  hasUnsafeExerciseNameCharacters,
+  validateCustomExerciseName,
 } from "@/lib/calculators.mjs";
 
 // Training percentage ranges.
@@ -42,16 +46,15 @@ const TRAINING_PERCENTAGES = [
   { percentage: 95, reps: "2–3", purpose: "Maximal strength", color: "text-red-600 dark:text-red-400" },
 ];
 
-// Exercise categories
-const EXERCISE_CATEGORIES = [
-  "Squat",
-  "Bench Press",
-  "Deadlift",
-  "Overhead Press",
-  "Row",
-  "Pull-up/Chin-up",
-  "Other"
-];
+const EXERCISE_CATEGORIES = [...ONE_RM_EXERCISE_LABELS, "Other"];
+
+function rejectUnsafeExerciseInput(event, value) {
+  if (!hasUnsafeExerciseNameCharacters(value)) return false;
+  event.preventDefault();
+  event.currentTarget.setCustomValidity("Enter a single-line exercise name without hidden control characters.");
+  event.currentTarget.reportValidity();
+  return true;
+}
 
 export default function OneRMCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
@@ -72,9 +75,6 @@ export default function OneRMCalculator() {
   // Store both metric and imperial values; null = blank / not provided.
   const [weight, setWeight] = useState({ kg: null, lb: null });
 
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('one-rm');
-
   // Weight handlers — convert only finite values; blank clears the pair. The
   // canonical kilogram value is stored at full precision (no premature
   // rounding); display rounding happens only at the presentation boundary.
@@ -91,10 +91,7 @@ export default function OneRMCalculator() {
     }
   };
 
-  // Resolved exercise label used consistently across results, explanation,
-  // share preview, PNG and share text. Never rendered as HTML.
-  const resolvedExercise = resolveExerciseName(exercise, customExercise);
-  const shareExercise = resolvedExercise || "Custom Exercise";
+  const exerciseName = exercise === "Other" ? validateCustomExerciseName(customExercise) : exercise;
 
   const weightKg = weight.kg;
   const weightValid = Number.isFinite(weightKg) && weightKg > 0;
@@ -108,12 +105,9 @@ export default function OneRMCalculator() {
     [repsValid, reps]
   );
 
-  // Primary estimate: Brzycki. The internal primary value retains full
-  // precision so downstream calculations (training loads) are not rounded
-  // prematurely. Display and share values are rounded to whole units only at
-  // the presentation boundary. The other six equations remain available as
-  // educational comparison; the unweighted average is not a validated method
-  // and is no longer presented as the recommended value.
+  // Brzycki retains full precision for training loads and displays at the
+  // same precision as the 100% load. The other six estimates keep their
+  // whole-unit educational comparison.
   const oneRMResults = useMemo(() => {
     if (!inputsValid) return null;
 
@@ -131,7 +125,7 @@ export default function OneRMCalculator() {
       const value = all[formula.id];
       if (value !== undefined) {
         equations[formula.id] = {
-          ...toUnitPair(value),
+          ...(formula.id === PRIMARY_ONE_RM_ID ? strengthLoad(primaryValue, 100) : toUnitPair(value)),
           name: formula.name,
           note: formula.note,
         };
@@ -160,19 +154,13 @@ export default function OneRMCalculator() {
   const trainingWeights = useMemo(() => {
     if (!oneRMResults) return [];
 
-    return TRAINING_PERCENTAGES.map(({ percentage, reps: repRange, purpose, color }) => {
-      const weightKgAtLoad = (oneRMResults.primary.value * percentage) / 100;
-      return {
-        percentage,
-        reps: repRange,
-        purpose,
-        color,
-        weight: {
-          kg: round(weightKgAtLoad, 1),
-          lb: round(kgToLb(weightKgAtLoad), 1),
-        },
-      };
-    });
+    return TRAINING_PERCENTAGES.map(({ percentage, reps: repRange, purpose, color }) => ({
+      percentage,
+      reps: repRange,
+      purpose,
+      color,
+      weight: strengthLoad(oneRMResults.primary.value, percentage),
+    }));
   }, [oneRMResults]);
 
   // Custom training load: raw (unrounded) estimated 1RM × selected % / 100.
@@ -181,41 +169,20 @@ export default function OneRMCalculator() {
     Number.isFinite(customPct) && customPct >= 30 && customPct <= 100;
   const customLoad = useMemo(() => {
     if (!oneRMResults) return null;
-    const loadKg = customTrainingLoad(oneRMResults.primary.value, customPct);
-    if (loadKg == null) return null;
-    return { kg: round(loadKg, 1), lb: round(kgToLb(loadKg), 1) };
+    return strengthLoad(oneRMResults.primary.value, customPct);
   }, [oneRMResults, customPct]);
 
-  // Prepare share data for 1RM results
-  const shareResult = useMemo(() => {
-    if (!oneRMResults) return null;
+  const loadUnit = unitSystem === "metric" ? "kg" : "lbs";
+  const chartUnit = unitSystem === "metric" ? "kg" : "lb";
+  const primaryLoad = oneRMResults?.equations[PRIMARY_ONE_RM_ID][chartUnit] ?? null;
+  const loadLadder = strengthLadder(oneRMResults?.primary.value, chartUnit);
 
-    const primaryValue = oneRMResults.primary.value;
-    return validateResultForPrivacy({
-      // primaryValue is always kilograms; convert for the Imperial share so the
-      // shared value and unit agree with the on-page display.
-      value: round(
-        unitSystem === 'metric' ? primaryValue : kgToLb(primaryValue),
-        0
-      ),
-      unit: unitSystem === 'metric' ? 'kg' : 'lb',
-      exercise: shareExercise,
-      repsUsed: reps,
-      method: PRIMARY_ONE_RM_ID,
-    }, ['weight']); // Exclude sensitive input data
-  }, [oneRMResults, unitSystem, shareExercise, reps, validateResultForPrivacy]);
+  const imageResult = useMemo(
+    () => strengthImageResult(oneRMResults?.primary.value, unitSystem, reps, exercise, customExercise),
+    [oneRMResults, unitSystem, reps, exercise, customExercise],
+  );
 
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
-
-  return (
+  return (<MotionConfig reducedMotion="user">
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -223,9 +190,9 @@ export default function OneRMCalculator() {
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           One Rep Max Calculator
-        </h2>
+        </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your 1RM and training percentages for strength programming
         </p>
@@ -246,10 +213,11 @@ export default function OneRMCalculator() {
         <div className="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           {/* Exercise Selection */}
           <div>
-            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor="one-rm-exercise" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
               Exercise <span className="text-xs font-normal text-gray-400">(optional)</span>
             </label>
             <select
+              id="one-rm-exercise"
               value={exercise}
               onChange={(e) => {
                 const value = e.target.value;
@@ -278,13 +246,20 @@ export default function OneRMCalculator() {
                   id="custom-exercise-name"
                   type="text"
                   value={customExercise}
-                  onChange={(e) => setCustomExercise(e.target.value.slice(0, 20))}
+                  onChange={(event) => {
+                    const { value } = event.currentTarget;
+                    if (rejectUnsafeExerciseInput(event, value)) return;
+                    event.currentTarget.setCustomValidity("");
+                    setCustomExercise(value.slice(0, ONE_RM_EXERCISE_NAME_LIMIT));
+                  }}
+                  onPaste={(event) => rejectUnsafeExerciseInput(event, event.clipboardData.getData("text"))}
+                  onDrop={(event) => rejectUnsafeExerciseInput(event, event.dataTransfer.getData("text"))}
                   placeholder="e.g., Leg Press"
-                  maxLength={20}
+                  maxLength={ONE_RM_EXERCISE_NAME_LIMIT}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 />
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {customExercise.length}/20 characters
+                  {customExercise.length}/{ONE_RM_EXERCISE_NAME_LIMIT} characters
                 </p>
               </div>
             )}
@@ -362,93 +337,71 @@ export default function OneRMCalculator() {
         </div>
       </motion.div>
 
-      {/* 1RM Results */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.4 }}
-        className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-      >
-        <h3 className="mb-6 text-center text-lg font-semibold">
-          Estimated 1RM Results
-        </h3>
-
+      <CalculatorResult title="Estimated 1RM Results" icon={faDumbbell} className="mt-8">
+        <ResultAnnouncement message={primaryLoad !== null ? `Estimated one-repetition maximum ${primaryLoad} ${loadUnit}.` : ""} />
         {!oneRMResults ? (
-          <div className="text-center text-gray-500 dark:text-gray-400">
-            <p>Enter a valid weight and repetition count to calculate your 1RM.</p>
-          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Enter a valid weight and repetition count to calculate your 1RM.
+          </p>
         ) : (
           <>
-            {/* Primary result */}
-            <div className="mb-6 rounded-lg bg-gradient-to-r from-blue-100 to-purple-100 p-6 text-center dark:from-blue-900/30 dark:to-purple-900/30">
-              <h4 className="mb-2 text-lg font-semibold">Primary Estimate (Brzycki)</h4>
-              {resolvedExercise && (
-                <p className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {resolvedExercise}
-                </p>
-              )}
-              <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                {unitSystem === "metric"
-                  ? round(oneRMResults.primary.value, 0)
-                  : round(kgToLb(oneRMResults.primary.value), 0)}
-                <span className="text-lg font-normal ml-1">
-                  {unitSystem === "metric" ? "kg" : "lbs"}
-                </span>
-              </p>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            <div className="min-w-0 rounded-xl bg-purple-50 p-4 dark:bg-purple-950/40">
+              <h3 dir="auto" className={exerciseName ? "text-2xl font-bold leading-tight text-purple-800 dark:text-purple-200 [overflow-wrap:anywhere] sm:text-3xl" : "sr-only"}>
+                {exerciseName || (reps === 1 ? "Recorded load" : "Estimated one-rep maximum")}
+              </h3>
+              <ResultValue value={primaryLoad} unit={loadUnit} />
+            </div>
+
+            <StrengthLadder visual={loadLadder} selectedPercentage={customPct} selectedLoad={customLoad?.[chartUnit]} />
+            <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              <p>
                 {reps === 1
                   ? "Recorded load for 1 repetition (not necessarily a true maximal attempt)"
-                  : `From ${reps} repetitions`}
+                  : `Estimated using the Brzycki equation. Based on a set of ${reps} repetitions.`}
               </p>
+              {loadLadder && (
+                <p>Loads use the unrounded estimate. Use them for comparison and choose loads appropriate to your abilities.</p>
+              )}
               {reliability && (
-                <p className="mt-2 text-xs font-medium text-gray-700 dark:text-gray-300">
-                  {reliability.label}: {reliability.note}
+                <p>
+                  <strong>{reliability.label}:</strong> {reliability.note}
                 </p>
               )}
             </div>
 
-            {/* Equation comparison */}
-            <div className="grid gap-3 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+            <h3 className="mb-3 mt-5 text-base font-semibold">Equation Comparison</h3>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               {Object.entries(oneRMResults.equations).map(([id, result]) => (
-                <div
+                <ResultMetric
                   key={id}
-                  className={`rounded-lg p-4 text-center ${
-                    id === PRIMARY_ONE_RM_ID
-                      ? "bg-blue-50 ring-2 ring-blue-500 dark:bg-blue-950/40"
-                      : "bg-gray-50 dark:bg-gray-700/50"
-                  }`}
+                  as="h4"
+                  title={id === PRIMARY_ONE_RM_ID ? `${result.name} (primary)` : result.name}
+                  className={id === PRIMARY_ONE_RM_ID ? "bg-blue-50 dark:bg-blue-950/40" : ""}
                 >
-                  <h5 className="mb-2 font-semibold">
-                    {result.name}
-                    {id === PRIMARY_ONE_RM_ID && (
-                      <span className="ml-1 text-xs font-normal text-blue-600 dark:text-blue-400">
-                        (primary)
-                      </span>
-                    )}
-                  </h5>
-                  <p className="text-xl font-bold">
-                    {unitSystem === "metric" ? result.kg : result.lb}
-                    <span className="text-sm font-normal ml-1">
-                      {unitSystem === "metric" ? "kg" : "lbs"}
-                    </span>
-                  </p>
-                </div>
+                  <ResultValue value={unitSystem === "metric" ? result.kg : result.lb} unit={loadUnit} compact />
+                </ResultMetric>
               ))}
             </div>
 
             {oneRMResults.spread && (
-              <p className="mt-4 text-center text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
                 Equation spread:{" "}
                 {unitSystem === "metric" ? oneRMResults.spread.min.kg : oneRMResults.spread.min.lb}
                 –
                 {unitSystem === "metric" ? oneRMResults.spread.max.kg : oneRMResults.spread.max.lb}{" "}
-                {unitSystem === "metric" ? "kg" : "lbs"} across the seven equations. This is a
-                descriptive comparison, not a confidence interval.
+                {loadUnit} across the seven equations. This is a descriptive comparison, not a confidence interval.
               </p>
             )}
           </>
         )}
-      </motion.div>
+        <ShareButton
+          kind="one-rm"
+          result={imageResult}
+          scope={unitSystem}
+          unavailableMessage={reps === 1 ? "At one repetition the calculator returns the load you entered. You can share the calculator card." : undefined}
+          className="mt-4"
+        />
+      </CalculatorResult>
 
       {/* Educational explanation */}
       {oneRMResults && (
@@ -456,9 +409,9 @@ export default function OneRMCalculator() {
           <ResultExplanation
             whatItMeans={
               <>
-                {resolvedExercise ? (
+                {exerciseName ? (
                   <>
-                    For <span className="font-semibold">{resolvedExercise}</span>, you
+                    For <bdi className="font-semibold">{exerciseName}</bdi>, you
                     recorded a load of{" "}
                   </>
                 ) : (
@@ -476,10 +429,7 @@ export default function OneRMCalculator() {
                 equation to predict an estimated{" "}
                 <span className="font-semibold">one-repetition maximum (1RM)</span> of{" "}
                 <span className="font-semibold">
-                  {unitSystem === "metric"
-                    ? round(oneRMResults.primary.value, 0)
-                    : round(kgToLb(oneRMResults.primary.value), 0)}{" "}
-                  {unitSystem === "metric" ? "kg" : "lbs"}
+                  {primaryLoad} {loadUnit}
                 </span>
                 . The other six equations are shown for comparison only.
               </>
@@ -707,56 +657,9 @@ export default function OneRMCalculator() {
         />
       </div>
 
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="oneRm"
-                value={shareResult.value}
-                category={shareResult.exercise}
-                subtitle={`Brzycki estimate from ${shareResult.repsUsed} reps`}
-                aspectRatio="square"
-                unit={shareResult.unit}
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
-              variant="secondary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Calculator Next Step */}
       <CalculatorNextStep calculatorId="one-rm" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="oneRm"
-            value={shareResult.value}
-            category={shareResult.exercise}
-            subtitle={`Brzycki estimate from ${shareResult.repsUsed} reps`}
-            unit={shareResult.unit}
-          />
-        </div>
-      )}
     </div>
-  );
+  </MotionConfig>);
 }

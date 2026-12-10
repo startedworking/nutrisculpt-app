@@ -1,257 +1,224 @@
-import { test, expect } from "@playwright/test";
-import * as fs from "fs";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  calculatorImage, closeCalculatorShare, downloadCalculatorPreview, openCalculatorShare,
+  recordCalculatorCanvas, renderedCalculatorText, selectCalculatorResults,
+} from "./fixtures/calculator-sharing";
 
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const evidence = "test-results/stage-4b";
 
-const fillByLabel = async (page, label, value) => {
-  // 1) Proper label association (InputField / transformation use htmlFor).
-  const byLabel = page.getByLabel(label);
-  if ((await byLabel.count()) > 0) {
-    const el = byLabel.first();
-    const kind = await el.evaluate((n) => n instanceof HTMLInputElement ? n.type : n.tagName);
-    if (kind === "SELECT") await el.selectOption(value);
-    else if (kind === "checkbox") await el.setChecked(value === "true");
-    else await el.fill(value);
-    return;
-  }
-  // 2) Raw label + adjacent input/select (calories/macros PAL & Goal have no
-  //    htmlFor association).
-  const adj = page.locator(
-    `label:has-text('${label}') + input, label:has-text('${label}') + select`
-  );
-  if ((await adj.count()) > 0) {
-    const el = adj.first();
-    const tag = await el.evaluate((n) => n.tagName);
-    if (tag === "SELECT") await el.selectOption(value);
-    else await el.fill(value);
-    return;
-  }
-  // 3) Radio: click by accessible name (React removes the value attribute after
-  //    hydration, so input[value=...] is unreliable).
-  await page.getByRole("radio", { name: value, exact: true }).first().click();
-};
+async function confirmBmi(page: Page, weight = "80", height = "175") {
+  await page.getByLabel("Weight (kg)").fill(weight);
+  await page.getByLabel("Height (cm)").fill(height);
+  await page.getByLabel("I am 20 years of age or older.").check();
+}
 
-// Assert share-card semantics that this checkpoint must preserve:
-//   * value and unit are separate (no duplicated/mixed unit)
-//   * no legacy "Ideal Weight" terminology
-//   * no fabricated percentages
-//   * no sensitive input fields rendered into the share output
-const assertShareCardSemantics = async (page) => {
-  const card = page.locator('[data-shareable-card]').first();
-  await expect(card).toBeVisible();
+const cases = [
+  {
+    route: "bmi", mobile: 375, desktop: 1440, darkDesktop: false,
+    result: /Overweight: 26\.1 kg\/m²/, drawn: "26.1", forbidden: /\b80\b|\b175\b|\d+%/,
+    setup: confirmBmi,
+  },
+  {
+    route: "calories", mobile: 390, desktop: 1024, darkDesktop: false,
+    result: /Goal-adjusted estimate: 2706 kcal\/day/, drawn: "2706", forbidden: /\b170\b|\b70\b|\b25\b|\bactive\b|Mild Weight Loss/i,
+    optional: "Include supporting energy estimates", extra: /Resting metabolic rate[\s\S]*1643 kcal\/day[\s\S]*Maintenance EER[\s\S]*2956 kcal\/day/,
+    hidden: /2956|1643/,
+    setup: async (page: Page) => {
+      await page.getByLabel("Age").fill("25");
+      await page.getByLabel("Weight (kg)").fill("70");
+      await page.getByLabel("Height(cm)").fill("170");
+      await page.locator('input[name="gender"][value="male"]').check();
+      await page.locator('label:has-text("Physical Activity Level") + select').selectOption("active");
+      await page.locator('label:has-text("Goal") + select').selectOption("-250");
+    },
+  },
+  {
+    route: "macros", mobile: 412, desktop: 1440, darkDesktop: true,
+    result: /Protein: 136 g\/day.*Carbohydrates: 245 g\/day.*Fat: 73 g\/day/, drawn: "136",
+    forbidden: /2176\.54|g per kg|body weight/i, optional: "Label the energy shares",
+    extra: /25% of energy[\s\S]*45% of energy[\s\S]*30% of energy/, hidden: /25% of energy/,
+    setup: async (page: Page) => {
+      await page.getByRole("radio", { name: "Enter manually" }).check();
+      await page.getByLabel("Daily Calorie Target").fill("2176.54");
+    },
+  },
+  {
+    route: "one-rm", mobile: 320, desktop: 1024, darkDesktop: true,
+    result: /Estimated one-rep maximum: 106\.7 kg/, drawn: "106.7", forbidden: /\b80\b(?!%)|\b10\b|\breps\b/i,
+    optional: "Include the exercise name", extra: /Bench Press\n106\.7\nkg/, hidden: /Bench Press/,
+    setup: async (page: Page) => {
+      await page.getByLabel("Weight (kg)").fill("80");
+      await page.getByLabel("Reps Performed").fill("10");
+      await page.locator('label:has-text("Exercise") + select').selectOption("Bench Press");
+    },
+  },
+  {
+    route: "ideal-weight", mobile: 360, desktop: 768, darkDesktop: true,
+    result: /Approximate weight range: 53\.5–72\.3 kg/, drawn: "53.5–72.3", forbidden: /\b170\b|\b26\b|63\.6|kg\s*kg|Ideal Weight/i,
+    setup: async (page: Page) => {
+      await page.getByLabel("Age").fill("26");
+      await page.getByLabel("Height (cm)").fill("170");
+    },
+  },
+  {
+    route: "water-intake", mobile: 390, desktop: 768, darkDesktop: true,
+    result: /Total water reference: 2\.485 L\/day/, drawn: "2.485", forbidden: /\b70\b|pregnancy|lactation|restriction/i,
+    setup: async (page: Page) => {
+      await page.getByLabel("I am 19 years of age or older.").check();
+      await page.locator('input[name="gender"][value="male"]').check();
+      await page.getByLabel("Body weight (kg)").fill("70");
+    },
+  },
+  {
+    route: "heart-rate", mobile: 430, desktop: 1440, darkDesktop: false,
+    result: /Predicted maximum heart rate: 180 bpm/, drawn: "180",
+    forbidden: /\b40\b|\b61\b|109–131|Heart Rate Reserve|Karvonen|resting/i,
+    optional: "Include percentage-of-maximum zones", extra: /117–135 bpm[\s\S]*137–173 bpm/, hidden: /117–135/,
+    setup: async (page: Page) => {
+      await page.getByLabel("Age", { exact: true }).fill("40");
+      await page.getByLabel(/Resting Heart Rate \(bpm\)/).fill("61");
+    },
+  },
+];
 
-  const cardText = await card.textContent();
-  expect(cardText).not.toMatch(/\bkg\s*kg\b/);
-  expect(cardText).not.toMatch(/\blbs\s*lbs\b/);
-  expect(cardText).not.toMatch(/\blbs\s*kg\b/);
-  expect(cardText).not.toMatch(/\bIdeal Weight\b/i);
-  // No fabricated percentage score on the card.
-  expect(cardText).not.toMatch(/\d+%/);
-  // No raw sensitive input values rendered as standalone fields (the card
-  // shows only the computed result, category and reference range).
-  expect(cardText).not.toMatch(/\b(age|height|resting heart rate)\s*:/i);
-};
-
-const verifyPngExport = async ({ page, calculator, inputs }) => {
-  await page.goto(`/${calculator}`);
-
-  // Fill synthetic inputs
-  for (const [label, value] of Object.entries(inputs)) {
-    await fillByLabel(page, label, value);
-  }
-
-  // Shareable preview renders
-  await expect(
-    page.getByRole("heading", { name: "Your Shareable Result" })
-  ).toBeVisible({ timeout: 10000 });
-
-  // Share-card semantics (no duplicated unit, no Ideal Weight, no fabricated
-  // percentages, no sensitive inputs).
-  await assertShareCardSemantics(page);
-
-  // Open share menu (normal user click; no force).
-  const shareBtn = page.getByRole("button", { name: /Share Result/i });
-  await shareBtn.click();
-
-  // Download PNG
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download Image/i }).click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).toBeTruthy();
-
-  // Validate PNG
-  const buffer = fs.readFileSync(path!);
-  expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
-  expect(buffer.length).toBeGreaterThan(500);
-
-  // Sensible filename
-  expect(download.suggestedFilename()).toMatch(/\.png$/);
-
-  // Brand text present in preview card
-  await expect(
-    page.locator('[data-shareable-card]').getByText(/NutriSculpt/i).first()
-  ).toBeVisible();
-
-  // eslint-disable-next-line no-console
-  console.log(
-    `PNG OK: ${calculator} -> ${download.suggestedFilename()} (${buffer.length} bytes)`
-  );
-};
-
-test.describe("Shareable PNG export — all seven calculators", () => {
-  test("BMI", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "bmi",
-      inputs: { "Weight (kg)": "80", "Height (cm)": "175", "I am 20 years of age or older.": "true" },
-    });
-  });
-
-  test("Calories", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "calories",
-      inputs: {
-        Age: "25",
-        "Weight (kg)": "70",
-        "Height(cm)": "170",
-        "Sex Used by Equation": "male",
-        "Physical Activity Level": "active",
-        Goal: "-250",
-      },
-    });
-  });
-
-  test("Macros", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "macros",
-      inputs: {
-        Age: "30",
-        "Weight (kg)": "70",
-        "Height (cm)": "175",
-        "Sex Used by Equation": "male",
-        "Physical Activity Level": "active",
-      },
-    });
-  });
-
-  test("1RM", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "one-rm",
-      inputs: { "Weight (kg)": "80", "Reps Performed": "5" },
-    });
-  });
-
-  test("Reference Weight", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "ideal-weight",
-      inputs: { "Height (cm)": "170", Age: "30", "Sex Used by Historical Formulas": "male" },
-    });
-  });
-
-  test("Water Intake", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "water-intake",
-      inputs: {
-        "I am 19 years of age or older.": "true",
-        "Sex Used by Reference": "male",
-        "Body weight (kg)": "70",
-      },
-    });
-  });
-
-  test("Heart Rate Zones", async ({ page }) => {
-    await verifyPngExport({
-      page,
-      calculator: "heart-rate",
-      inputs: { Age: "30", "Resting Heart Rate (bpm)": "60" },
-    });
-  });
+test.beforeEach(async ({ page }) => {
+  await recordCalculatorCanvas(page);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
 });
 
-test.describe("Share semantics & unit normalization", () => {
-  test("BMI share is blocked until adult eligibility is confirmed", async ({ page }) => {
-    await page.goto("/bmi");
-    await page.getByLabel("Weight (kg)").fill("80");
-    await page.getByLabel("Height (cm)").fill("175");
-    // Exact-age input was replaced by the adult eligibility confirmation:
-    // without it there is no adult share preview.
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
+for (const scenario of cases) {
+  test(`${scenario.route} generates decoded neutral and explicitly selected 1080px PNGs with exact download parity`, async ({ page, isMobile, baseURL }) => {
+    const local = new URL(baseURL!).origin;
+    const external: string[] = [];
+    const outboundPosts: string[] = [];
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      // The site already loads analytics. Stub its bare script so it cannot send telemetry.
+      if (request.method() === "GET" && !url.search && (
+        url.href === "https://va.vercel-scripts.com/v1/script.debug.js" ||
+        (url.origin === local && url.pathname === "/_vercel/insights/script.js")
+      )) return route.fulfill({ contentType: "text/javascript", body: "" });
+      if (url.origin !== local && url.protocol !== "data:" && url.protocol !== "blob:") {
+        external.push(url.origin);
+        return route.abort("blockedbyclient");
+      }
+      if (request.method() !== "GET" && request.method() !== "HEAD") {
+        outboundPosts.push(url.pathname);
+        return route.abort("blockedbyclient");
+      }
+      return route.continue();
+    });
+    await page.setViewportSize({ width: isMobile ? scenario.mobile : scenario.desktop, height: isMobile ? 844 : 920 });
+    await page.goto(`/${scenario.route}`);
+    const dark = isMobile ? !scenario.darkDesktop : scenario.darkDesktop;
+    if (dark) await page.getByRole("button", { name: "Switch to dark mode" }).click();
 
-    await page.locator("#bmi-eligibility").check();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
+    await scenario.setup(page);
+    const storageBefore = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
+    const dialog = await openCalculatorShare(page);
+    const filename = `nutrisculpt-${scenario.route}.png`;
+    await expect(dialog.getByRole("radio", { name: /Share calculator/ })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).not.toBeChecked();
+    await expect(calculatorImage(dialog)).not.toHaveAttribute("alt", scenario.result);
+    expect(await renderedCalculatorText(dialog)).toMatch(/NutriSculpt[\s\S]*Nourishing Bodies & Sculpting Greatness/);
+    expect(await renderedCalculatorText(dialog)).not.toContain(scenario.drawn);
+    const capture = process.env.NUTRISCULPT_STAGE4B_EVIDENCE === "1";
+    const capture4c = process.env.NUTRISCULPT_STAGE4C_EVIDENCE === "1";
+    const neutral = await downloadCalculatorPreview(page, dialog, filename,
+      capture && !isMobile && scenario.route === "bmi" ? `${evidence}/bmi-neutral.png` : undefined);
+
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", scenario.result);
+    const resultText = await renderedCalculatorText(dialog);
+    expect(resultText).toContain(scenario.drawn);
+    expect(resultText).not.toMatch(scenario.forbidden);
+    if (scenario.optional) {
+      expect(resultText).not.toMatch(scenario.hidden!);
+      await dialog.getByRole("checkbox", { name: scenario.optional }).check();
+      await expect.poll(() => renderedCalculatorText(dialog)).toMatch(scenario.extra!);
+      expect(await renderedCalculatorText(dialog)).not.toMatch(scenario.forbidden);
+    }
+    const resultPath = !isMobile && (capture || capture4c)
+      ? `${capture4c ? "test-results/stage-4c" : evidence}/${scenario.route}-result.png`
+      : undefined;
+    const selected = await downloadCalculatorPreview(page, dialog, filename, resultPath);
+    expect(selected).not.toBe(neutral);
+
+    const screenshot = !isMobile && scenario.route === "bmi" ? "dialog-desktop-light"
+      : !isMobile && scenario.route === "macros" ? "dialog-desktop-dark"
+      : isMobile && scenario.route === "water-intake" ? "dialog-mobile-light"
+      : isMobile && scenario.route === "heart-rate" ? "dialog-mobile-dark"
+      : null;
+    if (capture && screenshot) await page.screenshot({ path: `${evidence}/${screenshot}.png`, scale: "css" });
+    await expect.poll(() => dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await closeCalculatorShare(dialog);
+    expect(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }))).toEqual(storageBefore);
+    expect(new URL(page.url()).search).toBe("");
+    expect(outboundPosts).toEqual([]);
+    expect(external).toEqual([]);
   });
+}
 
-  test("Reference Weight says REFERENCE WEIGHT; Metric unit correct", async ({
-    page,
-  }) => {
-    await page.goto("/ideal-weight");
-    await page.getByLabel("Height (cm)").fill("170");
-    await page.getByLabel("Age").fill("20");
-    await page.locator('input[name="gender"]').first().click();
+test("BMI adult confirmation is required to put a result on the image", async ({ page }) => {
+  await page.goto("/bmi");
+  await page.getByLabel("Weight (kg)").fill("80");
+  await page.getByLabel("Height (cm)").fill("175");
+  const dialog = await openCalculatorShare(page);
+  await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+  expect(await renderedCalculatorText(dialog)).not.toContain("26.1");
+  await closeCalculatorShare(dialog);
+  await confirmBmi(page);
+  const allowed = await openCalculatorShare(page);
+  await expect(await selectCalculatorResults(allowed)).toHaveAttribute("alt", /26\.1 kg\/m²/);
+});
 
-    await expect(page.getByText(/REFERENCE WEIGHT/).first()).toBeVisible();
-    await expect(page.getByText("53.5 - 72.3 kg").first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("53.5-72.3");
-    await expect(card).toContainText("kg");
-    await expect(page.locator("body")).not.toContainText("kg kg");
-    await expect(page.locator("body")).not.toContainText("Ideal Weight");
-  });
+test("reference weight renders the imperial units and exact adult BMI boundary", async ({ page }) => {
+  await page.goto("/ideal-weight");
+  await page.getByRole("button", { name: /^Imperial/ }).click();
+  await page.getByLabel("Height (ft)").fill("5");
+  await page.getByLabel("Height (in)").fill("7");
+  await page.getByLabel("Age").fill("26");
+  const dialog = await openCalculatorShare(page);
+  const preview = await selectCalculatorResults(dialog);
+  await expect(preview).toHaveAttribute("alt", /118\.1–159\.7 lb.*BMI 18\.5 to under 25/);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/lb lb|kg|Ideal Weight|\b26\b/i);
+  await downloadCalculatorPreview(page, dialog, "nutrisculpt-ideal-weight.png");
+});
 
-  test("Reference Weight: Imperial unit correct, no duplicated unit", async ({
-    page,
-  }) => {
-    await page.goto("/ideal-weight");
-    await page.getByRole("button", { name: /Imperial/ }).click();
-    await page.getByLabel("Height (ft)").fill("5");
-    await page.getByLabel("Height (in)").fill("7");
-    await page.getByLabel("Age").fill("20");
-    await page.locator('input[name="gender"]').first().click();
+test("BMI boundary shown on the page, gauge and actual image is consistent with raw classification", async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 375 : 1440, height: 920 });
+  await page.goto("/bmi");
+  await confirmBmi(page, "99.99", "200");
+  const panel = page.getByRole("region", { name: "Your BMI Result" });
+  await expect(panel.locator("[data-result-value] span").first()).toHaveText("<25");
+  await expect(panel.getByRole("status")).toContainText("less than 25");
+  const categories = page.getByRole("region", { name: "Adult BMI Categories" });
+  await expect(categories.getByRole("img", { name: /Current BMI less than 25/ })).toBeVisible();
+  expect(Number(await categories.locator("[data-bmi-marker]").getAttribute("x2"))).toBeLessThan(108);
+  if (!isMobile && process.env.NUTRISCULPT_STAGE4B_EVIDENCE === "1") {
+    await panel.locator("..").screenshot({ path: `${evidence}/bmi-boundary-on-screen.png`, style: "header { visibility: hidden; }" });
+  }
+  const dialog = await openCalculatorShare(page);
+  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Healthy Weight: less than 25 kg\/m²/);
+  expect(await renderedCalculatorText(dialog)).toContain("<25");
+  const boundaryPath = !isMobile && process.env.NUTRISCULPT_STAGE4B_EVIDENCE === "1"
+    ? `${evidence}/bmi-boundary-result.png` : undefined;
+  await downloadCalculatorPreview(page, dialog, "nutrisculpt-bmi.png", boundaryPath);
+  await closeCalculatorShare(dialog);
+  const marker = categories.locator("[data-bmi-marker]");
+  const boundaryX = await marker.getAttribute("x2");
+  await page.getByRole("button", { name: /^Imperial/ }).click();
+  await expect(marker).toHaveAttribute("x2", boundaryX!);
+  await expect(panel.locator("[data-result-value] span").first()).toHaveText("<25");
+  await page.getByRole("button", { name: /^Metric/ }).click();
+  await page.getByLabel("Weight (kg)").fill("100");
+  const thresholdDialog = await openCalculatorShare(page);
+  await expect(await selectCalculatorResults(thresholdDialog)).toHaveAttribute("alt", /Overweight: 25 kg\/m²/);
+  await closeCalculatorShare(thresholdDialog);
 
-    await expect(page.getByText(/\d+(\.\d+)? - \d+(\.\d+)? lbs/).first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("lbs");
-    await expect(page.locator("body")).not.toContainText("lbs lbs");
-    await expect(page.locator("body")).not.toContainText("lbs kg");
-    await expect(page.locator("body")).not.toContainText("Ideal Weight");
-  });
-
-  test("Heart Rate share label fits", async ({ page }) => {
-    await page.goto("/heart-rate");
-    await page.getByLabel("Age").fill("30");
-    await page.getByLabel("Resting Heart Rate (bpm) — optional").fill("60");
-
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toBeVisible();
-    // Label is rendered with text-overflow truncation and must not break layout.
-    await expect(card.getByText(/HRMAX ESTIMATE/)).toBeVisible();
-  });
-
-  test("No fabricated percentages on share cards", async ({ page }) => {
-    await page.goto("/bmi");
-    await page.getByLabel("Weight (kg)").fill("80");
-    await page.getByLabel("Height (cm)").fill("175");
-    await page.getByLabel("I am 20 years of age or older.").check();
-
-    const card = page.locator('[data-shareable-card]').first();
-    const cardText = await card.textContent();
-    expect(cardText).not.toMatch(/\d+%/);
-  });
+  await page.getByLabel("Weight (kg)").fill("220");
+  const aboveScale = await openCalculatorShare(page);
+  await expect(await selectCalculatorResults(aboveScale)).toHaveAttribute("alt", /Class 3 Obesity \/ Severe Obesity: 55 kg\/m²/);
+  expect(await renderedCalculatorText(aboveScale)).toContain("Result exceeds gauge scale");
 });

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { closeCalculatorShare, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
   await page.getByLabel("I am 19 years of age or older.").click();
@@ -40,16 +41,10 @@ test.describe("Hydration Calculator Mobile Chrome", () => {
     await expect(page.getByRole("heading", { name: /Weight-Based Daily Water Reference/ })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole("heading", { name: /Population Guideline Comparison/ })).toBeVisible();
 
-    // Verify shareable result appears
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-
-    // Test share flow opens
-    await page.getByRole("button", { name: /Share Result/i }).click();
-    await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible({ timeout: 5000 });
-    
-    // Close share menu by clicking overlay (may be flaky on mobile, just verify it opened)
-    await page.locator('div.absolute.inset-0.bg-black.bg-opacity-50').click({ timeout: 5000 }).catch(() => {});
-    // Don't assert on close - just verify share menu opened
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /2\.485 L\/day/);
+    await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
+    await closeCalculatorShare(dialog);
   });
 
   test("Exercise: inputs, results, mode switching, and sharing work on mobile", async ({ page }) => {
@@ -83,12 +78,9 @@ test.describe("Hydration Calculator Mobile Chrome", () => {
     await expect(page.getByRole("heading", { name: /Sweat Loss/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: /Sweat Rate/ })).toBeVisible();
 
-    // Verify shareable result appears
-    await expect(page.getByRole("heading", { name: "Your Shareable Result" })).toBeVisible();
-
-    // Test share flow opens
-    await page.getByRole("button", { name: /Share Result/i }).click();
-    await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible({ timeout: 5000 });
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Remaining estimated fluid deficit: 1 L/);
+    await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
 
     // Verify no horizontal overflow after results
     const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

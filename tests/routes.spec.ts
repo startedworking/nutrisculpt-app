@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 const calculatorRoutes = [
   "/bmi",
@@ -149,8 +150,7 @@ test.describe("NutriSculpt route load + responsive + form validation", () => {
     await page.getByRole("checkbox", { name: "I am 20 years of age or older." }).check();
     await page.getByLabel("Weight (kg)").fill("80");
     await page.getByLabel("Height (cm)").fill("175");
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" }),
-    ).toBeVisible({ timeout: 10000 });
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /26\.1 kg\/m²/);
   });
 });

@@ -12,7 +12,9 @@ body {
 }
 
 html:has(dialog[data-admin-dialog][open]),
-html:has(dialog[data-admin-dialog][open]) body {
+html:has(dialog[data-admin-dialog][open]) body,
+html:has(dialog[data-calculator-share][open]),
+html:has(dialog[data-calculator-share][open]) body {
   overflow: hidden;
 }
 

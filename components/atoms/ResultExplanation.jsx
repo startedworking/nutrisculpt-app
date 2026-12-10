@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faInfoCircle } from "@fortawesome/free-solid-svg-icons";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 
 /**
  * ResultExplanation - Reusable educational explanation component
@@ -35,15 +35,8 @@ const ResultExplanation = ({
   className = "",
 }) => {
   const [expanded, setExpanded] = useState(false);
-
-  const toggle = () => setExpanded((prev) => !prev);
-
-  const handleKeyDown = (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggle();
-    }
-  };
+  const contentId = useId();
+  const reduceMotion = useReducedMotion();
 
   return (
     <div
@@ -53,15 +46,15 @@ const ResultExplanation = ({
       <button
         type="button"
         aria-expanded={expanded}
-        aria-controls="result-explanation-content"
-        onClick={toggle}
-        onKeyDown={handleKeyDown}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800/60 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
+        aria-controls={contentId}
+        onClick={() => setExpanded((previous) => !previous)}
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-800/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400"
       >
         <span className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
           <FontAwesomeIcon
             icon={faInfoCircle}
-            className="h-4 w-4 text-blue-600 dark:text-blue-400"
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400"
           />
           {title}
         </span>
@@ -73,7 +66,8 @@ const ResultExplanation = ({
           )}
           <FontAwesomeIcon
             icon={faChevronDown}
-            className={`h-3 w-3 text-gray-500 transition-transform duration-200 dark:text-gray-400 ${
+            aria-hidden="true"
+            className={`h-3 w-3 shrink-0 text-gray-500 transition-transform duration-200 motion-reduce:transition-none dark:text-gray-400 ${
               expanded ? "rotate-180" : ""
             }`}
           />
@@ -82,10 +76,12 @@ const ResultExplanation = ({
 
       {/* Expandable content */}
       <motion.div
-        id="result-explanation-content"
+        id={contentId}
+        aria-hidden={!expanded}
+        inert={!expanded}
         initial={false}
         animate={{ height: expanded ? "auto" : 0, opacity: expanded ? 1 : 0 }}
-        transition={{ duration: 0.25, ease: "easeOut" }}
+        transition={{ duration: reduceMotion ? 0 : 0.25, ease: "easeOut" }}
         className="overflow-hidden"
       >
         <div className="space-y-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">

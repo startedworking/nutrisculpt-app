@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import * as fs from "fs";
+import { calculatorImage, closeCalculatorShare, downloadCalculatorPreview, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
  * NutriSculpt — 04F-1 Calories & Macro output refinement coverage.
@@ -15,27 +15,12 @@ import * as fs from "fs";
  *   Manual 2000 kcal Balanced: P125 / C225 / F67 g
  */
 
-const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
 const fillCaloriesInputs = async (page) => {
   await page.getByLabel("Age").fill("25");
   await page.getByLabel("Weight (kg)").fill("70");
   await page.getByLabel("Height(cm)").fill("170");
   await page.locator('input[name="gender"]').first().click();
   await page.locator('label:has-text("Physical Activity Level") + select').selectOption("active");
-};
-
-const exportPng = async (page) => {
-  await page.getByRole("button", { name: /Share Result/i }).click();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download Image/i }).click();
-  const download = await downloadPromise;
-  const path = await download.path();
-  expect(path).toBeTruthy();
-  const buffer = fs.readFileSync(path!);
-  expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
-  expect(buffer.length).toBeGreaterThan(500);
-  expect(download.suggestedFilename()).toMatch(/\.png$/);
 };
 
 test.describe("Calorie & macro refinements", () => {
@@ -76,18 +61,13 @@ test.describe("Calorie & macro refinements", () => {
     await fillCaloriesInputs(page);
     await page.locator('label:has-text("Goal") + select').selectOption("-250");
 
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("2706");
-    await expect(card).toContainText("kcal/day");
-    await expect(card).toContainText("Maintenance");
-    await expect(card).toContainText("2956");
-    await expect(card).toContainText("RMR");
-    await expect(card).toContainText("1643");
-
-    await exportPng(page);
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /Goal-adjusted estimate: 2706 kcal\/day/);
+    await expect(preview).not.toHaveAttribute("alt", /2956|1643/);
+    await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
+    await expect(preview).toHaveAttribute("alt", /Maintenance EER: 2956 kcal\/day.*Resting metabolic rate: 1643 kcal\/day/);
+    await downloadCalculatorPreview(page, dialog);
   });
 
   // ------------------------------------------------------------------
@@ -107,6 +87,8 @@ test.describe("Calorie & macro refinements", () => {
     await expect(page.getByText("185g", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("333g", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("99g", { exact: true }).first()).toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /185 g\/day.*333 g\/day.*99 g\/day/);
   });
 
   test("Macro: invalid custom distribution shows message and leaks no results", async ({
@@ -122,19 +104,16 @@ test.describe("Calorie & macro refinements", () => {
     await page.getByLabel("Fat %").fill("40"); // total 110 → invalid
 
     await expect(page.getByText(/must add up to 100%/)).toBeVisible();
-    // No macro result cards, no meal distribution, no share preview.
     await expect(page.getByRole("heading", { name: "Protein", exact: true })).not.toBeVisible();
     await expect(page.getByText("Daily Meal Distribution (Example)")).not.toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).not.toBeVisible();
+    let dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+    await closeCalculatorShare(dialog);
 
-    // Fix to a valid 25/45/30 → results return.
     await page.getByLabel("Fat %").fill("30");
     await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
+    dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /125 g\/day/);
   });
 
   test("Macro: manual calorie mode and share PNG work", async ({ page }) => {
@@ -145,17 +124,11 @@ test.describe("Calorie & macro refinements", () => {
     await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("225g", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("67g", { exact: true }).first()).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
-
-    const card = page.locator('[data-shareable-card]').first();
-    await expect(card).toContainText("125g");
-    await expect(card).toContainText("225g");
-    await expect(card).toContainText("67g");
-    await expect(card).toContainText("2000");
-
-    await exportPng(page);
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /125 g\/day.*225 g\/day.*67 g\/day/);
+    await expect(preview).not.toHaveAttribute("alt", /2000/);
+    await downloadCalculatorPreview(page, dialog);
   });
 
   // ------------------------------------------------------------------
@@ -197,9 +170,10 @@ test.describe("Calorie & macro refinements", () => {
     await page.goto("/calories");
     await fillCaloriesInputs(page);
     await page.locator('label:has-text("Goal") + select').selectOption("-250");
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" })
-    ).toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(calculatorImage(dialog)).toBeVisible();
+    expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await closeCalculatorShare(dialog);
     let overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
