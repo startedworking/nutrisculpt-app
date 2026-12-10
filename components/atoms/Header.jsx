@@ -13,6 +13,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref } from "@/lib/enquiry-attribution.mjs";
 
 const calculatorMenuItems = [
   { label: "BMI Calculator", href: "/bmi" },
@@ -29,7 +30,7 @@ const mainLinks = [
   { label: "Our Approach", href: "/#approach" },
 ];
 
-const expertHref = "/expert-connect?source=homepage&back=%2F";
+const expertHref = enquiryJourneyHref("/expert-connect", { source: ENQUIRY_ENTRY_POINTS.header, back: "/" });
 const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300";
 const navigationLink = `flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-blue-50 hover:text-blue-800 dark:hover:bg-slate-700 dark:hover:text-blue-200 ${focusClass}`;
 const expertClass = `flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 ${focusClass}`;

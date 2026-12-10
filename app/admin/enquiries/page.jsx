@@ -1,7 +1,10 @@
 ﻿import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { isAdminConfigured, verifySessionToken } from "@/lib/admin-auth";
+import { isAdminConfigured, verifyAdminSession, SESSION_COOKIE_NAME } from "@/lib/admin-auth";
+import { ADMIN_VIEWS, APPOINTMENT_WINDOWS, ENQUIRY_FILTER_LABELS, FOLLOW_UP_LABELS } from "@/lib/admin-enquiry-workspace.mjs";
 import DashboardClient from "./DashboardClient";
+import AdminShell from "./AdminShell";
+import AdminOverview from "./AdminOverview";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "NutriSculpt Enquiry Manager" };
@@ -9,16 +12,10 @@ export const metadata = { title: "NutriSculpt Enquiry Manager" };
 async function getSession() {
   if (!isAdminConfigured()) return { configured: false, session: null };
   const cookieStore = await cookies();
-  const token = cookieStore.get("ns_admin_session")?.value;
-  const secret = process.env.ADMIN_SESSION_SECRET || "";
-  const payload = verifySessionToken(token, secret);
-  if (!payload) return { configured: true, session: null };
-  const adminEmail = (process.env.ADMIN_EMAIL || "").toLowerCase().trim();
-  if (!adminEmail || payload.sub !== adminEmail) return { configured: true, session: null };
-  return { configured: true, session: payload };
+  return { configured: true, session: verifyAdminSession(cookieStore.get(SESSION_COOKIE_NAME)?.value) };
 }
 
-export default async function AdminEnquiriesPage() {
+export default async function AdminEnquiriesPage({ searchParams }) {
   const { configured, session } = await getSession();
   if (!configured) {
     return (
@@ -41,5 +38,22 @@ export default async function AdminEnquiriesPage() {
   if (!session) {
     redirect("/admin/login");
   }
-  return <DashboardClient adminEmail={session.sub} />;
+  const params = await searchParams;
+  const requested = params?.view;
+  const view = typeof requested === "string" && Object.hasOwn(ADMIN_VIEWS, requested) ? requested : "enquiries";
+  const initialStatus = view === "enquiries"
+    ? (typeof params?.status === "string" && Object.hasOwn(ENQUIRY_FILTER_LABELS, params.status) ? params.status : "open")
+    : view === "closed" ? "closed" : "all";
+  const initialFollowUp = view === "follow-ups" && typeof params?.followUp === "string" &&
+    Object.hasOwn(FOLLOW_UP_LABELS, params.followUp) ? params.followUp : "scheduled";
+  const initialAppointmentWindow = view === "consultations" && typeof params?.appointmentWindow === "string" &&
+    Object.hasOwn(APPOINTMENT_WINDOWS, params.appointmentWindow) ? params.appointmentWindow : "today";
+  return (
+    <AdminShell view={view} email={session.sub}>
+      {view === "overview" ? <AdminOverview /> : (
+        <DashboardClient key={`${view}-${initialStatus}-${initialFollowUp}-${initialAppointmentWindow}`}
+          view={view} initialStatus={initialStatus} initialFollowUp={initialFollowUp} initialAppointmentWindow={initialAppointmentWindow} />
+      )}
+    </AdminShell>
+  );
 }

@@ -61,15 +61,13 @@ export default function RootLayout({ children }) {
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
         suppressHydrationWarning
       >
-        <StructuredData
+        <SiteLayout publicContent={<><StructuredData
           type="website"
           name="NutriSculpt - Expert Fitness Coaching by AK"
           description="Expert fitness coaching by AK with free calorie calculator, BMI calculator, and fitness tools. Personal training and nutrition guidance."
           url="https://nutrisculpt.vercel.app"
-        />
-        <SiteLayout>
+        /><SEOContent /></>}>
           {children}
-          <SEOContent />
         </SiteLayout>
         <PrivacyAnalytics />
       </body>

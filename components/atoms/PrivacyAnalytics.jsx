@@ -31,9 +31,9 @@ export default function PrivacyAnalytics() {
           return null;
         }
 
-        // Strip query parameters from expert-connect pageviews/events
-        // to avoid sending service category, goal, or source values
-        if (path === "/expert-connect") {
+        // Keep enquiry journey parameters out of analytics events.
+        if (path === "/expert-connect" || path === "/transformation" || path.startsWith("/services/category/") ||
+          (path === "/" && /[?&]source=/.test(url))) {
           return { ...event, url: stripQueryFromUrl(url) };
         }
 

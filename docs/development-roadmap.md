@@ -7,12 +7,44 @@ This order was specified in the 7D-4D handover. The [development state](developm
 | 1 · Batch 7 | Complete Snapshot refinements, review PDF and PNG with the owner, complete final validation, then commit and push only with explicit owner approval. |
 | 2 · Homepage | Restructure essential homepage content, establish a personalized hero and Meet Your Coach section, feature the Fitness & Health Snapshot, improve service and consultation actions, and refine responsive navigation. |
 | 3 · Enquiry integration | Design Snapshot-to-enquiry consent and privacy, allow an optional selected Snapshot attachment, build the admin viewer, and verify database, security and integration behavior. |
-| 3B · Admin Dashboard Improvements | After Stage 3 closure, audit functionality and security, add dedicated admin navigation, improve enquiry details and secure Snapshot viewing, and refine follow-up and consultation workflows. Improve actionable summaries, responsive layout and accessibility, then run consolidated isolated integration testing. Prioritize reliability and access control before visual polish. |
+| 3B-1 · Admin foundation | Audit functionality, security and reliability. Establish a dedicated admin shell and database-backed dashboard counts. Preserve existing enquiry and Snapshot safeguards. |
+| 3B-2 · Admin dashboard experience | Complete. Overview, responsive enquiry management, secure Snapshot viewing and Kolkata-based follow-up reminders passed owner review and isolated verification. |
+| 3B · Enquiry attribution and consultation scheduling | Complete. Private IST appointments, independent reminders, attribution and dashboard refinements passed the guarded PostgreSQL suite twice on the approved isolated target. |
 | 4 · Standalone calculators | Redesign shared calculator result cards, build a professional sharing dialog, align high-resolution PNG exports with their previews, and run calculator regressions. |
-| 5 · Content and polish | Professional and service photography, personal content refinement, authentic client experiences with permission, and additional visual polish. |
+| 5 · Content and polish | Professional and service photography, personal content refinement, authentic client experiences with permission, visual polish, international consultation support, and planning for discovery sources, campaigns, traffic and visitor conversion. |
 
 Stage 1 local verification and owner review do not authorize a release. The [owner release decisions](owner-release-decisions.md), [legal review](owner-legal-review.md) and [release checklist](controlled-release-checklist.md) govern separate approvals.
 
 Batch 7 closed with the eligibility correction in 7D-5A and the authorized 7E commit to `origin/dev`. Stage 2 closed with the owner-approved homepage commit `3f4a752` on `origin/dev`. Minor copy changes, photography and polish are deferred.
 
-Stage 3 implementation and [isolated PostgreSQL verification](10d-isolated-neon-preflight.md) are complete. The changes remain local and the feature defaults to disabled. The next decision is owner approval of the Stage 3 commit inventory. Stage 3B follows Stage 3 closure and will begin with an admin reliability and access-control audit. Production migration, activation, privacy and consent wording, retention and minors policy, and controlled release verification require separate approval. Stage 4 also requires separate authorization.
+Stage 3 was committed and synchronized to `origin/dev` as `48962c6`. Stage 3B implementation and isolated PostgreSQL verification are complete. The owner passed 4/4 before 005, applied only 005 to the isolated target with 004 retained, and passed the combined suite 17/17 twice. The owner confirmed ordinary admin retrieval resumed and accepted the Overview design. Stage 4 is next after the owner reviews the final closure report. [Isolated verification evidence](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
+
+Snapshot attachments remain disabled by default. Production migration 004, production migration 005 and public Snapshot activation are separate approval gates. Distributed admin login throttling, privacy and retention decisions, international consultation scope, analytics decisions and controlled release verification remain pre-launch work. [Controlled release checklist](controlled-release-checklist.md)
+
+## Stage 5 · International consultations
+
+Asia/Kolkata remains the coach's business timezone. The admin-managed appointment workflow serves enquiries from clients in any timezone.
+
+- Offer optional client timezone collection in Expert Connect. Suggest the device timezone, allow manual correction and validate IANA timezone identifiers. Disclose the purpose and collect only the timezone needed for scheduling.
+- Show coach and client local times in the admin appointment view and in shareable appointment details. Verify daylight-saving transitions and conversions that change the calendar date.
+
+### Future self-service booking
+
+- Configure coach availability in Asia/Kolkata, including working days, consultation hours, duration, buffers, holidays and unavailable dates. Show availability in the client's local timezone and enforce minimum booking notice.
+- Confirm a timezone-aware appointment instant and prevent overlaps with atomic booking. Support confirmation, cancellation and rescheduling. Calendar integrations and automated reminders are optional.
+- If the launch requires public self-service booking, plan its implementation and verification as a separate pre-launch requirement. The current workflow is admin-managed scheduling.
+
+## Stage 5 · Future analytics
+
+| Area | Planned scope |
+| --- | --- |
+| Discovery-source collection | Evaluate an optional, self-reported answer about how the enquirer found NutriSculpt. Keep unanswered and historical records Unknown. Store any answer separately from website entry point and service interest. |
+| Campaign attribution | Define a small set of approved campaign and UTM values and how to attribute visits and enquiries to them. Keep campaign data separate from the website origin, self-reported discovery and service interest. |
+| Traffic analytics | Define aggregate counts for public-page visits and sessions. Decide which landing pages and CTA events are needed, and exclude admin traffic, contact details and Snapshot data. |
+| Visitor conversion analysis | Measure the share of eligible visitors or sessions with at least one successful enquiry. Use the same counting unit, date range and audience for both counts. Report documented consultation and paid outcomes separately. Closed remains an enquiry workflow status. |
+
+## Pre-launch analytics review
+
+Decide which Stage 5 measurements, if any, should be active at launch. For approved measurements, confirm the metric definitions, data collected, provider access, privacy notice, consent requirements and retention. Verify the selected behavior with synthetic traffic during controlled Preview review. Keep the website entry-point and workflow reports as the current baseline. [Privacy and data handling](privacy-and-data-handling.md#enquiry-attribution) · [Controlled release checklist](controlled-release-checklist.md#6-preview-functional-smoke-testing)
+
+Future analytics can include consultation-to-client conversion, justified appointment history improvements, business performance, revenue metrics supported by actual data, and automated reporting.

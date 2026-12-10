@@ -32,7 +32,7 @@ test.describe("NutriSculpt homepage", () => {
   test("navigates to transformation page", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: /Start Your Transformation/ }).click();
-    await expect(page).toHaveURL("/transformation");
+    await expect(page).toHaveURL("/transformation?source=entry%3Ahome-hero");
     await expect(
       page.getByRole("heading", { name: "Start Your Transformation" }),
     ).toBeVisible();
@@ -41,7 +41,7 @@ test.describe("NutriSculpt homepage", () => {
   test("explore services link reaches services section", async ({ page }) => {
     await page.goto("/");
     await page.locator("#hero").getByRole("link", { name: /Explore Our Services/ }).click();
-    await expect(page).toHaveURL(/#services/);
+    await expect(page).toHaveURL("/?source=entry%3Ahome-services#services");
   });
 
   test("header calculator dropdown has all seven calculators", async ({
@@ -82,13 +82,13 @@ test.describe("NutriSculpt homepage", () => {
       const expertLink = page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: /Connect to an Expert/ });
       await expect(expertLink).toHaveAttribute(
         "href",
-        /expert-connect\?source=homepage/,
+        /expert-connect\?source=entry%3Aheader/,
       );
     } else {
       const expertLink = page.locator("header").getByRole("link", { name: /Connect to an Expert/ });
       await expect(expertLink).toHaveAttribute(
         "href",
-        /expert-connect\?source=homepage/,
+        /expert-connect\?source=entry%3Aheader/,
       );
     }
   });
@@ -149,7 +149,7 @@ test.describe("NutriSculpt homepage", () => {
     await expect(journey).toContainText("The Snapshot is optional");
     await expect(page.locator('a[href*="#testimonials"]')).toHaveCount(0);
     await feature.getByRole("link", { name: "Get My Fitness & Health Snapshot" }).click();
-    await expect(page).toHaveURL("/transformation");
+    await expect(page).toHaveURL("/transformation?source=entry%3Ahome-snapshot");
     await expect(page.getByRole("heading", { name: "Start Your Transformation", exact: true })).toBeVisible();
   });
 
@@ -160,30 +160,30 @@ test.describe("NutriSculpt homepage", () => {
     const services = page.getByRole("region", { name: "Our Services" });
     await expect(services.getByRole("article")).toHaveCount(5);
     for (const [index, slug] of slugs.entries()) {
+      await page.goto("/#services");
       const card = services.getByRole("article").nth(index);
       const title = await card.getByRole("heading").innerText();
       const link = card.getByRole("link", { name: `Explore Service, ${title}`, exact: true });
-      await expect(link).toHaveAttribute("href", `/services/category/${slug}?back=%2F%23services`);
+      await expect(link).toHaveAttribute("href", `/services/category/${slug}?source=entry%3Ahome-service%3A${slug}&back=%2F%23services`);
       await link.click();
       await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
       await page.getByRole("link", { name: "Back to Our Services" }).click();
-      await expect(page).toHaveURL(/\/#services$/);
+      await expect(page).toHaveURL(`/?source=entry%3Ahome-service%3A${slug}#services`);
     }
   });
 
-  test("Stage 2 final Expert Connect action retains the homepage referral and return", async ({ page }) => {
+  test("Stage 2 final Expert Connect action retains the homepage contact origin and return", async ({ page }) => {
     await page.goto("/");
     const requests: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url().includes("/api/expert-connect")) requests.push(request.url());
     });
     await page.getByRole("region", { name: "Connect to an Expert" }).getByRole("link", { name: "Connect to an Expert" }).click();
-    await expect(page).toHaveURL("/expert-connect?source=homepage&back=%2F%23contact");
+    await expect(page).toHaveURL("/expert-connect?source=entry%3Ahome-contact&back=%2F%23contact");
     await expect(page.getByRole("heading", { name: "Let's Talk About Your Goals" })).toBeVisible();
     await expect(page.getByLabel("Interested Service Category")).toBeVisible();
     await page.getByRole("link", { name: "← Back", exact: true }).click();
-    // Attribution remains in the query and the homepage fragment reaches Contact.
-    await expect(page).toHaveURL("/?serviceReturnTo=&source=homepage#contact");
+    await expect(page).toHaveURL("/#contact");
     await expect(page.getByRole("region", { name: "Connect to an Expert" })).toBeVisible();
     expect(requests).toEqual([]);
   });

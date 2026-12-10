@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref } from "@/lib/enquiry-attribution.mjs";
 
 const ContactSection = () => {
   return (
@@ -15,7 +16,7 @@ const ContactSection = () => {
           </p>
         </div>
         <Link
-          href="/expert-connect?source=homepage&back=%2F%23contact"
+          href={enquiryJourneyHref("/expert-connect", { source: ENQUIRY_ENTRY_POINTS.homeContact, back: "/#contact" })}
           className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-white px-6 py-3 font-semibold text-blue-900 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
           Connect to an Expert

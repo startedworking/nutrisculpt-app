@@ -5,6 +5,7 @@ import { BRAND, LINKS } from "@/constants";
 import { useState, useEffect } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faInstagram, faYoutube } from "@fortawesome/free-brands-svg-icons";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref } from "@/lib/enquiry-attribution.mjs";
 
 const EXPLORE_LINKS = [
   { label: "Home", href: "/" },
@@ -65,7 +66,7 @@ const Footer = () => {
             <ul className="mt-3 space-y-2 text-sm">
               <li>
                 <Link
-                  href="/expert-connect?source=homepage&back=%2F"
+                  href={enquiryJourneyHref("/expert-connect", { source: ENQUIRY_ENTRY_POINTS.footer, back: "/" })}
                   className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 >
                   Connect to an Expert

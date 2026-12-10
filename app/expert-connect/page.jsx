@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { isSafeBackHref } from "@/lib/back-link-security";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink } from "@/lib/enquiry-attribution.mjs";
 import SnapshotAttachmentSummary from "@/components/SnapshotAttachmentSummary";
 import { describeSnapshotAttachment, SNAPSHOT_ATTACHMENT_WARNING } from "@/lib/snapshot-attachment.mjs";
 import { clearSnapshotHandoff, fetchSnapshotAttachmentAvailability, takeSnapshotHandoff, useSnapshotAttachmentAvailability } from "@/lib/snapshot-attachment-handoff";
@@ -51,28 +52,11 @@ const COUNTRY_CODES = [
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9][0-9\s()-]{5,20}$/;
-const SOURCE_ALLOWLIST = new Set([
-  "service-category",
-  "homepage",
-  "contact-section",
-  "transformation",
-  "direct",
-  "other",
-  "calculator-bmi",
-  "calculator-calories",
-  "calculator-macros",
-  "calculator-one-rm",
-  "calculator-ideal-weight",
-  "calculator-water-intake",
-  "calculator-heart-rate",
-]);
-
 function ExpertConnectForm() {
   const searchParams = useSearchParams();
   const rawBackHref = searchParams.get("back");
   const backHref = isSafeBackHref(rawBackHref) ? rawBackHref : "/#services";
   const rawCategory = searchParams.get("category") || "";
-  const rawSource = searchParams.get("source") || "";
   const rawGoal = searchParams.get("goal") || "";
   const rawServiceReturnTo = searchParams.get("serviceReturnTo") || "";
   const serviceReturnTo = isSafeBackHref(rawServiceReturnTo)
@@ -83,14 +67,12 @@ function ExpertConnectForm() {
     ? rawCategory
     : "not-sure";
   const initialGoal = GOAL_ALLOWLIST.has(rawGoal) ? rawGoal : "";
-  const source = SOURCE_ALLOWLIST.has(rawSource)
-    ? rawSource
-    : initialCategory !== "not-sure"
-      ? "service-category"
-      : "direct";
-  const [backPath, backAnchor] = backHref.split("#");
-  const backQuery = new URLSearchParams({ serviceReturnTo, source });
-  const backTarget = `${backPath}?${backQuery}${backAnchor ? `#${backAnchor}` : ""}`;
+  const source = enquirySourceFromLink(searchParams.getAll("source"), ENQUIRY_ENTRY_POINTS.direct);
+  const backToService = backHref.startsWith("/services/category/");
+  const backTarget = enquiryJourneyHref(backHref, {
+    source: backToService || backHref === "/transformation" ? source : undefined,
+    serviceReturnTo: backToService ? serviceReturnTo : undefined,
+  });
 
   const [form, setForm] = useState({
     fullName: "",

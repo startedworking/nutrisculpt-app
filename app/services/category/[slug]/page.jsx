@@ -18,6 +18,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import { SERVICE_CATEGORIES, CATEGORY_ICONS } from "@/constants/services";
 import { isSafeBackHref } from "@/lib/back-link-security";
+import { enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
 
 const AREA_ICONS = {
@@ -58,11 +59,7 @@ export default async function ServiceCategory({ params, searchParams }) {
   const Icon = CATEGORY_ICONS[category.icon];
   const areaIcons = AREA_ICONS[category.slug] || [faDumbbell, faBullseye, faClipboardList];
 
-  // Resolve referral source: preserve calculator origin if present in URL
-  const urlSource = source || "";
-  const resolvedSource = /^calculator-(bmi|calories|macros|one-rm|ideal-weight|water-intake|heart-rate)$/.test(urlSource)
-    ? urlSource
-    : "service-category";
+  const resolvedSource = enquirySourceFromLink(source, serviceEntryPoint(category.slug));
 
   // Resolve context-aware return destination for the single top Back link.
   // Only validated internal routes are accepted; anything else falls back to
@@ -90,6 +87,11 @@ export default async function ServiceCategory({ params, searchParams }) {
   // Original return context survives the enquiry page; otherwise use the
   // direct back param; otherwise fall back to the homepage Services section.
   const finalBackHref = serviceReturnHref || backHref || "/#services";
+  const returnToJourney = finalBackHref === "/transformation" ||
+    (finalBackHref === "/#services" && Boolean(serviceReturnHref || backHref));
+  const returnHref = returnToJourney
+    ? enquiryJourneyHref(finalBackHref, { source: resolvedSource })
+    : finalBackHref;
 
   let backLabel = "Back to Our Services";
   if (finalBackHref === "/transformation") {
@@ -123,7 +125,7 @@ export default async function ServiceCategory({ params, searchParams }) {
     <main className="mx-auto max-w-4xl px-4 py-10">
       <div className="mb-6">
         <Link
-          href={finalBackHref}
+          href={returnHref}
           className="inline-flex items-center gap-2 text-blue-600 hover:underline dark:text-blue-400"
         >
           <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
@@ -186,7 +188,10 @@ export default async function ServiceCategory({ params, searchParams }) {
         </p>
         <div className="mt-6">
           <Link
-            href={`/expert-connect?category=${encodeURIComponent(category.slug)}&source=${encodeURIComponent(resolvedSource)}&back=${encodeURIComponent(`/services/category/${category.slug}`)}&serviceReturnTo=${encodeURIComponent(finalBackHref)}`}
+            href={enquiryJourneyHref("/expert-connect", {
+              category: category.slug, source: resolvedSource,
+              back: `/services/category/${category.slug}`, serviceReturnTo: finalBackHref,
+            })}
             className="inline-block rounded-lg bg-blue-600 px-8 py-3 font-bold text-white shadow transition hover:bg-blue-700"
           >
             Connect to an Expert

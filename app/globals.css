@@ -11,6 +11,11 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+html:has(dialog[data-admin-dialog][open]),
+html:has(dialog[data-admin-dialog][open]) body {
+  overflow: hidden;
+}
+
 /* Respect the user's reduced-motion preference. When requested, disable
    CSS transitions and animations while keeping layout and content intact. */
 @media (prefers-reduced-motion: reduce) {

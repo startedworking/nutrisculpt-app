@@ -100,7 +100,8 @@ export async function runSnapshotAttachmentCases({ sql, api, openApi, fixtures, 
     expectLifecycle("idempotent replay returns the original enquiry", (await submitFixture("replay after attachment removal", payload)) === id, true);
     await viewAttachment("retrieval after replay", id, null);
 
-    await adminStatus("close cascade fixture for Trash", 200, adminPath, "PATCH", { id: anotherID, status: "closed" });
+    const revision = listing.body.items.find(({ id }) => id === anotherID)?.updatedAt;
+    await adminStatus("close cascade fixture for Trash", 200, adminPath, "PATCH", { id: anotherID, status: "closed", expectedUpdatedAt: revision });
     for (const [operation, action] of [["move to Trash", "trash"], ["Restore", "restore"], ["move to Trash again", "trash"]]) {
       await adminStatus(operation, 200, adminPath, "DELETE", { id: anotherID, action });
       await viewAttachment(`retrieval after ${operation}`, anotherID, attachment);
@@ -109,6 +110,288 @@ export async function runSnapshotAttachmentCases({ sql, api, openApi, fixtures, 
     await viewAttachment("retrieval after permanent deletion", anotherID, null);
     const children = await sql`SELECT enquiry_id FROM enquiry_snapshot_attachments WHERE enquiry_id = ${anotherID}`;
     expectLifecycle("PostgreSQL attachment cascade remaining row count", children.length, 0);
+  });
+
+  await check("admin totals cover the complete result and stale edits preserve the current record", async () => {
+    const first = fixtures.make("admin metrics first");
+    const second = fixtures.make("admin metrics second");
+    const firstID = assertAccepted(await api.submit(first));
+    const secondID = assertAccepted(await api.submit(second));
+    const filtered = await api.adminRequest(adminPath, "POST", { search: fixtures.runId, pageSize: 1, page: 1 });
+    expectLifecycle("filtered list status", filtered.status, 200);
+    expectLifecycle("filtered list page size", filtered.body.items?.length, 1);
+    expectLifecycle("filtered counts cover every matching row", filtered.body.counts?.total === filtered.body.total && filtered.body.total > 1, true);
+    const all = await api.adminRequest(adminPath, "GET");
+    expectLifecycle("read edit revision status", all.status, 200);
+    const item = all.body.items.find(({ id }) => id === firstID);
+    const summaryBefore = await api.adminRequest(`${adminPath}/summary`, "GET");
+    expectLifecycle("summary status", summaryBefore.status, 200);
+    const patch = { id: firstID, expectedUpdatedAt: item?.updatedAt, status: "contacted", nextFollowUpAt: summaryBefore.body.asOfDate, adminNotes: "Synthetic first draft" };
+    const results = await Promise.all([
+      api.adminRequest(adminPath, "PATCH", patch),
+      api.adminRequest(adminPath, "PATCH", { ...patch, adminNotes: "Synthetic competing draft" }),
+    ]);
+    expectLifecycle("one edit succeeds", results.filter(({ status }) => status === 200).length, 1);
+    expectLifecycle("one stale edit is rejected", results.filter(({ status }) => status === 409).length, 1);
+    const summaryAfter = await api.adminRequest(`${adminPath}/summary`, "GET");
+    expectLifecycle("read updated summary status", summaryAfter.status, 200);
+    expectLifecycle("today's follow-up count increases", summaryAfter.body.dueToday, summaryBefore.body.dueToday + 1);
+    const next = all.body.items.find(({ id }) => id === secondID);
+    const closed = await api.adminRequest(adminPath, "PATCH", { id: secondID, expectedUpdatedAt: next?.updatedAt, status: "closed" });
+    expectLifecycle("close enquiry status", closed.status, 200);
+    expectLifecycle("trash closed enquiry status", (await api.adminRequest(adminPath, "DELETE", { id: secondID, action: "trash" })).status, 200);
+    const trashed = await api.adminRequest(`${adminPath}/summary`, "GET");
+    expectLifecycle("read summary with Trash status", trashed.status, 200);
+    expectLifecycle("Trash count increases", trashed.body.trash, summaryBefore.body.trash + 1);
+    expectLifecycle("active total excludes Trash", trashed.body.total, summaryBefore.body.total - 1);
+  });
+
+  await check("admin workspace uses Kolkata dates, actionable filters and a private conflict response", async () => {
+    const request = async (operation, expected, method, body, path = adminPath) => {
+      const reply = await api.adminRequest(path, method, body);
+      expectLifecycle(`${operation} HTTP status`, reply.status, expected);
+      expectLifecycle(`${operation} private cache policy`, reply.headers.get("cache-control") === "no-store, private", true);
+      return reply.body;
+    };
+    const summary = () => request("workspace summary", 200, "GET", undefined, `${adminPath}/summary`);
+    const before = await summary();
+    const range = () => request("Kolkata analytics range", 200, "GET", undefined,
+      `${adminPath}/summary?dateFrom=2026-01-01&dateTo=2026-01-01&recent=0`);
+    const rangeBefore = await range();
+    const daysFromToday = (offset) => {
+      const day = new Date(`${before.asOfDate}T00:00:00Z`);
+      day.setUTCDate(day.getUTCDate() + offset);
+      return day.toISOString().slice(0, 10);
+    };
+    const search = "3b2 workspace";
+    const origin = "entry:calculator-bmi";
+    const rows = [
+      ["overdue", "new", -1, "2026-01-01T18:29:59.999999Z"],
+      ["due today", "contacted", 0, "2026-01-01T18:30:00.000000Z"],
+      ["consultation", "consultation_scheduled", 1, "2026-01-03T00:00:00Z"],
+      ["closed", "closed", 0, "2026-01-03T00:00:00Z"],
+      ["trash", "closed", -1, "2026-01-03T00:00:00Z"],
+    ];
+    const records = [];
+    for (const [label, status, offset, submittedAt] of rows) {
+      const payload = fixtures.make(`${search} ${label}`, {
+        selectedServiceCategory: "metabolic-bone-health", source: origin,
+      });
+      const id = assertAccepted(await api.submit(payload));
+      records.push({ id, label, status, offset, submittedAt, name: payload.fullName });
+    }
+    await sql.transaction((tx) => records.map(({ id, name, submittedAt }) => tx`
+      UPDATE public.enquiries SET submitted_at = ${submittedAt}::timestamptz WHERE id = ${id} AND full_name = ${name}
+    `));
+    const list = (filters = {}) => request("filtered workspace listing", 200, "POST", { search, ...filters });
+    const initial = await list();
+    expectLifecycle("initial fixture count", initial.total, 5);
+    expectLifecycle("workspace and summary agree on the Kolkata date", initial.asOfDate === before.asOfDate, true);
+    const patch = (expected, body) => request("workspace edit", expected, "PATCH", body);
+    const edits = [];
+    for (const { id, label, status, offset } of records) {
+      const revision = initial.items.find((enquiry) => enquiry.id === id)?.updatedAt;
+      const date = daysFromToday(offset);
+      const result = await patch(200, { id, expectedUpdatedAt: revision, status, nextFollowUpAt: date, adminNotes: "Synthetic saved note" });
+      edits.push({ id, label, date, responseDate: result.enquiry?.nextFollowUpAt, revision, updatedAt: result.enquiry?.updatedAt });
+    }
+    const storageRows = await sql`
+      SELECT id, to_char(next_follow_up_at::timestamp, 'YYYY-MM-DD') AS follow_up_date, source, selected_service_category
+      FROM public.enquiries WHERE id = ANY(${edits.map(({ id }) => id)}::text[])
+    `;
+    const storedDates = new Map(storageRows.map(({ id, follow_up_date }) => [id, follow_up_date]));
+    expectLifecycle("readback covers all run-scoped follow-up fixtures", storedDates.size, edits.length);
+    expectLifecycle("PostgreSQL stores the calculator origin and separate service interest", storageRows.every((row) =>
+      row.source === origin && row.selected_service_category === "metabolic-bone-health"), true);
+    for (const { id, label, date, responseDate } of edits) {
+      expectLifecycle(`stored PostgreSQL DATE matches the submitted date for ${label}`, storedDates.get(id) === date, true);
+      expectLifecycle(`PATCH response preserves the submitted calendar date for ${label}`, responseDate === date, true);
+    }
+    const [overdue, today, consultation, closed, trashed] = edits;
+    await request("trash closed fixture", 200, "DELETE", { id: trashed.id, action: "trash" });
+    const ids = ({ items }) => items.map(({ id }) => id);
+    const scheduled = await list({ followUp: "scheduled", sort: "follow-up", pageSize: 2 });
+    expectLifecycle("scheduled total excludes closed and trashed rows", scheduled.total, 3);
+    expectLifecycle("first page is ordered by earliest follow-up", isDeepStrictEqual(ids(scheduled), [overdue.id, today.id]), true);
+    const page2 = await list({ followUp: "scheduled", sort: "follow-up", pageSize: 2, page: 2 });
+    expectLifecycle("second page retains the full count", page2.counts?.total, 3);
+    expectLifecycle("second page has the upcoming reminder", isDeepStrictEqual(ids(page2), [consultation.id]), true);
+    expectLifecycle("list responses preserve all three reminder dates", isDeepStrictEqual(
+      [...scheduled.items, ...page2.items].map(({ nextFollowUpAt }) => nextFollowUpAt), [overdue.date, today.date, consultation.date],
+    ), true);
+    for (const [followUp, expected] of [["overdue", overdue], ["today", today], ["upcoming", consultation]]) {
+      expectLifecycle(`${followUp} includes only its eligible reminder`, isDeepStrictEqual(ids(await list({ followUp })), [expected.id]), true);
+    }
+    expectLifecycle("consultations are limited to the scheduled status", isDeepStrictEqual(ids(await list({ status: "consultation_scheduled" })), [consultation.id]), true);
+    expectLifecycle("open enquiries exclude closed and trashed rows", (await list({ status: "open" })).total, 3);
+    const detail = await request("authorized private recent detail", 200, "POST", { id: today.id });
+    expectLifecycle("body-based detail returns the selected enquiry with its saved date",
+      detail.enquiry?.id === today.id && detail.enquiry?.nextFollowUpAt === today.date, true);
+    await request("recent detail excludes Trash", 404, "POST", { id: trashed.id });
+    expectLifecycle("Trash receives the closed fixture", isDeepStrictEqual(ids(await list({ trashed: true, sort: "trashed" })), [trashed.id]), true);
+    for (const [date, expected] of [["2026-01-01", overdue], ["2026-01-02", today]]) {
+      const received = await list({ dateFrom: date, dateTo: date });
+      expectLifecycle("received date limits include the correct side of IST midnight", isDeepStrictEqual(ids(received), [expected.id]), true);
+    }
+    const after = await summary();
+    for (const [key, increase] of Object.entries({ total: 4, open: 3, new: 1, contacted: 1, consultations: 1, closed: 1, overdue: 1, dueToday: 1, upcoming: 1, trash: 1 })) {
+      expectLifecycle(`workspace summary ${key} change`, after[key] - before[key], increase);
+    }
+    expectLifecycle("service distribution includes all non-Trash fixtures", (after.byCategory["metabolic-bone-health"] ?? 0) - (before.byCategory["metabolic-bone-health"] ?? 0), 4);
+    const countAtOrigin = (summary) => summary.bySource[origin] ?? 0;
+    const statusAtOrigin = (summary, status) => summary.bySourceStatus[origin]?.[status] ?? 0;
+    expectLifecycle("origin distribution includes all non-Trash fixtures", countAtOrigin(after) - countAtOrigin(before), 4);
+    for (const status of ["new", "contacted", "consultation_scheduled", "closed"]) {
+      expectLifecycle(`origin status count for ${status} excludes Trash`, statusAtOrigin(after, status) - statusAtOrigin(before, status), 1);
+    }
+    expectLifecycle("recent summaries expose only identifier, name, timestamp, service and status", Array.isArray(after.recent) && after.recent.length === 4 &&
+      after.recent.every((entry) => isDeepStrictEqual(Object.keys(entry).sort(), ["category", "fullName", "id", "status", "submittedAt"])), true);
+    const rangeAfter = await range();
+    expectLifecycle("received-date range counts the row before IST midnight", rangeAfter.total - rangeBefore.total, 1);
+    expectLifecycle("received-date range excludes the row at the next IST midnight", rangeAfter.contacted - rangeBefore.contacted, 0);
+    expectLifecycle("filtered origin distribution counts the enquiry before IST midnight", countAtOrigin(rangeAfter) - countAtOrigin(rangeBefore), 1);
+    expectLifecycle("filtered origin statuses exclude the enquiry at IST midnight", statusAtOrigin(rangeAfter, "contacted") - statusAtOrigin(rangeBefore, "contacted"), 0);
+    expectLifecycle("analytics omits recent contact names", Array.isArray(rangeAfter.recent) && rangeAfter.recent.length === 0, true);
+    expectLifecycle("workspace listing includes no Snapshot values", /"snapshotAttachment"|"attachment"|"bmi"/.test(JSON.stringify(scheduled)), false);
+
+    const conflict = await patch(409, { id: today.id, expectedUpdatedAt: today.revision, adminNotes: "Synthetic stale note" });
+    const editable = ["adminNotes", "id", "nextFollowUpAt", "status", "updatedAt"];
+    if (after.appointmentAvailability === "available") editable.push("appointment");
+    expectLifecycle("conflict exposes only editable fields and revision", isDeepStrictEqual(Object.keys(conflict.latest ?? {}).sort(),
+      editable.sort()), true);
+    expectLifecycle("conflict returns the current saved revision", conflict.latest?.updatedAt === today.updatedAt, true);
+    expectLifecycle("stale request preserves the saved note", conflict.latest?.adminNotes === "Synthetic saved note", true);
+    expectLifecycle("stale request preserves the current follow-up date in the conflict response", conflict.latest?.nextFollowUpAt === today.date, true);
+    const cleared = await patch(200, { id: today.id, expectedUpdatedAt: today.updatedAt, nextFollowUpAt: null });
+    expectLifecycle("clearing the follow-up leaves the notes and status intact", cleared.enquiry?.nextFollowUpAt === null &&
+      cleared.enquiry?.adminNotes === "Synthetic saved note" && cleared.enquiry?.status === "contacted", true);
+    expectLifecycle("cleared reminder leaves the due-today filter", (await list({ followUp: "today" })).total, 0);
+    expectLifecycle("closed reminder fixture stays closed", (await list({ status: "closed" })).items[0]?.id === closed.id, true);
+    const reopened = await patch(200, { id: closed.id, expectedUpdatedAt: closed.updatedAt, status: "new" });
+    expectLifecycle("reopening clears the closed filter while preserving the reminder", reopened.enquiry?.nextFollowUpAt === closed.date &&
+      (await list({ status: "closed" })).total === 0 && (await list({ status: "open" })).total === 4, true);
+
+    const newOrigins = ["entry:home-service:functional-fitness-life-stages", "direct", "entry:unknown"];
+    const beforeAttribution = await summary();
+    for (const source of newOrigins) {
+      const payload = fixtures.make(`attribution ${source}`, { selectedServiceCategory: "pain-posture-movement", source });
+      const id = assertAccepted(await api.submit(payload));
+      const entry = await request("authorized enquiry attribution detail", 200, "POST", { id });
+      expectLifecycle("authorized detail retains the saved origin and independent service interest", entry.enquiry?.source === source &&
+        entry.enquiry?.selectedServiceCategory === "pain-posture-movement", true);
+    }
+    const afterAttribution = await summary();
+    for (const source of newOrigins) {
+      expectLifecycle("current, legacy and unknown records remain separate", (afterAttribution.bySource[source] ?? 0) - (beforeAttribution.bySource[source] ?? 0), 1);
+    }
+  });
+}
+
+export async function runConsultationCases({ sql, api, fixtures, check }) {
+  const path = "/api/admin/enquiries";
+  async function admin(operation, status, method, body, suffix = "") {
+    const response = await api.adminRequest(path + suffix, method, body);
+    expectLifecycle(`${operation} HTTP status`, response.status, status);
+    expectLifecycle(`${operation} private response`, response.headers.get("cache-control") === "no-store, private", true);
+    return response.body;
+  }
+  const detail = async (id) => (await admin("read appointment detail", 200, "POST", { id })).enquiry;
+  const summary = () => admin("read appointment counts", 200, "GET", undefined, "/summary");
+  const patch = (record, changes, status = 200) => admin("edit appointment fixture", status, "PATCH", {
+    id: record.id, expectedUpdatedAt: record.updatedAt, ...changes,
+  });
+
+  const label = "005 appointment fixture";
+  let before;
+  let today;
+  let tomorrow;
+  let timed;
+  let dateOnly;
+  let past;
+  let legacy;
+
+  await check("migration 005 preserves calendar dates, local times and independent reminders", async () => {
+    before = await summary();
+    expectLifecycle("appointments available after migration", before.appointmentAvailability === "available", true);
+    today = before.asOfDate;
+    function offsetDate(offset) {
+      const date = new Date(`${today}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + offset);
+      return date.toISOString().slice(0, 10);
+    }
+    tomorrow = offsetDate(1);
+    const yesterday = offsetDate(-1);
+    async function create(name) {
+      const payload = fixtures.make(`${label} ${name}`, { source: "entry:header", selectedServiceCategory: "pain-posture-movement" });
+      const id = assertAccepted(await api.submit(payload));
+      return detail(id);
+    }
+    const unscheduled = await create("timed");
+    await patch(unscheduled, { appointment: { date: null, time: "09:30" } }, 400);
+    await patch(unscheduled, { appointment: { date: today, time: "24:00" } }, 400);
+    await patch(unscheduled, { appointment: { date: "2026-02-30", time: null } }, 400);
+    expectLifecycle("invalid dates leave the appointment empty", (await detail(unscheduled.id)).appointment.date === null, true);
+    timed = (await patch(unscheduled, { appointment: { date: today, time: "09:30" }, nextFollowUpAt: tomorrow })).enquiry;
+    expectLifecycle("scheduling updates status, preserving origin and independent interest", timed.status === "consultation_scheduled" &&
+      timed.source === "entry:header" && timed.selectedServiceCategory === "pain-posture-movement", true);
+    expectLifecycle("timed response preserves exact local values and the reminder", timed.appointment.date === today &&
+      timed.appointment.time === "09:30" && timed.nextFollowUpAt === tomorrow, true);
+    const [stored] = await sql`
+      SELECT to_char(consultation_date::timestamp, 'YYYY-MM-DD') AS date, consultation_time::text AS time,
+             to_char(next_follow_up_at::timestamp, 'YYYY-MM-DD') AS reminder
+      FROM public.enquiries WHERE id = ${timed.id}
+    `;
+    expectLifecycle("PostgreSQL DATE and TIME agree with the request", stored?.date === today && stored.time === "09:30:00" && stored.reminder === tomorrow, true);
+    dateOnly = (await patch(await create("date-only"), { appointment: { date: tomorrow } })).enquiry;
+    expectLifecycle("date-only appointment leaves the time null", dateOnly.appointment.date === tomorrow && dateOnly.appointment.time === null, true);
+    past = (await patch(await create("past"), { appointment: { date: yesterday, time: "23:59" } })).enquiry;
+    legacy = (await patch(await create("status-only"), { status: "consultation_scheduled" })).enquiry;
+    expectLifecycle("status-only workflow still has no date or time", legacy.appointment.date === null && legacy.appointment.time === null, true);
+    await assert.rejects(async () => sql`UPDATE public.enquiries SET consultation_time = '11:00'::time WHERE id = ${legacy.id}`, { code: "23514" });
+  });
+
+  await check("Kolkata appointment groups and counts agree with stored records", async () => {
+    const after = await summary();
+    for (const [window, record] of [["today", timed], ["upcoming", dateOnly], ["past", past], ["awaiting", legacy]]) {
+      const list = await admin(`list ${window} appointments`, 200, "POST", { search: label, appointmentWindow: window, sort: "appointment" });
+      expectLifecycle(`${window} list and total match`, list.total === 1 && list.items[0]?.id === record.id, true);
+      expectLifecycle(`${window} aggregate includes the right fixture`, after.appointments[window] - before.appointments[window], 1);
+    }
+    const contacted = (await patch(past, { status: "contacted" })).enquiry;
+    expectLifecycle("workflow status edits retain appointment history", isDeepStrictEqual(contacted.appointment, past.appointment), true);
+    const totals = await summary();
+    expectLifecycle("workflow status count changes independently of dated appointment counts", totals.consultations === after.consultations - 1 &&
+      isDeepStrictEqual(totals.appointments, after.appointments), true);
+  });
+
+  await check("concurrent appointment edits, clearing and the Trash lifecycle preserve history", async () => {
+    const body = { id: timed.id, expectedUpdatedAt: timed.updatedAt };
+    const competing = await Promise.all(["08:15", "14:45"].map((time) => api.adminRequest(path, "PATCH", {
+      ...body, appointment: { date: today, time },
+    })));
+    expectLifecycle("same revision yields one appointment save and one conflict", isDeepStrictEqual(competing.map((reply) => reply.status).sort(), [200, 409]), true);
+    const saved = competing.find((reply) => reply.status === 200).body.enquiry;
+    const conflict = competing.find((reply) => reply.status === 409);
+    expectLifecycle("stale response only discloses private editable data and the saved revision", conflict.headers.get("cache-control") === "no-store, private" &&
+      isDeepStrictEqual(Object.keys(conflict.body.latest ?? {}).sort(), ["adminNotes", "appointment", "id", "nextFollowUpAt", "status", "updatedAt"]) &&
+      conflict.body.latest?.updatedAt === saved.updatedAt && conflict.body.latest?.appointment?.time === saved.appointment.time, true);
+    const cleared = (await patch(saved, { appointment: { date: null } })).enquiry;
+    expectLifecycle("clearing date clears time and preserves status and reminder", cleared.appointment.date === null && cleared.appointment.time === null &&
+      cleared.status === "consultation_scheduled" && cleared.nextFollowUpAt === tomorrow, true);
+    const closed = (await patch(dateOnly, { status: "closed" })).enquiry;
+    expectLifecycle("closing retains the appointment", closed.appointment.date === tomorrow, true);
+    await patch(closed, { appointment: { date: today } }, 409);
+    const listUpcoming = () => admin("list active upcoming appointments", 200, "POST", { search: label, appointmentWindow: "upcoming" });
+    expectLifecycle("Closed is excluded from upcoming appointments", (await listUpcoming()).total, 0);
+    const trashed = (await admin("trash closed appointment fixture", 200, "DELETE", { id: closed.id, action: "trash" })).enquiry;
+    expectLifecycle("Trash retains the date without including it in counts", Boolean(trashed.deletedAt) && trashed.appointment.date === tomorrow &&
+      (await summary()).appointments.upcoming === before.appointments.upcoming, true);
+    const restored = (await admin("restore appointment fixture", 200, "DELETE", { id: closed.id, action: "restore" })).enquiry;
+    expectLifecycle("Restore preserves the Closed status, revision and appointment history", restored.status === "closed" && restored.deletedAt === null &&
+      restored.updatedAt !== closed.updatedAt && isDeepStrictEqual(restored.appointment, closed.appointment) && (await listUpcoming()).total === 0, true);
+    const reopened = (await patch(restored, { status: "new" })).enquiry;
+    expectLifecycle("reopening brings a retained appointment back to the correct group", reopened.status === "new" &&
+      reopened.appointment.date === tomorrow && (await listUpcoming()).items[0]?.id === closed.id, true);
   });
 }
 

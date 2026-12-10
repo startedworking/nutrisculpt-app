@@ -3,18 +3,27 @@ import { randomBytes } from "node:crypto";
 import { ENQUIRY_CATEGORY_ALLOWLIST } from "../constants/services.js";
 import { makeSubmissionFingerprint } from "../lib/enquiries.js";
 import {
-  runExpiryTests, runRollbackTests, runSnapshotAttachmentCases, runSubmissionTests, SNAPSHOT_ATTACHMENT_FIXTURE,
+  runConsultationCases, runExpiryTests, runRollbackTests, runSnapshotAttachmentCases, runSubmissionTests, SNAPSHOT_ATTACHMENT_FIXTURE,
 } from "./enquiries-neon-cases.mjs";
 import { runConcurrencyTests, startTestApi } from "./enquiries-neon-http.mjs";
 import {
+  applyConsultationSchema,
   applyProtectionSchema,
   confirmEmptyTestTarget,
   connectTestTarget,
   ensureBaseSchema,
+  inspectConsultationSchema,
   inspectProtectionSchema,
   inspectSnapshotSchema,
   TestTargetError,
 } from "./enquiries-neon-target.mjs";
+
+const STAGE_3B_TARGET = {
+  branchId: "br-small-firefly-a1312952",
+  host: "ep-frosty-king-a1ignz13.ap-southeast-1.aws.neon.tech",
+  database: "neondb",
+};
+const STAGE_3B_MODES = new Set(["--test-before-005", "--apply-005", "--check-005-schema", "--test-stage-3b"]);
 
 function createFixtures(fingerprintSecret) {
   const runId = randomBytes(12).toString("hex");
@@ -143,17 +152,28 @@ function describeError(error) {
 
 async function main() {
   const [mode, ...extraArguments] = process.argv.slice(2);
-  if (!new Set(["--setup", "--test", "--test-snapshot-before-004", "--test-snapshot", "--check-snapshot-schema"]).has(mode) || extraArguments.length) {
-    console.error("Use --setup, --test, --test-snapshot-before-004, --test-snapshot or --check-snapshot-schema against a verified isolated test target.");
+  if ((!STAGE_3B_MODES.has(mode) && !["--setup", "--test", "--test-snapshot-before-004", "--test-snapshot", "--check-snapshot-schema"].includes(mode)) || extraArguments.length) {
+    console.error("Use a guarded mode from docs/10d-isolated-neon-preflight.md against the approved isolated test target.");
     process.exitCode = 1;
     return;
   }
 
-  const { sql, connectionString, branchId, host, database } = await connectTestTarget();
+  const { sql, connectionString, branchId, host, database } = await connectTestTarget(STAGE_3B_MODES.has(mode) ? STAGE_3B_TARGET : undefined);
   console.info(`Verified isolated Neon target ${branchId} at ${host}/${database}`);
   if (mode === "--check-snapshot-schema") {
     await inspectSnapshotSchema(sql);
     console.info("Migration 004 columns, primary key, cascading foreign key and v1 check constraint verified.");
+    return;
+  }
+  if (mode === "--apply-005") {
+    await applyConsultationSchema(sql);
+    console.info("Only migration 005 was applied. The new columns, constraint and empty isolated tables were verified.");
+    return;
+  }
+  if (mode === "--check-005-schema") {
+    await inspectSnapshotSchema(sql);
+    if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("Migration 005 is not installed on the isolated target.");
+    console.info("Migrations 004 and 005 passed read-only schema verification on the empty isolated target.");
     return;
   }
   const fingerprintSecret = randomBytes(32).toString("hex");
@@ -209,7 +229,33 @@ async function main() {
           throw new TestTargetError("Run the guarded --setup against this test branch first.");
         }
       });
-      if (mode === "--test") {
+      if (mode === "--test-before-005") {
+        await check("isolated migration 004 is ready and migration 005 is absent", async () => {
+          await inspectSnapshotSchema(sql);
+          if (await inspectConsultationSchema(sql) !== "absent") throw new TestTargetError("The before-005 check requires an isolated target without migration 005.");
+        });
+        api = await openApi();
+        await check("ordinary admin reads work before 005 and an appointment edit is refused", async () => {
+          const summary = await api.adminRequest("/api/admin/enquiries/summary", "GET");
+          assert.equal(summary.status, 200);
+          assert.equal(summary.body.total, 0);
+          assert.equal(summary.body.appointmentAvailability, "migration-required");
+          assert.equal(summary.body.appointments, null);
+          for (const filters of [{ status: "open" }, { appointmentWindow: "today", sort: "appointment" }]) {
+            const list = await api.adminRequest("/api/admin/enquiries", "POST", filters);
+            assert.equal(list.status, 200);
+            assert.deepEqual(list.body.items, []);
+            assert.equal(list.body.appointmentAvailability, "migration-required");
+          }
+          const edit = await api.adminRequest("/api/admin/enquiries", "PATCH", {
+            id: "synthetic-before-005", expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+            appointment: { date: "2026-01-02", time: "09:30" },
+          });
+          assert.equal(edit.status, 409);
+          assert.equal(edit.body.code, "APPOINTMENT_MIGRATION_REQUIRED");
+          assert.equal(edit.headers.get("cache-control"), "no-store, private");
+        });
+      } else if (mode === "--test") {
         api = await openApi({ webhook: true });
         await runSubmissionTests({ sql, api, fixtures, check });
         const concurrency = await runConcurrencyTests({ sql, connectionString, api, fixtures, check });
@@ -218,6 +264,10 @@ async function main() {
         await runExpiryTests({ sql, api, fixtures, check });
         await runIpTests({ sql, api, openApi, fixtures, check });
       } else {
+        if (mode === "--test-stage-3b") await check("isolated appointment schema and the existing Snapshot schema are ready", async () => {
+          await inspectSnapshotSchema(sql);
+          if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("Migration 005 must be separately authorized and applied first.");
+        });
         const beforeMigration = mode === "--test-snapshot-before-004";
         const [{ ready }] = await sql`SELECT to_regclass('public.enquiry_snapshot_attachments') IS NOT NULL AS ready`;
         if (ready === beforeMigration) {
@@ -225,6 +275,7 @@ async function main() {
         }
         api = await openApi({ webhook: true, snapshotAttachments: true });
         await runSnapshotAttachmentCases({ sql, api, openApi, fixtures, check, beforeMigration });
+        if (mode === "--test-stage-3b") await runConsultationCases({ sql, api, fixtures, check });
         if (!beforeMigration) {
           const attachmentFixtures = {
             ...fixtures,
@@ -240,7 +291,7 @@ async function main() {
       await api?.close();
     } finally {
       try {
-        if (api) await check("remove only this run's fixtures", () => fixtures.cleanup(sql));
+        if (api && mode !== "--test-before-005") await check("remove only this run's fixtures", () => fixtures.cleanup(sql));
         await check("isolated enquiry tables are empty after teardown", () => confirmEmptyTestTarget(sql));
       } finally {
         console.info(`${passed} checks passed, ${failed} failed`);

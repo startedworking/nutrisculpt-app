@@ -15,6 +15,7 @@
 
 - Review homepage, services, calculators, Transformation Snapshot, Expert Connect, admin login flow (authorized owner only), and legal pages.
 - Confirm public copy, credentials, contact links, and service claims.
+- Confirm the pre-launch international consultation and marketing analytics scope. If public self-service booking is required at launch, verify it as a separate implementation. [International consultations](development-roadmap.md#stage-5--international-consultations) · [Pre-launch analytics](development-roadmap.md#pre-launch-analytics-review)
 - Record issues/approvals in `docs/owner-release-decisions.md`.
 
 ## 2. Approval and finalization of legal pages
@@ -38,6 +39,7 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] `NEXT_PUBLIC_INSTA` / `NEXT_PUBLIC_YOUTUBE` only if approved public links exist
 - [ ] No secret values committed to git or shared in logs
 - [ ] `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED` remains disabled until the separate Snapshot activation gate passes
+- [ ] Distributed admin login throttling is enforced and verified across instances at trusted ingress or through shared enforcement. The current process-local limiter is a secondary control.
 
 ## 4. Isolated Preview database validation
 
@@ -64,13 +66,20 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] Optional forwarding behavior matches owner decision (enabled/disabled).
 - [ ] Admin login works with authorized credentials.
 - [ ] Admin status update, Trash, Restore, Permanent Delete work in Preview.
+- [ ] Admin Overview and filters agree on the Kolkata business date. Verify reminder editing and conflict recovery using synthetic records.
+- [ ] Verify the admin shows scheduling as unavailable with the ordinary schema until separately approved migration 005 is installed. For a release that enables scheduling, verify the 005 date, time and constraint on the authorized target, then check the drawer and appointment groups with synthetic records. The Snapshot activation decision is independent. [Guarded isolated evidence procedure](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
 - [ ] Analytics behavior matches owner decision/environment.
+
+## Separate database migration gates
+
+- [ ] **Migration 004 · Snapshot storage.** Verify the intended release database identity and obtain separate authorization to install `004_add_enquiry_snapshot_attachments.sql`. Confirm the storage table, primary key, cascading foreign key and v1 check constraint. Keep public Snapshot intake disabled during schema verification. The approved isolated target already has 004 and its prior verification is recorded. [Isolated schema evidence](10d-isolated-neon-preflight.md#10d-2d-lifecycle-retest-after-migration-004)
+- [ ] **Migration 005 · Consultation scheduling.** Verify the intended release database identity and obtain separate authorization to install `005_add_consultation_appointments.sql`. Confirm the nullable date, optional time and time-requires-date constraint. Before 005, the expected admin notice explains why appointment scheduling is unavailable. Ordinary enquiry management and Overview continue on the existing schema. The owner verified 005 and passed the combined suite twice on the isolated target. [Stage 3B isolated verification](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
 
 ## Separate Snapshot attachment activation gate
 
 - [ ] Approve the privacy notice, granular consent wording, minors policy, access roles, retention, backup handling and applicable legal review.
-- [ ] Verify the target PostgreSQL identity and separately authorize migration 004 for production. Confirm the installed constraints after migration.
-- [ ] Review provider request logging and forwarding, then separately authorize controlled activation.
+- [ ] Confirm migration 004 is installed and verified on the release target before activating public intake. Authorized viewing and removal of stored attachments are available where 004 is installed while the public flag is off.
+- [ ] Review provider request logging and forwarding, then obtain separate approval to set `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED=true` under the controlled activation plan.
 - [ ] Verify the public URL, Firefox, WebKit and physical-device journeys under the controlled release plan.
 - [ ] Record who can pause intake and how to verify ordinary enquiries and authorized removal after the flag is disabled.
 
@@ -100,6 +109,7 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] Calculators and Transformation work.
 - [ ] Expert Connect submission stores record in Production DB.
 - [ ] Admin login and enquiry management work.
+- [ ] Review ordinary admin retrieval and sanitized diagnostics during controlled verification. The historical Neon transport failure remains undetermined, and the owner confirmed ordinary retrieval resumed.
 - [ ] No unintended external forwarding.
 - [ ] Analytics behavior matches decision.
 

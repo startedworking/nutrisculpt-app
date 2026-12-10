@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { ENQUIRY_CATEGORY_ALLOWLIST, ENQUIRY_SERVICE_OPTIONS, GOAL_ALLOWLIST } from "@/constants/services";
 import { createEnquiry, resolveFingerprintSecret } from "@/lib/enquiries";
+import { submissionAttribution } from "@/lib/enquiry-attribution.mjs";
 import { readSnapshotAttachment } from "@/lib/snapshot-attachment.mjs";
 import { readBoundedEnquiryBody, snapshotAttachmentsEnabled } from "@/lib/snapshot-attachment-server.mjs";
 
@@ -25,22 +26,6 @@ const COACHING_OPTIONS = new Set([
   "Fitness assessment / consultation",
   "Not sure — I'd like guidance",
 ]);
-const SOURCE_ALLOWLIST = new Set([
-  "service-category",
-  "homepage",
-  "contact-section",
-  "transformation",
-  "direct",
-  "other",
-  "calculator-bmi",
-  "calculator-calories",
-  "calculator-macros",
-  "calculator-one-rm",
-  "calculator-ideal-weight",
-  "calculator-water-intake",
-  "calculator-heart-rate",
-]);
-
 const IP_WINDOW_MS = 5 * 60 * 1000;
 const IP_MAX_SUBMISSIONS = 5;
 const IP_MAX_TRACKED_CLIENTS = 10_000;
@@ -138,7 +123,6 @@ export async function POST(request) {
       return NextResponse.json({ error: "Submit this enquiry without Snapshot results." }, { status: 400 });
     }
     const city = clean(body.city, 120);
-    const requestedSource = clean(body.source || body.entrySource, 40);
     const rawGoalCategory = clean(body.primaryGoalCategory, 40);
     const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
 
@@ -189,7 +173,7 @@ export async function POST(request) {
     const safeAgeGroup = AGE_GROUPS.has(ageGroup) ? ageGroup : "";
     const safeCity =
       safeCoachingPreference === "In-person 1:1 coaching" ? city : "";
-    const safeSource = SOURCE_ALLOWLIST.has(requestedSource) ? requestedSource : "direct";
+    const { source, replaySource, forwardingSource } = submissionAttribution(body.source || body.entrySource);
     const validGoalCategory = GOAL_ALLOWLIST.has(rawGoalCategory) ? rawGoalCategory : "";
 
     const submittedAt = new Date().toISOString();
@@ -205,7 +189,7 @@ export async function POST(request) {
       coachingPreference: safeCoachingPreference,
       ageGroup: safeAgeGroup,
       city: safeCity,
-      source: safeSource,
+      source,
       submittedAt,
       status: "new",
     };
@@ -218,6 +202,7 @@ export async function POST(request) {
       created = await createEnquiry(payload, {
         idempotencyKey,
         fingerprintSecret,
+        replaySource,
         snapshotAttachment: attachment,
       });
     } catch (err) {
@@ -266,7 +251,7 @@ export async function POST(request) {
             coachingPreference: payload.coachingPreference,
             ageGroup: payload.ageGroup,
             city: payload.city,
-            source: payload.source,
+            source: forwardingSource,
             submittedAt: payload.submittedAt,
             status: payload.status,
             enquiryStatus: "new",

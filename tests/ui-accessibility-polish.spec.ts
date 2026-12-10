@@ -85,10 +85,10 @@ test.describe("UI, copy & accessibility polish", () => {
       await page.getByLabel("Toggle menu").click();
       const mobileMenu = page.getByRole("navigation", { name: "Mobile navigation" });
       const expertLink = mobileMenu.getByRole("link", { name: /Connect to an Expert/ });
-      await expect(expertLink).toHaveAttribute("href", /expert-connect\?source=homepage/);
+      await expect(expertLink).toHaveAttribute("href", /expert-connect\?source=entry%3Aheader/);
     } else {
       const expertLink = page.locator("header").getByRole("link", { name: /Connect to an Expert/ });
-      await expect(expertLink).toHaveAttribute("href", /expert-connect\?source=homepage/);
+      await expect(expertLink).toHaveAttribute("href", /expert-connect\?source=entry%3Aheader/);
     }
   });
 

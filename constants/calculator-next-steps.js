@@ -17,7 +17,6 @@ const EXPERT_CTA = "Connect to an Expert";
 
 export const CALCULATOR_NEXT_STEPS = {
   bmi: {
-    source: "calculator-bmi",
     serviceSlug: "strength-fitness-performance",
     serviceCta: "Explore Strength Coaching",
     snapshot: {
@@ -40,7 +39,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   calories: {
-    source: "calculator-calories",
     serviceSlug: "strength-fitness-performance",
     serviceCta: "Explore Strength Coaching",
     snapshot: {
@@ -63,7 +61,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   macros: {
-    source: "calculator-macros",
     serviceSlug: "fitness-education-independence",
     serviceCta: "Explore Fitness Education",
     snapshot: {
@@ -86,7 +83,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   "one-rm": {
-    source: "calculator-one-rm",
     serviceSlug: "strength-fitness-performance",
     serviceCta: "Explore Strength Coaching",
     snapshot: {
@@ -109,7 +105,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   "ideal-weight": {
-    source: "calculator-ideal-weight",
     serviceSlug: "fitness-education-independence",
     serviceCta: "Explore Fitness Education",
     snapshot: {
@@ -132,7 +127,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   "water-intake": {
-    source: "calculator-water-intake",
     serviceSlug: "fitness-education-independence",
     serviceCta: "Explore Fitness Education",
     snapshot: {
@@ -155,7 +149,6 @@ export const CALCULATOR_NEXT_STEPS = {
     },
   },
   "heart-rate": {
-    source: "calculator-heart-rate",
     serviceSlug: "functional-fitness-life-stages",
     serviceCta: "Explore Performance Coaching",
     snapshot: {

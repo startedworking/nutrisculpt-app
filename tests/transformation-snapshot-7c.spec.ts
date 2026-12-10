@@ -1941,9 +1941,9 @@ test("above-range detailed activity preserves the actual result and unsure goals
   await expect(activity).toContainText("Above the general adult aerobic activity reference");
   await expect(activity).toContainText("Reported activity extends beyond this scale.");
   const browseServices = page.getByRole("link", { name: "Explore Coaching Options" });
-  await expect(browseServices).toHaveAttribute("href", "/services");
+  await expect(browseServices).toHaveAttribute("href", "/?source=entry%3Asnapshot#services");
   await browseServices.click();
-  await expect(page).toHaveURL(/\/#services$/);
+  await expect(page).toHaveURL("/?source=entry%3Asnapshot#services");
   await expect(page.getByRole("heading", { name: "Our Services", exact: true })).toBeVisible();
 });
 
@@ -2078,7 +2078,7 @@ test("7D-4D goal mapping and calculator referral carry only approved navigation 
     const expertUrl = `/expert-connect?category=${category}&goal=${goal}&source=calculator-bmi&back=%2Ftransformation`;
     await expect(service.getByRole("link", { name: "Explore This Service" })).toHaveAttribute("href", serviceUrl);
     await expect(region.getByRole("link", { name: "Connect to an Expert" })).toHaveAttribute("href", expertUrl);
-    await expect(region.getByRole("link", { name: "Explore all NutriSculpt services" })).toHaveAttribute("href", "/services");
+    await expect(region.getByRole("link", { name: "Explore all NutriSculpt services" })).toHaveAttribute("href", "/?source=calculator-bmi#services");
   }
   await region.getByRole("link", { name: "Connect to an Expert" }).click();
   await expect(page).toHaveURL(/\/expert-connect\?/);

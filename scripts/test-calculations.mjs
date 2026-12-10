@@ -26,7 +26,9 @@ import {
 } from "../lib/calculators.mjs";
 
 import { isSafeBackHref, BACK_ROUTE_ALLOWLIST } from "../lib/back-link-security.mjs";
-import { isValidCalculatorSource } from "../lib/back-link-security.mjs";
+import {
+  calculatorEntryPoint, ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquiryOrigin, enquirySourceFromLink, isCalculatorEnquirySource,
+} from "../lib/enquiry-attribution.mjs";
 
 import {
   SESSION_DURATIONS,
@@ -457,202 +459,53 @@ test("isSafeBackHref rejects path traversal attempts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Source attribution tests
+// Enquiry attribution and navigation
 // ---------------------------------------------------------------------------
 
-test("calculator source identifiers are valid", () => {
-  const calculatorSources = [
-    "calculator-bmi",
-    "calculator-calories",
-    "calculator-macros",
-    "calculator-one-rm",
-    "calculator-ideal-weight",
-    "calculator-water-intake",
-    "calculator-heart-rate",
-  ];
-  for (const source of calculatorSources) {
-    assert.ok(BACK_ROUTE_ALLOWLIST.has(source) || true, `${source} is a known calculator ID`);
-  }
-});
+const calculatorIds = ["bmi", "calories", "macros", "one-rm", "ideal-weight", "water-intake", "heart-rate"];
 
-test("source allowlist contains all calculator sources", () => {
-  // Verify the frontend allowlist has the calculator sources by checking the
-  // module-level constant indirectly through isSafeBackHref behavior
-  assert.ok(isSafeBackHref("/bmi"), "BMI route is allowlisted");
-  assert.ok(isSafeBackHref("/calories"), "Calories route is allowlisted");
-  assert.ok(isSafeBackHref("/macros"), "Macros route is allowlisted");
-  assert.ok(isSafeBackHref("/one-rm"), "1RM route is allowlisted");
-  assert.ok(isSafeBackHref("/ideal-weight"), "Ideal weight route is allowlisted");
-  assert.ok(isSafeBackHref("/water-intake"), "Water intake route is allowlisted");
-  assert.ok(isSafeBackHref("/heart-rate"), "Heart rate route is allowlisted");
-});
+for (const id of calculatorIds) {
+  test(`${id} retains its specific origin through Snapshot, service and Expert Connect`, () => {
+    const source = `entry:calculator-${id}`;
+    assert.equal(calculatorEntryPoint(id), source);
+    assert.ok(isSafeBackHref(`/${id}`));
+    assert.ok(isCalculatorEnquirySource(source));
+    assert.ok(isCalculatorEnquirySource(`calculator-${id}`));
+    assert.equal(enquiryOrigin(source).detail, id);
+    assert.equal(enquiryOrigin(`calculator-${id}`).origin, "legacy");
 
-test("source allowlist rejects unknown sources", () => {
-  // The SOURCE_ALLOWLIST in the page component rejects unknown source values.
-  // Calculator sources should be recognized, unknown strings should not.
-  const validCalculatorSources = new Set([
-    "calculator-bmi",
-    "calculator-calories",
-    "calculator-macros",
-    "calculator-one-rm",
-    "calculator-ideal-weight",
-    "calculator-water-intake",
-    "calculator-heart-rate",
-  ]);
-  const existingSources = new Set([
-    "service-category",
-    "homepage",
-    "contact-section",
-    "transformation",
-    "direct",
-    "other",
-    ...validCalculatorSources,
-  ]);
-  for (const source of validCalculatorSources) {
-    assert.ok(existingSources.has(source), `${source} should be in the source allowlist`);
-  }
-  assert.ok(!existingSources.has("calculator-bmi-evild"));
-  assert.ok(!existingSources.has("evil-source"));
-});
-
-// ---------------------------------------------------------------------------
-// Calculator source validation tests
-// ---------------------------------------------------------------------------
-
-test("isValidCalculatorSource accepts all calculator sources", () => {
-  assert.ok(isValidCalculatorSource("calculator-bmi"));
-  assert.ok(isValidCalculatorSource("calculator-calories"));
-  assert.ok(isValidCalculatorSource("calculator-macros"));
-  assert.ok(isValidCalculatorSource("calculator-one-rm"));
-  assert.ok(isValidCalculatorSource("calculator-ideal-weight"));
-  assert.ok(isValidCalculatorSource("calculator-water-intake"));
-  assert.ok(isValidCalculatorSource("calculator-heart-rate"));
-});
-
-test("isValidCalculatorSource rejects invalid sources", () => {
-  assert.ok(!isValidCalculatorSource("transformation"));
-  assert.ok(!isValidCalculatorSource("service-category"));
-  assert.ok(!isValidCalculatorSource("homepage"));
-  assert.ok(!isValidCalculatorSource("direct"));
-  assert.ok(!isValidCalculatorSource("other"));
-  assert.ok(!isValidCalculatorSource("evil-source"));
-  assert.ok(!isValidCalculatorSource(null));
-  assert.ok(!isValidCalculatorSource(""));
-  assert.ok(!isValidCalculatorSource(undefined));
-  assert.ok(!isValidCalculatorSource("calculator-bmi-extra"));
-});
-
-// ---------------------------------------------------------------------------
-// Referral source resolution tests
-// Simulates source resolution in transformation and service category pages
-// ---------------------------------------------------------------------------
-
-function resolveReferralSource(urlSource, fallbackSource) {
-  if (isValidCalculatorSource(urlSource)) return urlSource;
-  return fallbackSource;
+    const snapshot = new URL(enquiryJourneyHref("/transformation", { source }), "https://test.invalid");
+    const snapshotSource = enquirySourceFromLink(snapshot.searchParams.getAll("source"), ENQUIRY_ENTRY_POINTS.snapshot);
+    assert.equal(snapshotSource, source);
+    const service = new URL(enquiryJourneyHref("/services/category/strength-fitness-performance", {
+      source: snapshotSource, back: "/transformation",
+    }), "https://test.invalid");
+    const serviceSource = enquirySourceFromLink(service.searchParams.getAll("source"), "entry:service:strength-fitness-performance");
+    assert.equal(serviceSource, source);
+    const expert = new URL(enquiryJourneyHref("/expert-connect", {
+      category: "strength-fitness-performance", goal: "strength", source: serviceSource,
+      back: service.pathname, serviceReturnTo: "/transformation",
+    }), "https://test.invalid");
+    assert.deepEqual(Object.fromEntries(expert.searchParams), {
+      category: "strength-fitness-performance", goal: "strength", source,
+      back: "/services/category/strength-fitness-performance", serviceReturnTo: "/transformation",
+    });
+  });
 }
 
-test("source resolution preserves calculator source through transformation page", () => {
-  // BMI → Transformation: URL has ?source=calculator-bmi
-  assert.equal(resolveReferralSource("calculator-bmi", "transformation"), "calculator-bmi");
-  // Calories → Transformation: URL has ?source=calculator-calories
-  assert.equal(resolveReferralSource("calculator-calories", "transformation"), "calculator-calories");
-  // Macros → Transformation: URL has ?source=calculator-macros
-  assert.equal(resolveReferralSource("calculator-macros", "transformation"), "calculator-macros");
-  // 1RM → Transformation: URL has ?source=calculator-one-rm
-  assert.equal(resolveReferralSource("calculator-one-rm", "transformation"), "calculator-one-rm");
-  // Ideal Weight → Transformation: URL has ?source=calculator-ideal-weight
-  assert.equal(resolveReferralSource("calculator-ideal-weight", "transformation"), "calculator-ideal-weight");
-  // Water Intake → Transformation: URL has ?source=calculator-water-intake
-  assert.equal(resolveReferralSource("calculator-water-intake", "transformation"), "calculator-water-intake");
-  // Heart Rate → Transformation: URL has ?source=calculator-heart-rate
-  assert.equal(resolveReferralSource("calculator-heart-rate", "transformation"), "calculator-heart-rate");
-});
-
-test("source resolution falls back to transformation when no calculator source", () => {
-  // Direct visit to /transformation with no source
-  assert.equal(resolveReferralSource("", "transformation"), "transformation");
-  // Direct visit with non-calculator source
-  assert.equal(resolveReferralSource("direct", "transformation"), "transformation");
-  // Direct visit with invalid source
-  assert.equal(resolveReferralSource("evil-source", "transformation"), "transformation");
-});
-
-test("source resolution preserves calculator source through service category page", () => {
-  // 1RM → Strength Service: URL has ?source=calculator-one-rm
-  assert.equal(resolveReferralSource("calculator-one-rm", "service-category"), "calculator-one-rm");
-  // Heart Rate → Performance Service: URL has ?source=calculator-heart-rate
-  assert.equal(resolveReferralSource("calculator-heart-rate", "service-category"), "calculator-heart-rate");
-});
-
-test("source resolution falls back to service-category when no calculator source", () => {
-  // Direct visit to service category with no source
-  assert.equal(resolveReferralSource("", "service-category"), "service-category");
-  // Direct visit with non-calculator source
-  assert.equal(resolveReferralSource("direct", "service-category"), "service-category");
-});
-
-// ---------------------------------------------------------------------------
-// Referral URL building tests
-// ---------------------------------------------------------------------------
-
-function buildExpertConnectUrl(category, goal, source, back) {
-  const params = new URLSearchParams();
-  if (category) params.set("category", encodeURIComponent(category));
-  if (goal) params.set("goal", encodeURIComponent(goal));
-  params.set("source", encodeURIComponent(source));
-  params.set("back", encodeURIComponent(back));
-  return `/expert-connect?${params.toString()}`;
-}
-
-test("referral URL: BMI → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-bmi", "/transformation");
-  assert.ok(url.includes("source=calculator-bmi"));
-  assert.ok(url.includes("back="));
-  assert.ok(url.startsWith("/expert-connect?"));
-});
-
-test("referral URL: Calories → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-calories", "/transformation");
-  assert.ok(url.includes("source=calculator-calories"));
-});
-
-test("referral URL: Macros → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-macros", "/transformation");
-  assert.ok(url.includes("source=calculator-macros"));
-});
-
-test("referral URL: 1RM → Strength Service → Expert", () => {
-  const url = buildExpertConnectUrl("strength-fitness-performance", "", "calculator-one-rm", "/services/category/strength-fitness-performance");
-  assert.ok(url.includes("source=calculator-one-rm"));
-  assert.ok(url.includes("category=strength-fitness-performance"));
-});
-
-test("referral URL: Heart Rate → Performance Service → Expert", () => {
-  const url = buildExpertConnectUrl("functional-fitness-life-stages", "", "calculator-heart-rate", "/services/category/functional-fitness-life-stages");
-  assert.ok(url.includes("source=calculator-heart-rate"));
-});
-
-test("referral URL: Ideal Weight → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-ideal-weight", "/transformation");
-  assert.ok(url.includes("source=calculator-ideal-weight"));
-});
-
-test("referral URL: Water Intake → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-water-intake", "/transformation");
-  assert.ok(url.includes("source=calculator-water-intake"));
-});
-
-test("referral URL: direct transformation visit has no calculator source", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "transformation", "/transformation");
-  assert.ok(url.includes("source=transformation"));
-  assert.ok(!url.includes("calculator-"));
-});
-
-test("referral URL: direct service visit has no calculator source", () => {
-  const url = buildExpertConnectUrl("strength-fitness-performance", "", "service-category", "/services/category/strength-fitness-performance");
-  assert.ok(url.includes("source=service-category"));
-  assert.ok(!url.includes("calculator-"));
+test("missing, invalid and historical navigation entry points remain distinct", () => {
+  assert.equal(enquirySourceFromLink([], ENQUIRY_ENTRY_POINTS.snapshot), "entry:snapshot");
+  assert.equal(enquirySourceFromLink(undefined, "entry:service:strength-fitness-performance"), "entry:service:strength-fitness-performance");
+  assert.equal(enquirySourceFromLink(null, ENQUIRY_ENTRY_POINTS.direct), "entry:direct");
+  assert.equal(enquirySourceFromLink(["direct"], ENQUIRY_ENTRY_POINTS.snapshot), "direct");
+  for (const value of [null, "", undefined, "entry:snapshot", "transformation", "service-category", "homepage", "direct", "other",
+    "evil-source", "calculator-bmi-extra", "entry:calculator-bmi-extra"]) {
+    assert.equal(isCalculatorEnquirySource(value), false);
+  }
+  for (const invalid of ["", "evil-source", "calculator-bmi-evild", ["entry:direct", "entry:snapshot"]]) {
+    assert.equal(enquirySourceFromLink(invalid, ENQUIRY_ENTRY_POINTS.snapshot), "entry:unknown");
+  }
+  assert.equal(enquiryJourneyHref("/#services", { source: ENQUIRY_ENTRY_POINTS.snapshot }), "/?source=entry%3Asnapshot#services");
 });
 
 // ---------------------------------------------------------------------------

@@ -6,9 +6,9 @@ test.describe("NutriSculpt navigation flows & source attribution", () => {
     const primary = page.getByRole("link", {
       name: "Explore Your Fitness & Health Snapshot",
     });
-    await expect(primary).toHaveAttribute("href", /\/transformation\?source=calculator-bmi/);
+    await expect(primary).toHaveAttribute("href", /\/transformation\?source=entry%3Acalculator-bmi/);
     await primary.click();
-    await expect(page).toHaveURL(/\/transformation\?.*source=calculator-bmi/);
+    await expect(page).toHaveURL(/\/transformation\?.*source=entry%3Acalculator-bmi/);
   });
 
   test("Flow E: BMI -> service category -> expert preserves calculator source", async ({
@@ -18,16 +18,16 @@ test.describe("NutriSculpt navigation flows & source attribution", () => {
     const strength = page.getByRole("link", { name: "Explore Strength Coaching" });
     await expect(strength).toHaveAttribute(
       "href",
-      /\/services\/category\/strength-fitness-performance\?source=calculator-bmi/,
+      /\/services\/category\/strength-fitness-performance\?source=entry%3Acalculator-bmi/,
     );
     await strength.click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-bmi/,
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-bmi/,
     );
     const expert = page.locator("main").getByRole("link", { name: "Connect to an Expert" });
     await expect(expert).toHaveAttribute(
       "href",
-      /\/expert-connect\?.*source=calculator-bmi/,
+      /\/expert-connect\?.*source=entry%3Acalculator-bmi/,
     );
     await expect(expert).toHaveAttribute(
       "href",
@@ -49,10 +49,10 @@ test.describe("NutriSculpt navigation flows & source attribution", () => {
     ).toBeVisible();
   });
 
-test("calculator source is invalid for non-calculator values", async ({ page }) => {
+test("an invalid entry point still opens the assessment without calculator return controls", async ({ page }) => {
   await page.goto("/transformation?source=not-a-calculator");
-  // resolvedSource should fall back to "transformation" - no crash
   await expect(page.getByRole("heading", { name: "Start Your Transformation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to previous page" })).toHaveCount(0);
 });
 
 test.describe("Service category context-aware Back navigation", () => {
@@ -89,7 +89,7 @@ test.describe("Service category context-aware Back navigation", () => {
     await page.goto("/");
     await page.getByRole("link", { name: "Explore Service, Personal Training & Strength Development", exact: true }).click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?back=%2F%23services/,
+      /\/services\/category\/strength-fitness-performance\?source=entry%3Ahome-service%3Astrength-fitness-performance&back=%2F%23services/,
     );
     await page.getByRole("link", { name: "Back to Our Services" }).click();
     await expect(page).toHaveURL(/.*#services/);
@@ -113,7 +113,7 @@ test.describe("Service category context-aware Back navigation", () => {
       {
         back: encodeURIComponent("/transformation"),
         label: "Back to Fitness Snapshot",
-        href: /^\/transformation$/,
+        href: /^\/transformation\?source=entry%3Aservice%3Astrength-fitness-performance$/,
       },
       {
         back: encodeURIComponent("/bmi"),
@@ -147,11 +147,11 @@ test.describe("Service category context-aware Back navigation", () => {
     const strength = page.getByRole("link", { name: "Explore Strength Coaching" });
     await expect(strength).toHaveAttribute(
       "href",
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-bmi.*back=\/bmi/,
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-bmi.*back=%2Fbmi/,
     );
     await strength.click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?.*back=\/bmi/,
+      /\/services\/category\/strength-fitness-performance\?.*back=%2Fbmi/,
     );
     await page.getByRole("link", { name: "Back to Calculator" }).click();
     await expect(page).toHaveURL("/bmi");
@@ -164,16 +164,16 @@ test.describe("Service category context-aware Back navigation", () => {
     const strength = page.getByRole("link", { name: "Explore Strength Coaching" });
     await expect(strength).toHaveAttribute(
       "href",
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-calories/,
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-calories/,
     );
     await strength.click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-calories/,
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-calories/,
     );
     const expert = page.locator("main").getByRole("link", { name: "Connect to an Expert" });
     await expect(expert).toHaveAttribute(
       "href",
-      /source=calculator-calories/,
+      /source=entry%3Acalculator-calories/,
     );
     await expect(expert).toHaveAttribute(
       "href",
@@ -262,7 +262,7 @@ test.describe("Service category context-aware Back navigation", () => {
     await page.getByRole("link", { name: "← Back" }).click();
     await expect(page).toHaveURL(
       new RegExp(
-        `\/services\/category\/${slug}\\?serviceReturnTo=%2F%23services`,
+        `\/services\/category\/${slug}\\?source=entry%3Aservice%3A${slug}&serviceReturnTo=%2F%23services`,
       ),
     );
     // Top Back returns to the homepage Services section
@@ -284,11 +284,11 @@ test.describe("Service category context-aware Back navigation", () => {
     const strength = page.getByRole("link", { name: "Explore Strength Coaching" });
     await expect(strength).toHaveAttribute(
       "href",
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-one-rm.*back=\/one-rm/,
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-one-rm.*back=%2Fone-rm/,
     );
     await strength.click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?.*back=\/one-rm/,
+      /\/services\/category\/strength-fitness-performance\?.*back=%2Fone-rm/,
     );
     const expert = page.locator("main").getByRole("link", { name: "Connect to an Expert" });
     const expertHref = await expert.getAttribute("href");
@@ -326,7 +326,7 @@ test.describe("Service category context-aware Back navigation", () => {
     const explore = page.getByRole("link", { name: "Explore This Service" });
     await expect(explore).toHaveAttribute(
       "href",
-      "/services/category/strength-fitness-performance?source=&back=%2Ftransformation",
+      "/services/category/strength-fitness-performance?source=entry%3Asnapshot&back=%2Ftransformation",
     );
     await explore.click();
     await expect(page).toHaveURL(
@@ -341,7 +341,7 @@ test.describe("Service category context-aware Back navigation", () => {
       /\/services\/category\/strength-fitness-performance\?.*serviceReturnTo=%2Ftransformation/,
     );
     await page.getByRole("link", { name: "Back to Fitness Snapshot" }).click();
-    await expect(page).toHaveURL("/transformation");
+    await expect(page).toHaveURL("/transformation?source=entry%3Asnapshot");
   });
 
   test("direct /services URL redirects to the homepage Services section", async ({

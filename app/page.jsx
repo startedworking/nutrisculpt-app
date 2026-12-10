@@ -12,6 +12,7 @@ import {
 import ContactSection from "@/components/atoms/ContactUs";
 import HomepageMedia from "@/components/atoms/HomepageMedia";
 import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
 
 const container = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 const heading = "text-3xl font-bold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-4xl";
@@ -70,11 +71,11 @@ function HomeHero({ photo }) {
           </h1>
           <p className={`mt-6 max-w-lg text-lg sm:text-xl ${body}`}>Personalized exercise coaching for strength, movement, health and long-term fitness.</p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/transformation" aria-describedby="transformation-cta-description" className={primary}>
+            <Link href={enquiryJourneyHref("/transformation", { source: ENQUIRY_ENTRY_POINTS.homeHero })} aria-describedby="transformation-cta-description" className={primary}>
               Start Your Transformation
               <FontAwesomeIcon icon={faArrowRight} className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
-            <Link href="/#services" className={secondary}>Explore Our Services</Link>
+            <Link href={enquiryJourneyHref("/#services", { source: ENQUIRY_ENTRY_POINTS.homeServices })} className={secondary}>Explore Our Services</Link>
           </div>
           <p id="transformation-cta-description" className={`mt-3 text-sm ${body}`}>Get your personalized Fitness &amp; Health Snapshot.</p>
         </div>
@@ -115,7 +116,7 @@ function SnapshotFeature() {
             ))}
           </ul>
           <p className={`mt-7 text-sm ${body}`}>No account required. Download a PDF or customize a shareable image, with control over which results to include.</p>
-          <Link href="/transformation" className={`mt-4 ${primary}`}>Get My Fitness &amp; Health Snapshot</Link>
+          <Link href={enquiryJourneyHref("/transformation", { source: ENQUIRY_ENTRY_POINTS.homeSnapshot })} className={`mt-4 ${primary}`}>Get My Fitness &amp; Health Snapshot</Link>
         </div>
         <figure className="min-w-0 rounded-2xl border border-blue-100 bg-white p-4 shadow-md shadow-blue-900/5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
           <figcaption className="mb-4 border-b border-slate-200 pb-4 dark:border-slate-700">
@@ -171,7 +172,10 @@ function MeetYourCoach({ photo }) {
   );
 }
 
-function ServiceCard({ category }) {
+function ServiceCard({ category, source }) {
+  const href = enquiryJourneyHref(`/services/category/${category.slug}`, {
+    source: source ?? serviceEntryPoint(category.slug, true), back: "/#services",
+  });
   return (
     <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
       <HomepageMedia photo={category.photo} sizes="(min-width: 1024px) 28vw, (min-width: 640px) 45vw, 100vw" className={category.photo ? "mb-4 aspect-[16/9] rounded-xl" : "mb-4 grid h-12 w-12 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"}>
@@ -179,14 +183,16 @@ function ServiceCard({ category }) {
       </HomepageMedia>
       <h3 className="text-lg font-bold leading-snug text-slate-950 dark:text-white">{category.title}</h3>
       <p className={`mb-5 mt-2 flex-1 text-sm ${body}`}>{category.description}</p>
-      <Link href={`/services/category/${category.slug}?back=%2F%23services`} aria-label={`Explore Service, ${category.title}`} className={`mt-auto w-full ${primary}`}>
+      <Link href={href} aria-label={`Explore Service, ${category.title}`} className={`mt-auto w-full ${primary}`}>
         Explore Service <FontAwesomeIcon icon={faArrowRight} className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     </article>
   );
 }
 
-export default function Home() {
+export default async function Home({ searchParams }) {
+  const { source } = await searchParams;
+  const serviceSource = enquirySourceFromLink(source);
   return (
     <>
       <HomeHero />
@@ -216,7 +222,7 @@ export default function Home() {
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
             {SERVICE_CATEGORIES.map((category, index) => (
               <li key={category.slug} className={`lg:col-span-2 ${index === 3 ? "lg:col-start-2" : ""} ${index === 4 ? "sm:col-span-2 sm:w-[calc(50%_-_0.625rem)] sm:justify-self-center lg:w-full" : ""}`}>
-                <ServiceCard category={category} />
+                <ServiceCard category={category} source={serviceSource} />
               </li>
             ))}
           </ul>

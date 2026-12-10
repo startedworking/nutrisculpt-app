@@ -54,9 +54,9 @@ test.describe("Calculator next-step navigation", () => {
       const cards = page.locator("[data-next-step-card]");
       await expect(cards).toHaveCount(3);
 
-      const source = CALCULATOR_NEXT_STEPS[id].source;
+      const source = `entry%3Acalculator-${id}`;
       const slug = CALCULATOR_NEXT_STEPS[id].serviceSlug;
-      const back = ROUTES[id];
+      const back = encodeURIComponent(ROUTES[id]);
 
       await expect(
         page.locator('[data-next-step-card="snapshot"] a')
@@ -79,11 +79,11 @@ test.describe("Calculator next-step navigation", () => {
     await page.goto("/bmi");
     await page.locator('[data-next-step-card="service"] a').click();
     await expect(page).toHaveURL(
-      /\/services\/category\/strength-fitness-performance\?.*source=calculator-bmi.*back=(?:%2F|\/)bmi/
+      /\/services\/category\/strength-fitness-performance\?.*source=entry%3Acalculator-bmi.*back=%2Fbmi/
     );
 
     const expert = page.locator("main").getByRole("link", { name: "Connect to an Expert" });
-    await expect(expert).toHaveAttribute("href", /source=calculator-bmi/);
+    await expect(expert).toHaveAttribute("href", /source=entry%3Acalculator-bmi/);
     await expect(expert).toHaveAttribute("href", /serviceReturnTo=%2Fbmi/);
   });
 
@@ -101,11 +101,9 @@ test.describe("Calculator next-step navigation", () => {
   test("completed snapshot → expert → restored snapshot", async ({ page }) => {
     await page.goto("/transformation");
     await page.getByLabel("Age (years)").fill("35");
-    await page.getByLabel(/Equation-Specific Sex Input/).selectOption("female");
-    await page.getByLabel("Physical Activity Level").selectOption("active");
-    await page
-      .getByLabel(/What would you like to work on/)
-      .selectOption("strength");
+    await page.locator('input[name="gender"][value="female"]').check();
+    await page.locator('select[name="palCategory"]').selectOption("active");
+    await page.locator('select[name="primaryGoal"]').selectOption("strength");
     await page
       .getByLabel(/How much aerobic activity do you usually do each week/)
       .selectOption("75_149");
@@ -116,7 +114,7 @@ test.describe("Calculator next-step navigation", () => {
     await page.getByLabel(/Weight \(kg\)/).fill("65");
     await page.getByLabel(/Height \(cm\)/).fill("165");
 
-    await page.getByRole("button", { name: /View My Fitness Snapshot/ }).click();
+    await page.getByRole("button", { name: "View My Fitness & Health Snapshot" }).click();
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();
@@ -128,7 +126,7 @@ test.describe("Calculator next-step navigation", () => {
     await expect(page).toHaveURL(/expert-connect/);
     await page.getByRole("link", { name: /Back/ }).click();
 
-    await expect(page).toHaveURL(/transformation/);
+    await expect(page).toHaveURL("/transformation?source=entry%3Asnapshot");
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();

@@ -12,7 +12,7 @@ const LEGAL_LINKS = [
   { label: "Health & Fitness Disclaimer", href: "/disclaimer" },
 ];
 
-const SiteLayout = ({ children }) => {
+const SiteLayout = ({ children, publicContent }) => {
   const [darkMode, setDarkMode] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
@@ -40,12 +40,13 @@ const SiteLayout = ({ children }) => {
   };
 
   const isHomepage = pathname === "/";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return children;
 
   return (
     <div className={mounted && darkMode ? "dark" : ""}>
       <div className="min-h-screen bg-gray-100 text-gray-800 transition-colors dark:bg-gray-900 dark:text-gray-200">
         <Header darkMode={mounted && darkMode} toggleDarkMode={toggleDarkMode} />
-        <main>{children}</main>
+        <main>{children}{publicContent}</main>
         {isHomepage ? (
           <Footer />
         ) : (

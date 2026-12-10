@@ -124,8 +124,11 @@ async function assertEmptyTables(sql, tables) {
   }
 }
 
-export async function connectTestTarget() {
+export async function connectTestTarget(expectedTarget) {
   const config = readConfiguration();
+  if (expectedTarget && Object.entries(expectedTarget).some(([key, value]) => config[key] !== value)) {
+    throw new TestTargetError("The test settings do not match the approved Stage 3B isolated target.");
+  }
   await verifyNeonMetadata(config);
   const { connectionString, branchId, host, database } = config;
   const sql = neon(connectionString, { fetchOptions: { redirect: "error" } });
@@ -374,4 +377,33 @@ export async function inspectSnapshotSchema(sql) {
   if (!check?.validated || compact(check.expression) !== expected) {
     throw new TestTargetError("Migration 004 is missing the validated v1 attachment check constraint or its predicate differs.");
   }
+}
+
+export async function inspectConsultationSchema(sql) {
+  assertVerified(sql);
+  const columns = await getColumns(sql, "enquiries");
+  const [constraint] = await sql`
+    SELECT c.convalidated AS validated, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiries')
+      AND c.conname = 'enquiries_consultation_time_requires_date' AND c.contype = 'c'
+  `;
+  const expected = { consultation_date: "date", consultation_time: "time(0) without time zone" };
+  if (!constraint && Object.keys(expected).every((name) => !columns.has(name))) return "absent";
+  assertColumns("enquiries", columns, expected, new Set(Object.keys(expected)));
+  if (Object.keys(expected).some((name) => columns.get(name).default_value !== null) || !constraint?.validated ||
+      constraint.expression.replace(/[\s()]/g, "").toLowerCase() !== "consultation_timeisnullorconsultation_dateisnotnull") {
+    throw new TestTargetError("Migration 005 does not match the expected nullable date, optional time and validated constraint.");
+  }
+  return "ready";
+}
+
+export async function applyConsultationSchema(sql) {
+  await confirmEmptyTestTarget(sql);
+  if (await inspectProtectionSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 003.");
+  await inspectSnapshotSchema(sql);
+  if (await inspectConsultationSchema(sql) !== "absent") throw new TestTargetError("Migration 005 is already installed on the isolated target.");
+  await applyMigrations(sql, ["005_add_consultation_appointments.sql"]);
+  if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("Migration 005 did not create the expected schema.");
+  await confirmEmptyTestTarget(sql);
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { getCalculatorNextStep } from "@/constants/calculator-next-steps";
+import { calculatorEntryPoint, enquiryJourneyHref } from "@/lib/enquiry-attribution.mjs";
 
 /**
  * Standardized "What's Next" section for standalone calculators.
@@ -18,26 +19,26 @@ export default function CalculatorNextStep({ calculatorId }) {
   const config = getCalculatorNextStep(calculatorId);
   if (!config) return null;
 
-  const sourceQuery = `?source=${config.source}`;
-  const backQuery = `&back=/${calculatorId}`;
+  const source = calculatorEntryPoint(calculatorId);
+  const back = `/${calculatorId}`;
 
   const cards = [
     {
       key: "snapshot",
       ...config.snapshot,
-      href: `/transformation${sourceQuery}`,
+      href: enquiryJourneyHref("/transformation", { source }),
       primary: true,
     },
     {
       key: "service",
       ...config.service,
-      href: `/services/category/${config.serviceSlug}${sourceQuery}${backQuery}`,
+      href: enquiryJourneyHref(`/services/category/${config.serviceSlug}`, { source, back }),
       primary: false,
     },
     {
       key: "expert",
       ...config.expert,
-      href: `/expert-connect${sourceQuery}${backQuery}`,
+      href: enquiryJourneyHref("/expert-connect", { source, back }),
       primary: false,
     },
   ];

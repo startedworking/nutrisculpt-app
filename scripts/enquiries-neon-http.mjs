@@ -14,12 +14,15 @@ const workerVariable = "NUTRISCULPT_NEON_HTTP_TEST_WORKER";
 const fixtureAdmin = "snapshot-admin@nutrisculpt.invalid";
 const nextFiles = [
   "app/api/admin/enquiries/snapshot/route.js",
+  "app/api/admin/enquiries/summary/route.js",
   "app/api/admin/enquiries/route.js",
   "app/api/expert-connect/route.js",
   "app/transformation/snapshot-export-model.mjs",
   "constants/services.js",
   "lib/admin-auth.js",
+  "lib/admin-enquiry-workspace.mjs",
   "lib/db.js",
+  "lib/enquiry-attribution.mjs",
   "lib/enquiries.js",
   "lib/snapshot-attachment-server.mjs",
   "lib/snapshot-attachment.mjs",

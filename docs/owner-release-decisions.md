@@ -55,7 +55,8 @@ For each item, record the owner decision. Items marked **Blocks release: Yes** m
 
 | Item | Current verified facts | Decision required | Options / notes | Blocks release |
 |---|---|---|---|---|
-| Introductory consultations | Website offers enquiry form; no consultation pricing/booking policy stated. | Confirm whether introductory consultations are offered. | Yes/no; if yes define conditions. | Yes (if promoted/offered) |
+| Introductory consultations | The website offers an enquiry form. The private admin workspace supports internal appointment dates and optional IST times when migration 005 is installed. The public pricing and booking policy is still to be decided. | Confirm whether introductory consultations are offered. | Yes/no; if yes define conditions. | Yes (if promoted/offered) |
+| International consultations | The coach's business timezone is Asia/Kolkata. Client timezone collection, dual-timezone display and self-service booking are roadmap items. | Confirm the launch scope for international scheduling and whether clients need public self-service booking at launch. | Use the admin-managed workflow or separately plan and verify public booking. [International consultation roadmap](development-roadmap.md#stage-5--international-consultations) | Yes (before launch) |
 | Paid or free consultations | No pricing/payment flow on website. | Confirm free/paid/not offered. | Free / paid / varies / not offered. | Yes (if offered) |
 | Booking/cancellation procedures | No booking/cancellation policy on site. | Confirm procedure or state not applicable. | Link/add policy if applicable. | Yes (if bookings accepted) |
 | Online/in-person arrangements | Service content and enquiry form mention in-person/online options. No specific locations/availability policy. | Confirm delivery modes, locations, and availability boundaries. | Online only / in-person only / both / location-specific. | Yes |

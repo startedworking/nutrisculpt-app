@@ -12,7 +12,7 @@ import {
   ENQUIRY_CATEGORY_ALLOWLIST,
   SERVICE_CATEGORIES,
 } from "@/constants/services";
-import { isValidCalculatorSource } from "@/lib/back-link-security";
+import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, isCalculatorEnquirySource } from "@/lib/enquiry-attribution.mjs";
 import {
   kgToLbExact,
   lbToKgExact,
@@ -210,11 +210,12 @@ function SnapshotDisclaimer() {
 const nextStepActionClass = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500 dark:focus-visible:outline-blue-300";
 
 function SnapshotNextSteps({ goal, service, category, goalId, source, entries, unitSystem, attachmentsEnabled }) {
-  const categoryHref = service ? `/services/category/${service.slug}?${new URLSearchParams({ source, back: "/transformation" })}` : "/services";
+  const serviceDirectoryHref = enquiryJourneyHref("/#services", { source });
+  const categoryHref = service ? enquiryJourneyHref(`/services/category/${service.slug}`, { source, back: "/transformation" }) : serviceDirectoryHref;
   const expertParams = attachmentsEnabled === false
     ? { category, goal: goalId, source, back: "/transformation" }
     : { source, back: "/transformation" };
-  const expertHref = `/expert-connect?${new URLSearchParams(expertParams)}`;
+  const expertHref = enquiryJourneyHref("/expert-connect", expertParams);
   const serviceIcon = service ? (
     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
       <FontAwesomeIcon icon={CATEGORY_ICONS[service.icon]} className="h-4 w-4" aria-hidden="true" />
@@ -250,7 +251,7 @@ function SnapshotNextSteps({ goal, service, category, goalId, source, entries, u
           </ul>
         </MeasurementCard>
       </div>
-      <Link href="/services" className="mt-2 inline-flex min-h-11 items-center rounded text-sm font-semibold text-blue-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300">Explore all NutriSculpt services</Link>
+      <Link href={serviceDirectoryHref} className="mt-2 inline-flex min-h-11 items-center rounded text-sm font-semibold text-blue-800 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300">Explore all NutriSculpt services</Link>
     </section>
   );
 }
@@ -410,9 +411,8 @@ function TransformationForm() {
   const [selectedServiceCategory, setSelectedServiceCategory] = useState("");
 
   const searchParams = useSearchParams();
-  const urlSource = searchParams.get("source") || "";
-  const hasCalculatorReferral = isValidCalculatorSource(urlSource);
-  const resolvedSource = hasCalculatorReferral ? urlSource : "";
+  const resolvedSource = enquirySourceFromLink(searchParams.getAll("source"), ENQUIRY_ENTRY_POINTS.snapshot);
+  const hasCalculatorReferral = isCalculatorEnquirySource(resolvedSource);
   const router = useRouter();
   const attachmentsEnabled = useSnapshotAttachmentAvailability(true);
 
