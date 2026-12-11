@@ -33,7 +33,7 @@ const Footer = () => {
           <div>
             <p className="text-lg font-bold text-white">{BRAND}</p>
             <p className="mt-1 text-sm font-medium text-blue-300">
-              Nourishing Bodies & Sculpting Greatness
+              Nourishing Bodies &amp; Sculpting Greatness.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-gray-400">
               Evidence-informed exercise coaching for strength, health-focused
@@ -71,6 +71,14 @@ const Footer = () => {
                 >
                   Connect to an Expert
                 </Link>
+              </li>
+              <li>
+                <a
+                  href={`mailto:${LINKS.email}`}
+                  className="rounded text-gray-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  {LINKS.email}
+                </a>
               </li>
             </ul>
             <h3 className="mt-4 text-sm font-semibold uppercase tracking-wider text-gray-400">

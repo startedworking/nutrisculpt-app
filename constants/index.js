@@ -1,9 +1,9 @@
 export const BRAND = "NutriSculpt";
 
-// Confirmed public social destinations. Environment-variable overrides
-// (NEXT_PUBLIC_INSTA / NEXT_PUBLIC_YOUTUBE) take precedence when set.
+// Owner-confirmed public contact destinations.
 export const LINKS = {
-  youtube: process.env.NEXT_PUBLIC_YOUTUBE || "https://www.youtube.com/@nutrisculpt_official",
+  youtube: "https://www.youtube.com/@nutrisculpt_official",
   whatsapp: process.env.NEXT_PUBLIC_WHATSAPP,
-  instagram: process.env.NEXT_PUBLIC_INSTA || "https://www.instagram.com/nutrisculpt_official/",
+  instagram: "https://www.instagram.com/nutrisculpt_official/",
+  email: "nutrisculpt.fit@gmail.com",
 };

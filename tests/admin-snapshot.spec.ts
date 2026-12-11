@@ -60,8 +60,8 @@ test.beforeAll(async () => {
   origin = await new Promise((resolve, reject) => {
     worker.once("error", reject);
     worker.once("exit", () => reject(new Error("Isolated production server exited.")));
-    worker.once("message", (message: { port?: number; error?: string }) => {
-      if (message.port) resolve(`http://127.0.0.1:${message.port}`);
+    worker.once("message", (message: { origin?: string; error?: string }) => {
+      if (message.origin) resolve(message.origin);
       else reject(new Error(message.error));
     });
   });
@@ -1043,6 +1043,68 @@ for (const theme of ["light", "dark"]) {
 }
 
 type Appointment = { date: string | null; time: string | null };
+
+for (const theme of ["light", "dark"]) {
+  test(`Stage 5B drawer shows DST, half-hour offsets and date rollover in ${theme} mode`, async ({ page, context, isMobile }, testInfo) => {
+    await adminSession(context);
+    await page.setViewportSize({ width: isMobile ? 360 : 1366, height: 715 });
+    const baseline = {
+      status: "consultation_scheduled", submittedAt: "2026-03-08T05:29:00.000Z",
+      nextFollowUpAt: "2026-03-08", updatedAt: "2026-03-08T05:29:00.000Z",
+      appointmentAvailability: "available", appointment: { date: "2026-03-08", time: "11:00" },
+    };
+    const client = { ...baseline, id: "time-zone-fixture", fullName: "Synthetic Time Zone Enquiry", clientTimeZone: "America/St_Johns" };
+    const older = { ...baseline, id: "time-zone-older-fixture", fullName: "Synthetic Older Enquiry" };
+    await page.route("**/api/admin/enquiries", (route) => {
+      expect(route.request().method()).toBe("POST");
+      return route.fulfill({ json: result([client, older]) });
+    });
+    await page.goto(`${origin}/admin/enquiries`);
+    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    const open = page.getByRole("row").filter({ hasText: client.fullName }).getByRole("button", { name: "View Details" });
+    await open.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Enquiry details" });
+    await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    expect(await drawer.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+    const received = drawer.getByRole("region", { name: "Received time", exact: true });
+    await expect(received.getByText("Admin time (Asia/Kolkata)", { exact: true })).toBeVisible();
+    await expect(received.getByText("Client time (America/St_Johns)", { exact: true })).toBeVisible();
+    await expect(received.locator("time")).toHaveText(["8 Mar 2026, 10:59 GMT+05:30", "8 Mar 2026, 01:59 GMT-03:30"]);
+    await expect(received.locator('time[datetime="2026-03-08T05:29:00.000Z"]')).toHaveCount(2);
+    await received.screenshot({ path: testInfo.outputPath("admin-received-times.png"), scale: "css", animations: "disabled" });
+
+    const appointment = drawer.getByRole("region", { name: "Consultation appointment times", exact: true });
+    await expect(appointment.getByText("Admin time (Asia/Kolkata)", { exact: true })).toBeVisible();
+    await expect(appointment.getByText("Client time (America/St_Johns)", { exact: true })).toBeVisible();
+    await expect(appointment.locator("time")).toHaveText(["8 Mar 2026, 11:00 GMT+05:30", "8 Mar 2026, 03:00 GMT-02:30"]);
+    await expect(appointment.locator('time[datetime="2026-03-08T05:30:00.000Z"]')).toHaveCount(2);
+
+    const time = drawer.getByRole("textbox", { name: "Appointment time (optional)", exact: true });
+    await time.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("00:15");
+    await expect(appointment.locator("time")).toHaveText(["8 Mar 2026, 00:15 GMT+05:30", "7 Mar 2026, 15:15 GMT-03:30"]);
+    await expect(appointment.locator('time[datetime="2026-03-07T18:45:00.000Z"]')).toHaveCount(2);
+    await appointment.screenshot({ path: testInfo.outputPath("admin-appointment-rollover.png"), scale: "css", animations: "disabled" });
+
+    await time.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await expect(appointment).toHaveCount(0);
+    await expect(drawer.getByRole("textbox", { name: "Appointment date", exact: true })).toHaveValue("2026-03-08");
+    await expect(drawer.getByRole("textbox", { name: "Follow-up date", exact: true })).toHaveValue("2026-03-08");
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(open).toBeFocused();
+
+    await page.getByRole("row").filter({ hasText: older.fullName }).getByRole("button", { name: "View Details" }).click();
+    await expect(drawer.getByText(/Received .* IST/)).toBeVisible();
+    await expect(received).toHaveCount(0);
+    await expect(appointment).toHaveCount(0);
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   test(`appointment drawer uses keyboard, native calendar and independent clearing in ${theme}`, async ({ page, context }, testInfo) => {

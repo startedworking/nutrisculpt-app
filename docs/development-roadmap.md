@@ -13,7 +13,7 @@ This order was specified in the 7D-4D handover. The [development state](developm
 | 4A · Standalone calculator results | Complete. All seven calculators use unified result cards and retain the existing calculations and optional Snapshot and enquiry journey. |
 | 4B · Standalone calculator sharing and verification | Complete. The owner accepted the local 1080×1080 PNGs, neutral-first sharing and per-field privacy controls. Public origin, physical devices and native share sheets remain controlled release checks. |
 | 4C · Personalized calculator visualizations | Complete through 4C-2. The owner accepted the BMI gauge, macro distribution and new energy, strength, weight, water and heart-rate charts. The 1RM refinements include consent-based custom exercise names, consistent precision and an exercise-first result layout. |
-| 5 · Content and polish | Next planned stage. Professional and service photography, personal content refinement, authentic client experiences with permission, visual polish, international consultation support, and planning for discovery sources, campaigns, traffic and visitor conversion. |
+| 5 · Content and polish | Stage 5A covers local coaching copy, first-contact clarity and temporary section photography. Stage 5B covers optional client time zones and the private admin time display. Stage 5C adds optional self-reported discovery and form polish. Client experiences, further visual polish and analytics have separate checkpoints. |
 
 Stage 1 local verification and owner review do not authorize a release. The [owner release decisions](owner-release-decisions.md), [legal review](owner-legal-review.md) and [release checklist](controlled-release-checklist.md) govern separate approvals.
 
@@ -25,12 +25,16 @@ Snapshot attachments remain disabled by default. Production migration 004, produ
 
 Premium 3D artwork and a hybrid result popup redesign remain deferred design ideas for a separate owner decision.
 
+## Stage 5A · Coaching content and photography
+
+Replace the temporary images with owner-approved NutriSculpt photography before the final pre-launch check. Add Ankit’s authentic portrait, then review the real photographs at desktop and mobile sizes in both themes. Check crops, alternative text, loading and layout stability before final sign-off. [Temporary photography inventory](development-state.md#stage-5a--coaching-content-and-section-photography)
+
 ## Stage 5 · International consultations
 
 Asia/Kolkata remains the coach's business timezone. The admin-managed appointment workflow serves enquiries from clients in any timezone.
 
-- Offer optional client timezone collection in Expert Connect. Suggest the device timezone, allow manual correction and validate IANA timezone identifiers. Disclose the purpose and collect only the timezone needed for scheduling.
-- Show coach and client local times in the admin appointment view and in shareable appointment details. Verify daylight-saving transitions and conversions that change the calendar date.
+- Stage 5B offers an optional named time zone in Expert Connect. Visitors can choose their device zone explicitly or select another zone. The admin enquiry drawer shows coach and client dates and times for the same instant. Consultation dates without a time and follow-up reminders continue to use the Kolkata calendar date.
+- Review shareable appointment details separately. The pre-launch review also covers the separately authorized client time-zone migration and the privacy notice. [Controlled release checklist](controlled-release-checklist.md#separate-database-migration-gates)
 
 ### Future self-service booking
 
@@ -42,7 +46,7 @@ Asia/Kolkata remains the coach's business timezone. The admin-managed appointmen
 
 | Area | Planned scope |
 | --- | --- |
-| Discovery-source collection | Evaluate an optional, self-reported answer about how the enquirer found NutriSculpt. Keep unanswered and historical records Unknown. Store any answer separately from website entry point and service interest. |
+| Discovery-source collection | Stage 5C collects an optional answer in Expert Connect and shows it in the private enquiry drawer. Choices include Instagram, YouTube, web search, recommendation, other social media and other. Unanswered and historical records display Unknown. Discovery totals and breakdowns require a separate analytics decision. |
 | Campaign attribution | Define a small set of approved campaign and UTM values and how to attribute visits and enquiries to them. Keep campaign data separate from the website origin, self-reported discovery and service interest. |
 | Traffic analytics | Define aggregate counts for public-page visits and sessions. Decide which landing pages and CTA events are needed, and exclude admin traffic, contact details and Snapshot data. |
 | Visitor conversion analysis | Measure the share of eligible visitors or sessions with at least one successful enquiry. Use the same counting unit, date range and audience for both counts. Report documented consultation and paid outcomes separately. Closed remains an enquiry workflow status. |

@@ -121,7 +121,7 @@ test.describe("NutriSculpt homepage", () => {
     await expect(page.getByRole("heading", { name: /Nourishing Bodies/ })).toBeVisible();
   });
 
-  test("Stage 2 homepage introduces the Snapshot before the coach and preserves approved content", async ({ page }) => {
+  test("homepage introduces the Snapshot before the coach and shows the approved qualifications", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.locator("main > section[aria-labelledby]").getByRole("heading", { level: 2 })).toHaveText([
@@ -137,12 +137,9 @@ test.describe("NutriSculpt homepage", () => {
     await expect(feature).toContainText("Download a PDF");
     const coach = page.getByRole("region", { name: "Meet Your Coach" });
     await expect(coach).toContainText("Ankit Yadav");
-    await expect(coach).toContainText("ACSM Certified Personal Trainer (CPT) course");
-    await expect(coach).toContainText("Course completed");
-    await expect(coach).toContainText("ACSM Special Population Exercise Certification");
-    await expect(coach).toContainText("Earned (ACSM-accredited)");
-    await expect(coach).toContainText("NSCA Strength & Conditioning education");
-    await expect(coach).toContainText("Planned education");
+    await expect(coach.getByRole("listitem")).toHaveText([
+      "ACSM-India Credentialed Personal Trainer", "Special Population Exercise Certification",
+    ]);
     await expect(page.getByText("Senior Citizens", { exact: true })).toBeVisible();
     const journey = page.getByRole("region", { name: "Your Journey with NutriSculpt" });
     await expect(journey.getByRole("listitem")).toHaveCount(4);
@@ -241,7 +238,7 @@ test.describe("NutriSculpt homepage", () => {
       if (response.status() >= 400 && !url.pathname.startsWith("/_vercel/insights/")) broken.push(`${response.status()} ${url.pathname}`);
     });
     await page.goto("/");
-    const folder = join("test-results", "stage-2", testInfo.project.name);
+    const folder = testInfo.outputPath("homepage-geometry");
     await mkdir(folder, { recursive: true });
     const rows = [];
     for (const theme of ["light", "dark"]) {
@@ -291,7 +288,9 @@ test.describe("NutriSculpt homepage", () => {
         }
         rows.push({ theme, ...measurements });
         const name = `homepage-${theme}-${width}.png`;
-        await page.screenshot({ path: join(folder, name), fullPage: true });
+        await page.screenshot({
+          path: join(folder, name), fullPage: true, mask: [page.locator('footer a[href^="mailto:"]')],
+        });
       }
     }
     expect(errors).toEqual([]);

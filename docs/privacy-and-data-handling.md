@@ -18,9 +18,16 @@
 
 ## Enquiry attribution
 
-- `enquiries.source` stores one allowlisted website entry point. Its stable code supplies the human-readable origin and its detail. A prospective client's service selection is a separate field. Direct form entry means the form had no website entry tag. Discovery remains Unknown. The form does not collect a discovery answer, raw external referrers, UTM values or tracking identifiers.
+- `enquiries.source` stores one allowlisted website entry point. Its stable code supplies the human-readable origin and its detail. A prospective client's service selection is stored in `selected_service_category`. Direct form entry means the form had no website entry tag.
 - Participating Snapshot and service links carry the validated tag in the URL. Shared links can carry the same tag. The server accepts only registered codes. Historical known tags keep a Legacy attribution label. Unrecognized historical values map to Unknown in admin without rewriting those records. Missing or invalid API attribution is stored as Unknown. No attribution cookie or browser storage is used.
 - Website analytics receives the route without the enquiry navigation query. Forwarding retains its existing field allowlist and receives a coarse source value. Detailed entry-point codes, discovery data and Snapshot values are excluded from external forwarding. Existing idempotency and rapid-duplicate inputs continue to protect retries.
+- Expert Connect accepts an optional self-reported discovery answer from a fixed list. Migration 007 stores the choice in `discovery_source` for the authenticated enquiry workspace. Unanswered and historical records show Unknown. The choice travels in the submission body and follows the enquiry's access, retention and deletion rules. Referral URLs, website analytics and forwarding use their existing data allowlists.
+
+## Optional client time zone
+
+- Expert Connect explains that the time zone helps discuss consultation times. A visitor may leave the field blank, select a named zone or actively choose the device suggestion. The browser suggestion stays in the form until the visitor chooses it and submits the enquiry.
+- Migration 006 stores the validated name as an optional part of the enquiry record. The name is available in the authenticated detail and save responses. The admin drawer uses it to display received, contacted and timed appointment instants in the client zone alongside Asia/Kolkata. Date-only appointments and follow-up reminders retain their Kolkata dates.
+- Client time zones use the enquiry request body and the private admin detail workflow. Keep them out of referral URLs, analytics, forwarding and shared review evidence containing real client information. Apply the existing enquiry retention, access and deletion decisions to the optional field.
 
 ## Optional Snapshot attachment · local Stage 3
 

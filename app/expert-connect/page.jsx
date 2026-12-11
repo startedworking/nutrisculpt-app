@@ -3,8 +3,11 @@
 import React, { useEffect, useMemo, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { FIRST_CALL_MESSAGE } from "@/constants/coaching";
 import { isSafeBackHref } from "@/lib/back-link-security";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink } from "@/lib/enquiry-attribution.mjs";
+import { DISCOVERY_SOURCE_OPTIONS, discoverySourceLabel, normalizeDiscoverySource } from "@/lib/enquiry-discovery.mjs";
+import { clientTimeZoneChoices, normalizeClientTimeZone } from "@/lib/enquiry-time-zone.mjs";
 import SnapshotAttachmentSummary from "@/components/SnapshotAttachmentSummary";
 import { describeSnapshotAttachment, SNAPSHOT_ATTACHMENT_WARNING } from "@/lib/snapshot-attachment.mjs";
 import { clearSnapshotHandoff, fetchSnapshotAttachmentAvailability, takeSnapshotHandoff, useSnapshotAttachmentAvailability } from "@/lib/snapshot-attachment-handoff";
@@ -52,6 +55,11 @@ const COUNTRY_CODES = [
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9][0-9\s()-]{5,20}$/;
+
+function timeZoneLabel(zone) {
+  return zone.replaceAll("_", " ").replaceAll("/", " / ");
+}
+
 function ExpertConnectForm() {
   const searchParams = useSearchParams();
   const rawBackHref = searchParams.get("back");
@@ -85,6 +93,8 @@ function ExpertConnectForm() {
     coachingPreference: "",
     ageGroup: "",
     city: "",
+    clientTimeZone: "",
+    discoverySource: "",
     under18Guardian: false,
     privacyConsent: false,
     website: "",
@@ -93,6 +103,8 @@ function ExpertConnectForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [timeZoneOptions, setTimeZoneOptions] = useState(null);
+  const [deviceTimeZone, setDeviceTimeZone] = useState(null);
   const fromSnapshot = rawBackHref === "/transformation";
   const attachmentsEnabled = useSnapshotAttachmentAvailability(fromSnapshot);
   const [candidate, setCandidate] = useState(null);
@@ -105,6 +117,13 @@ function ExpertConnectForm() {
     version: 1,
     sections: Object.fromEntries(Object.entries(candidate.sections).filter(([id]) => selectedSections.includes(id))),
   } : null;
+
+  useEffect(() => {
+    const suggestion = normalizeClientTimeZone(new Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const zones = clientTimeZoneChoices();
+    setDeviceTimeZone(suggestion);
+    setTimeZoneOptions(zones && suggestion && !zones.includes(suggestion) ? [suggestion, ...zones] : zones);
+  }, []);
 
   useEffect(() => {
     const offered = takeSnapshotHandoff();
@@ -139,21 +158,29 @@ function ExpertConnectForm() {
 
   const showCity = form.coachingPreference === "In-person 1:1 coaching";
   const showUnder18Notice = form.ageGroup === "Under 18";
+  const selectedServiceLabel = ENQUIRY_SERVICE_OPTIONS.find(
+    (option) => option.value === form.selectedServiceCategory
+  )?.label;
+  const discoverySource = normalizeDiscoverySource(form.discoverySource);
 
   const canSubmit = useMemo(() => !loading, [loading]);
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
+  const changeField = (name, value) => {
     setForm((prev) => ({
       ...prev,
-      [name]: type === "checkbox" ? checked : value,
+      [name]: value,
     }));
     setFieldErrors((prev) => ({ ...prev, [name]: "" }));
     setError("");
     if (name === "ageGroup" && value === "Under 18") removeSnapshot();
   };
 
-  const validate = () => {
+  const handleChange = (event) => {
+    const { name, value, type, checked } = event.target;
+    changeField(name, type === "checkbox" ? checked : value);
+  };
+
+  const validate = (clientTimeZone) => {
     const errors = {};
     if (!form.fullName.trim()) errors.fullName = "Full name is required.";
 
@@ -177,6 +204,9 @@ function ExpertConnectForm() {
     const goal = form.primaryGoal.trim();
     if (!goal) errors.primaryGoal = "Please tell us what you would like to achieve.";
     if (goal.length > 500) errors.primaryGoal = "Primary goal must be 500 characters or fewer.";
+    if (form.clientTimeZone.trim() && !clientTimeZone) {
+      errors.clientTimeZone = "Choose a named time zone, such as Asia/Kolkata, or leave it blank.";
+    }
 
     if (showUnder18Notice && !form.under18Guardian) {
       errors.under18Guardian =
@@ -197,7 +227,8 @@ function ExpertConnectForm() {
     e.preventDefault();
     if (submissionInFlight.current) return;
     setError("");
-    if (!validate()) return;
+    const clientTimeZone = normalizeClientTimeZone(form.clientTimeZone);
+    if (!validate(clientTimeZone)) return;
 
     submissionInFlight.current = true;
     setLoading(true);
@@ -226,6 +257,8 @@ function ExpertConnectForm() {
         coachingPreference: form.coachingPreference,
         ageGroup: form.ageGroup,
         city: showCity ? form.city.trim() : "",
+        ...(clientTimeZone && { clientTimeZone }),
+        ...(discoverySource && { discoverySource }),
         source,
         privacyConsent: form.privacyConsent,
         website: form.website,
@@ -260,6 +293,8 @@ function ExpertConnectForm() {
         coachingPreference: "",
         ageGroup: "",
         city: "",
+        clientTimeZone: "",
+        discoverySource: "",
         under18Guardian: false,
         privacyConsent: false,
         website: "",
@@ -276,10 +311,19 @@ function ExpertConnectForm() {
     "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-900";
   const labelClass = "mb-1 block text-sm font-medium text-gray-800 dark:text-gray-200";
   const errorClass = "mt-1 text-sm text-red-600 dark:text-red-400";
+  const timeZoneField = {
+    id: "clientTimeZone",
+    name: "clientTimeZone",
+    value: form.clientTimeZone,
+    onChange: handleChange,
+    className: inputClass,
+    "aria-invalid": Boolean(fieldErrors.clientTimeZone) || undefined,
+    "aria-describedby": fieldErrors.clientTimeZone ? "client-time-zone-help client-time-zone-error" : "client-time-zone-help",
+  };
 
   if (submitted) {
     return (
-      <main className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
+      <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
         <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-8 shadow-sm dark:border-gray-700 dark:bg-gray-800">
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
             Let&apos;s Talk About Your Goals
@@ -304,12 +348,12 @@ function ExpertConnectForm() {
             </Link>
           </div>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
+    <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
       <div className="mx-auto max-w-2xl">
         <div className="mb-6">
           <Link
@@ -370,6 +414,11 @@ function ExpertConnectForm() {
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
+              {selectedServiceLabel && (
+                <p id="selected-service-summary" aria-hidden="true" className="mt-1.5 break-words text-sm text-gray-700 dark:text-gray-300 sm:hidden">
+                  {selectedServiceLabel}
+                </p>
+              )}
               {fieldErrors.selectedServiceCategory && <p className={errorClass}>{fieldErrors.selectedServiceCategory}</p>}
             </div>
 
@@ -384,6 +433,9 @@ function ExpertConnectForm() {
 
             <div>
               <label htmlFor="primaryGoal" className={labelClass}>What would you like to achieve? <span className="text-red-600">*</span></label>
+              <p id="primary-goal-help" className="mb-2 break-words text-sm text-gray-700 dark:text-gray-300">
+                Write one or two sentences about what you want to improve, achieve or learn. You might want to build strength, move more easily, work toward a pull-up or learn which exercises suit your goals.
+              </p>
               <textarea
                 id="primaryGoal"
                 name="primaryGoal"
@@ -393,12 +445,9 @@ function ExpertConnectForm() {
                 rows={4}
                 maxLength={500}
                 required
-                placeholder="Tell us what you want to improve, achieve or learn. For example: build strength, improve daily movement, work toward a pull-up, or understand which exercises suit your goals."
+                aria-describedby="primary-goal-help"
               />
-              <div className="mt-1 flex justify-between text-sm text-gray-500 dark:text-gray-400">
-                <span>One or two sentences is helpful.</span>
-                <span>{form.primaryGoal.length}/500</span>
-              </div>
+              <p className="mt-1 text-right text-sm text-gray-500 dark:text-gray-400">{form.primaryGoal.length}/500</p>
               {fieldErrors.primaryGoal && <p className={errorClass}>{fieldErrors.primaryGoal}</p>}
             </div>
 
@@ -420,13 +469,52 @@ function ExpertConnectForm() {
             )}
 
             <div>
-              <label htmlFor="ageGroup" className={labelClass}>Age Group</label>
-              <select id="ageGroup" name="ageGroup" value={form.ageGroup} onChange={handleChange} className={inputClass}>
-                <option value="">Select an option (optional)</option>
-                {AGE_GROUPS.map((group) => (
-                  <option key={group} value={group}>{group}</option>
-                ))}
-              </select>
+              <label htmlFor="clientTimeZone" className={labelClass}>Time zone (optional)</label>
+              <p id="client-time-zone-help" className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+                Share your time zone so we can discuss consultation times in your local time.
+              </p>
+              {timeZoneOptions ? (
+                <select {...timeZoneField}>
+                  <option value="">No time zone selected</option>
+                  {timeZoneOptions.map((zone) => <option key={zone} value={zone}>{timeZoneLabel(zone)}</option>)}
+                </select>
+              ) : (
+                <input {...timeZoneField} type="text" maxLength={64} autoComplete="off" spellCheck={false} placeholder="For example, Asia/Kolkata" />
+              )}
+              {deviceTimeZone && (
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+                  <button type="button" aria-describedby="device-time-zone" onClick={() => changeField("clientTimeZone", deviceTimeZone)}
+                    className="min-h-11 rounded font-medium text-blue-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:focus-visible:outline-blue-300">
+                    Use device time zone
+                  </button>
+                  <span id="device-time-zone" className="break-words text-gray-700 dark:text-gray-300">{timeZoneLabel(deviceTimeZone)}</span>
+                </div>
+              )}
+              {fieldErrors.clientTimeZone && <p id="client-time-zone-error" className={errorClass}>{fieldErrors.clientTimeZone}</p>}
+            </div>
+
+            <div className="grid items-end gap-5 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="ageGroup" className={labelClass}>Age Group</label>
+                <select id="ageGroup" name="ageGroup" value={form.ageGroup} onChange={handleChange} className={inputClass}>
+                  <option value="">Select an option (optional)</option>
+                  {AGE_GROUPS.map((group) => (
+                    <option key={group} value={group}>{group}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="min-w-0">
+                <label htmlFor="discoverySource" className={labelClass}>How did you hear about NutriSculpt? (optional)</label>
+                <select id="discoverySource" name="discoverySource" value={form.discoverySource} onChange={handleChange} className={inputClass}>
+                  <option value="">Select a source</option>
+                  {DISCOVERY_SOURCE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {discoverySource && (
+                  <p aria-hidden="true" className="mt-1.5 break-words text-sm text-gray-700 dark:text-gray-300 sm:hidden">
+                    {discoverySourceLabel(discoverySource)}
+                  </p>
+                )}
+              </div>
             </div>
 
             {showUnder18Notice && (
@@ -517,9 +605,13 @@ function ExpertConnectForm() {
               <p className="text-sm">Continue without a Snapshot, or <Link href={backTarget} className="text-blue-700 underline dark:text-blue-300">return to the assessment</Link> to choose results.</p>
             )}
 
+            <p id="enquiry-first-call" className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm leading-relaxed text-slate-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-slate-100">
+              {FIRST_CALL_MESSAGE}
+            </p>
             <button
               type="submit"
               disabled={!canSubmit}
+              aria-describedby="enquiry-first-call"
               className="w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white shadow transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 sm:w-auto"
             >
               {loading ? "Sending..." : "Send My Enquiry"}
@@ -527,7 +619,7 @@ function ExpertConnectForm() {
           </form>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

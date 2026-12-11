@@ -12,24 +12,26 @@ export const SERVICE_CATEGORIES = [
     title: "Personal Training & Strength Development",
     icon: "Dumbbell",
     description:
-      "Build strength, improve fitness, and achieve meaningful physical goals through individualized exercise coaching and structured training programs suited to your needs and experience.",
+      "Build strength with one-to-one coaching for your first lifting sessions, a specific goal or a return to regular training.",
     shortDescription:
       "Personalized strength training and goal-focused programming.",
+    detail:
+      "I’ll help you build a routine around what you want to do, the time you have and the equipment you can use. We’ll work on technique and adjust the challenge as you get more comfortable with the exercises.",
     areas: [
       {
         title: "Strength & Resistance Training",
         description:
-          "Focus on building strength, developing proper exercise technique, progressive resistance training and improving overall physical fitness.",
+          "Learn how to set up and practise lifts such as squats, rows and deadlifts. I’ll give you feedback and help you choose a weight you can handle with control.",
       },
       {
         title: "Goal-Based Fitness Coaching",
         description:
-          "Support goals such as first pull-ups, stronger deadlifts, better plank endurance, general fitness improvement, body-composition goals and preparation for personal events.",
+          "Work toward something specific, such as your first pull-up, a stronger deadlift or being fit enough for an upcoming trek. I’ll help you break the goal into steps you can practise each week.",
       },
       {
         title: "Personalized Workout Programming",
         description:
-          "Provide individualized exercise plans according to experience, goals, equipment availability, schedule and progression needs.",
+          "Get a plan for the gym or for home, with exercises, sets and repetitions that fit your starting point. We can adjust it when your schedule or equipment changes.",
       },
     ],
   },
@@ -38,24 +40,29 @@ export const SERVICE_CATEGORIES = [
     title: "Exercise for Special Populations & Health-Focused Fitness",
     icon: "HeartPulse",
     description:
-      "Individualized exercise support for people with metabolic health concerns, older adults, bone-health considerations and youth, with appropriate screening and medical clearance when needed.",
+      "Exercise coaching shaped by your health, your current ability and what you want to do in everyday life.",
     shortDescription:
       "Individualized exercise support for health considerations, complementary to medical care.",
+    detail:
+      "I choose exercises and set the pace based on what you can do now, how your symptoms respond and how much activity you can manage. I take into account guidance from your healthcare team and discuss whether screening or medical clearance is needed before you start.",
+    areasHeading: "Who I can help",
+    areasNote:
+      "I also offer age-appropriate exercise for children and teens to practise movement skills and develop an exercise habit. A parent or guardian can get in touch to discuss coaching options.",
     areas: [
       {
         title: "Metabolic Health Exercise Support",
         description:
-          "Structured exercise support for people managing metabolic health concerns, designed to complement appropriate medical care. Screening or medical clearance may be advised before starting.",
+          "If you’re living with a metabolic, cardiovascular or respiratory condition, we can work toward a practical goal such as walking for longer or building up to a regular exercise routine.",
       },
       {
-        title: "Active Ageing & Bone Health",
+        title: "Strength & Balance for Daily Life",
         description:
-          "Strength, balance and bone-health-focused exercise for older adults and those with bone-health considerations, planned to support physical function alongside medical guidance when appropriate.",
+          "I coach older adults and people living with bone, joint or neurological conditions. We might practise getting up from the floor, work on balance or build strength with a joint limitation in mind.",
       },
       {
-        title: "Youth & Age-Appropriate Fitness",
+        title: "Returning to Exercise",
         description:
-          "Age-appropriate exercise for children and adolescents that builds movement skills, strength and healthy habits with consideration for developmental needs.",
+          "If you’re ready to be more active after cancer treatment or surgery, I can help you return to exercise gradually, following the advice you’ve received from your healthcare team.",
       },
     ],
   },
@@ -64,24 +71,26 @@ export const SERVICE_CATEGORIES = [
     title: "Movement, Posture & Functional Fitness",
     icon: "PersonWalking",
     description:
-      "Improve movement quality, posture, mobility and everyday physical function through individualized coaching and appropriate exercise programming for common movement concerns.",
+      "Build the mobility, balance and strength you use to climb stairs, carry bags and move through your day.",
     shortDescription:
       "Move better and stand taller with posture, mobility, and movement support.",
+    detail:
+      "I’ll ask which movements you want to practise. We’ll find a starting point that feels manageable and use exercises that relate to your daily life, whether that means reaching overhead, bending to pick something up or getting down to the floor.",
     areas: [
       {
         title: "Mobility & Postural Awareness",
         description:
-          "Improve joint mobility, alignment and postural awareness to support comfortable, efficient movement in daily life and training.",
+          "Practise moving through a range you can control and finding positions that feel comfortable for the task, such as sitting at work, reaching for a shelf or lifting at the gym.",
       },
       {
         title: "Functional Strength for Daily Living",
         description:
-          "Build practical strength, balance and physical function for everyday activities such as lifting, carrying, climbing stairs and sustained movement.",
+          "Use step-ups, carries and other suitable movements to practise the strength and balance required for everyday tasks.",
       },
       {
         title: "Movement Coaching for Common Discomforts",
         description:
-          "Exercise-based movement coaching for people with back, shoulder or knee concerns, focused on mobility, strength and movement confidence. Not a medical diagnosis or treatment.",
+          "If a back, shoulder or knee concern affects how you exercise, we can explore ways to adapt the movement. Follow your healthcare team’s guidance for assessment and treatment.",
       },
     ],
   },
@@ -90,24 +99,26 @@ export const SERVICE_CATEGORIES = [
     title: "Athletic Performance & Conditioning",
     icon: "UserGroup",
     description:
-      "Sport-focused strength and conditioning support to improve performance capacity through individualized, progressive training based on your goals, experience and readiness.",
+      "Strength and conditioning for your sport, whether you train recreationally or are preparing for a competition.",
     shortDescription:
       "Strength and conditioning for athletic performance goals.",
+    detail:
+      "I’ll look at what your sport asks of you and how you already train. We’ll choose gym work, conditioning or drills based on your priorities and fit the sessions around practice, competition and recovery.",
     areas: [
       {
         title: "Athletic Strength & Power",
         description:
-          "Develop sport-relevant strength and power through progressive resistance training and structured programming tailored to your performance goals.",
+          "Use resistance training and, where suitable, explosive movements to practise producing force for actions such as jumping, sprinting or throwing.",
       },
       {
         title: "Endurance & Conditioning",
         description:
-          "Build cardiovascular fitness, work capacity and conditioning with training planned around your sport, schedule and current fitness level.",
+          "Build a session around the effort your sport requires, such as repeated bursts of work with recovery between them or a longer stretch of steady activity.",
       },
       {
         title: "Speed, Agility & Sport Readiness",
         description:
-          "Improve speed, agility and movement preparedness for sport and training demands with practical, progressive drills and conditioning work.",
+          "Practise accelerating, slowing down or changing direction with drills matched to the way you move in your sport.",
       },
     ],
   },
@@ -116,43 +127,36 @@ export const SERVICE_CATEGORIES = [
     title: "Fitness Education & Independent Training",
     icon: "Book",
     description:
-      "Learn exercise technique, training principles and workout planning to build the knowledge and confidence needed to manage your own fitness journey effectively.",
+      "Learn to choose exercises, practise good technique and put together a workout you can do on your own.",
     shortDescription:
       "Learn to train with confidence — technique, programming, and independence.",
+    detail:
+      "I offer a three-to-six-month coaching programme for people who want to train independently. We’ll set the pace around your experience and what you feel ready to practise on your own. You can also build the same skills through ongoing one-to-one coaching.",
     areas: [
       {
         title: "Exercise Fundamentals & Technique",
         description:
-          "Develop proper exercise technique, safe movement habits and gym confidence through clear coaching on foundational exercises.",
+          "Learn to choose exercises that suit your goals and equipment, set them up and practise them with feedback. We’ll talk through what to look for as you check your own technique.",
       },
       {
         title: "Training Principles & Progression",
         description:
-          "Understand workout structure, progressive overload and key training principles so you can train with purpose and adapt over time.",
+          "Learn when to increase the challenge and when to adjust a session. That might mean changing the weight, doing fewer repetitions or choosing a different exercise.",
       },
       {
         title: "Independent Workout Planning",
         description:
-          "Learn to plan and organize your own workouts based on goals, schedule and available equipment with confidence and clarity.",
+          "Build a weekly plan that fits your schedule, keep track of what you do and use those notes to decide what to practise or change next.",
       },
     ],
+    nutrition:
+      "I cover general nutrition and everyday healthy eating. We can talk through what calories and macronutrients mean and how to make sense of them in the meals you already eat.",
   },
 ];
 
 export const QUALIFICATIONS = [
-  {
-    name: "ACSM Certified Personal Trainer (CPT) course",
-    status: "Course completed",
-  },
-  {
-    name: "ACSM Special Population Exercise Certification",
-    status: "Earned (ACSM-accredited)",
-  },
-  {
-    name: "NSCA Strength & Conditioning education",
-    status: "Planned education",
-    note: "Not yet completed",
-  },
+  { name: "ACSM-India Credentialed Personal Trainer" },
+  { name: "Special Population Exercise Certification" },
 ];
 
 export const GOAL_DISCOVERY_OPTIONS = [

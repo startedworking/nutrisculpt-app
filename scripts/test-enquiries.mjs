@@ -675,6 +675,137 @@ test("same-key overlapping submissions use the same locks and map a replay to th
   assert.ok(retryBatch[2].params.includes(hashPayload(VALID_PAYLOAD)));
 });
 
+test("omitted, null and cleared client time zones share the original write and retry hash", async (t) => {
+  const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(body, call === 1 ? "created" : "replay", STORAGE_ROW));
+  for (const [index, payload] of [VALID_PAYLOAD, { ...VALID_PAYLOAD, clientTimeZone: null }, { ...VALID_PAYLOAD, clientTimeZone: "" }].entries()) {
+    const saved = await createEnquiryDb(payload, STORAGE_OPTIONS);
+    assert.equal(saved.id, STORAGE_ROW.id);
+    assert.equal(Boolean(saved.replayed), index > 0);
+    assert.equal(Object.hasOwn(saved, "clientTimeZone"), false);
+  }
+  const [original, ...retries] = calls.map(({ body }) => body.queries[2]);
+  assert.doesNotMatch(original.query, /client_time_zone/);
+  assert.equal(original.params[1], hashPayload(VALID_PAYLOAD));
+  for (const retry of retries) {
+    assert.equal(retry.query, original.query);
+    assert.equal(retry.params[1], original.params[1]);
+  }
+});
+
+test("a chosen time zone is bound in the enquiry transaction and never changes the rapid duplicate fingerprint", async (t) => {
+  const clientTimeZone = "America/New_York";
+  const selected = { ...VALID_PAYLOAD, clientTimeZone };
+  const changed = { ...selected, clientTimeZone: "Asia/Tokyo" };
+  const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(
+    body,
+    ["created", "replay", "conflict", "duplicate"][call - 1],
+    call < 3 ? { ...STORAGE_ROW, client_time_zone: clientTimeZone } : null,
+    120,
+  ));
+  const saved = await createEnquiryDb(selected, STORAGE_OPTIONS);
+  const replay = await createEnquiryDb({ ...selected, submittedAt: "2026-01-01T00:01:00Z" }, STORAGE_OPTIONS);
+  assert.equal(saved.clientTimeZone, clientTimeZone);
+  assert.equal(replay.clientTimeZone, clientTimeZone);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(createEnquiryDb(changed, STORAGE_OPTIONS), { code: "IDEMPOTENCY_CONFLICT" });
+  await assert.rejects(createEnquiryDb(changed, { ...STORAGE_OPTIONS, idempotencyKey: "new-time-zone-key" }), {
+    code: "DUPLICATE_ENQUIRY", retryAfterSeconds: 120,
+  });
+  const [original, retry, conflict, duplicate] = calls.map(({ body }) => body.queries);
+  assert.match(original[2].query, /deleted_at, client_time_zone\s*\)/);
+  assert.equal(original[2].params.at(-1), clientTimeZone);
+  assert.equal(original[2].params[1], hashPayload(selected));
+  assert.equal(retry[2].params[1], original[2].params[1]);
+  assert.equal(conflict[2].params[1], hashPayload(changed));
+  assert.notEqual(conflict[2].params[1], original[2].params[1]);
+  for (const batch of [retry, conflict, duplicate]) assert.deepEqual(batch[1], original[1]);
+});
+
+test("before migration 006 only the selected time zone write is gated, with no fallback insert", async (t) => {
+  const calls = useNeonHttpMock(t, (body, call) => {
+    if (call === 1) return databaseError("42703", 'column "client_time_zone" of relation "enquiries" does not exist');
+    if (call === 2) return databaseError("42703", 'column "selected_service_category" of relation "enquiries" does not exist');
+    return outcomeResponse(body, "created", STORAGE_ROW);
+  });
+  await assert.rejects(createEnquiryDb({ ...VALID_PAYLOAD, clientTimeZone: "+05:30" }, STORAGE_OPTIONS), /Invalid client time zone/);
+  assert.equal(calls.length, 0);
+  const selected = { ...VALID_PAYLOAD, clientTimeZone: "America/New_York" };
+  await assert.rejects(createEnquiryDb(selected, STORAGE_OPTIONS), { code: "CLIENT_TIME_ZONE_MIGRATION_REQUIRED" });
+  assert.equal(calls.length, 1);
+  await assert.rejects(createEnquiryDb(selected, STORAGE_OPTIONS), { code: "42703" });
+  assert.equal(calls.length, 2);
+  const cleared = await createEnquiryDb({ ...VALID_PAYLOAD, clientTimeZone: "" }, STORAGE_OPTIONS);
+  assert.equal(cleared.id, STORAGE_ROW.id);
+  assert.doesNotMatch(calls[2].body.queries[2].query, /client_time_zone/);
+  assert.deepEqual(calls[0].body.queries.slice(0, 2), calls[2].body.queries.slice(0, 2));
+});
+
+test("unanswered and unsupported discovery sources retain the original write and retry hash", async (t) => {
+  const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(body, call === 1 ? "created" : "replay", STORAGE_ROW));
+  const attempts = [VALID_PAYLOAD, ...[null, "", "Instagram", "unknown", {}, ["instagram"]].map(
+    (discoverySource) => ({ ...VALID_PAYLOAD, discoverySource }),
+  )];
+  for (const [index, payload] of attempts.entries()) {
+    const saved = await createEnquiryDb(payload, STORAGE_OPTIONS);
+    assert.equal(Boolean(saved.replayed), index > 0);
+    assert.equal(Object.hasOwn(saved, "discoverySource"), false);
+  }
+  const [original, ...retries] = calls.map(({ body }) => body.queries[2]);
+  assert.doesNotMatch(original.query, /discovery_source/);
+  assert.equal(original.params[1], hashPayload(VALID_PAYLOAD));
+  for (const retry of retries) {
+    assert.equal(retry.query, original.query);
+    assert.equal(retry.params[1], original.params[1]);
+  }
+});
+
+test("discovery and time zone coexist in the transaction without changing attribution or duplicate matching", async (t) => {
+  const selected = { ...VALID_PAYLOAD, source: "entry:calculator-bmi", clientTimeZone: "America/New_York", discoverySource: "web-search" };
+  const changed = { ...selected, discoverySource: "recommendation" };
+  const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(
+    body,
+    ["created", "replay", "conflict", "duplicate"][call - 1],
+    call < 3 ? { ...STORAGE_ROW, source: selected.source, client_time_zone: selected.clientTimeZone, discovery_source: selected.discoverySource } : null,
+    120,
+  ));
+  const saved = await createEnquiryDb(selected, STORAGE_OPTIONS);
+  const retry = await createEnquiryDb({ ...selected, submittedAt: "2026-01-01T00:01:00Z" }, STORAGE_OPTIONS);
+  assert.equal(saved.source, selected.source);
+  assert.equal(saved.clientTimeZone, selected.clientTimeZone);
+  assert.equal(saved.discoverySource, selected.discoverySource);
+  assert.deepEqual(retry, { ...saved, replayed: true });
+  await assert.rejects(createEnquiryDb(changed, STORAGE_OPTIONS), { code: "IDEMPOTENCY_CONFLICT" });
+  await assert.rejects(createEnquiryDb(changed, { ...STORAGE_OPTIONS, idempotencyKey: "new-discovery-key" }), {
+    code: "DUPLICATE_ENQUIRY", retryAfterSeconds: 120,
+  });
+  const [original, replay, conflict, duplicate] = calls.map(({ body }) => body.queries);
+  assert.match(original[2].query, /deleted_at, client_time_zone, discovery_source\s*\)/);
+  assert.deepEqual(original[2].params.slice(-2), [selected.clientTimeZone, selected.discoverySource]);
+  assert.equal(original[2].params[17], selected.source);
+  assert.equal(original[2].params[1], hashPayload(selected));
+  assert.equal(replay[2].params[1], original[2].params[1]);
+  assert.equal(conflict[2].params[1], hashPayload(changed));
+  assert.notEqual(conflict[2].params[1], original[2].params[1]);
+  for (const batch of [replay, conflict, duplicate]) assert.deepEqual(batch[1], original[1]);
+});
+
+test("before migration 007 a chosen discovery source fails without a fallback write", async (t) => {
+  const clientTimeZone = "America/New_York";
+  const calls = useNeonHttpMock(t, (body, call) => call === 1
+    ? databaseError("42703", 'column "discovery_source" of relation "enquiries" does not exist')
+    : outcomeResponse(body, "created", { ...STORAGE_ROW, client_time_zone: clientTimeZone }));
+  const selected = { ...VALID_PAYLOAD, clientTimeZone, discoverySource: "youtube" };
+  await assert.rejects(createEnquiryDb(selected, STORAGE_OPTIONS), { code: "DISCOVERY_SOURCE_MIGRATION_REQUIRED" });
+  assert.equal(calls.length, 1);
+  const cleared = await createEnquiryDb({ ...selected, discoverySource: "" }, STORAGE_OPTIONS);
+  assert.equal(cleared.clientTimeZone, clientTimeZone);
+  assert.equal(Object.hasOwn(cleared, "discoverySource"), false);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(calls[1].body.queries[2].query, /discovery_source/);
+  assert.match(calls[1].body.queries[2].query, /deleted_at, client_time_zone/);
+  assert.deepEqual(calls[0].body.queries.slice(0, 2), calls[1].body.queries.slice(0, 2));
+});
+
 test("untagged older requests replay the previous default and persist Unknown for new enquiries", async (t) => {
   const calls = useNeonHttpMock(t, (body, call) => outcomeResponse(body, call === 1 ? "replay" : "created", {
     ...STORAGE_ROW, source: call === 1 ? "direct" : "entry:unknown",
@@ -873,8 +1004,8 @@ test("database listing binds all filters consistently across its SQL queries", a
     if (/COUNT\(\*\)/i.test(query)) {
       return Response.json(resultSet({ count: 23 }, [["1"]]));
     }
-    return Response.json(resultSet({ id: 25, status: 25, deleted_at: 25 }, [
-      ["trashed-id", "closed", "2026-01-01T00:00:00Z"],
+    return Response.json(resultSet({ id: 25, status: 25, deleted_at: 25, client_time_zone: 25, discovery_source: 25 }, [
+      ["trashed-id", "closed", "2026-01-01T00:00:00Z", "America/New_York", "recommendation"],
     ]));
   });
 
@@ -902,12 +1033,18 @@ test("database listing binds all filters consistently across its SQL queries", a
     assert.deepEqual([...placeholders], params.map((_, index) => index + 1));
     assert.deepEqual(params.slice(0, 5), expectedFilters);
     if (/ORDER BY/i.test(query)) {
+      assert.match(query, /to_jsonb\(enquiries\)->>'client_time_zone' AS client_time_zone/);
+      assert.match(query, /to_jsonb\(enquiries\)->>'discovery_source' AS discovery_source/);
       assert.match(query, /ORDER BY submitted_at DESC NULLS LAST, created_at DESC, id DESC\s+LIMIT \$6 OFFSET \$7/i);
       assert.deepEqual(params.slice(5), ["3", "3"]);
+    } else {
+      assert.doesNotMatch(query, /client_time_zone|discovery_source/);
     }
   }
   assert.deepEqual(list.items.map(({ id }) => id), ["trashed-id"]);
   assert.equal(list.items[0].deletedAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(list.items[0].clientTimeZone, "America/New_York");
+  assert.equal(list.items[0].discoverySource, "recommendation");
   assert.equal(list.total, 1);
   assert.equal(list.counts.closed, 1);
   assert.deepEqual(list.byCategory, { "metabolic-bone-health": 1 });
@@ -1163,6 +1300,32 @@ test("database lookup's tagged queries honor the includeTrashed switch", async (
   assert.equal(stored.deletedAt, "2026-01-01T00:00:00.000Z");
   assert.equal(calls.length, 2);
   for (const { body } of calls) assert.deepEqual(body.params, ["trashed-id"]);
+});
+
+test("private detail and mutation responses retain valid optional fields and accept older rows", async (t) => {
+  const revision = new Date(STORAGE_ROW.updated_at).toISOString();
+  const fields = { id: 25, status: 25, updated_at: 25, client_time_zone: 25, discovery_source: 25 };
+  useNeonHttpMock(t, ({ query, params }) => {
+    assert.match(query, /to_jsonb\(enquiries\)->>'client_time_zone' AS client_time_zone/);
+    assert.match(query, /to_jsonb\(enquiries\)->>'discovery_source' AS discovery_source/);
+    if (/UPDATE enquiries/.test(query)) {
+      return Response.json(resultSet(fields, [[STORAGE_ROW.id, "new", revision, "America/St_Johns", "instagram"]]));
+    }
+    const zone = params[0] === STORAGE_ROW.id ? "America/St_Johns" : params[0] === "older-enquiry" ? null : "Invalid/Zone";
+    const discovery = params[0] === STORAGE_ROW.id ? "instagram" : params[0] === "older-enquiry" ? null : "unsupported";
+    return Response.json(resultSet(fields, [[params[0], "new", revision, zone, discovery]]));
+  });
+  const detail = await getEnquiryById(STORAGE_ROW.id);
+  assert.equal(detail.clientTimeZone, "America/St_Johns");
+  assert.equal(detail.discoverySource, "instagram");
+  for (const id of ["older-enquiry", "invalid-stored-values"]) {
+    const record = await getEnquiryById(id);
+    assert.equal(Object.hasOwn(record, "clientTimeZone"), false);
+    assert.equal(Object.hasOwn(record, "discoverySource"), false);
+  }
+  const saved = await updateEnquiry(STORAGE_ROW.id, { adminNotes: "Synthetic scheduling review" }, { expectedUpdatedAt: revision });
+  assert.equal(saved.clientTimeZone, "America/St_Johns");
+  assert.equal(saved.discoverySource, "instagram");
 });
 
 test("before migration 005 ordinary admin queries skip appointment columns and refuse appointment writes", async (t) => {

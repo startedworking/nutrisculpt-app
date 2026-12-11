@@ -23,6 +23,8 @@ const nextFiles = [
   "lib/admin-enquiry-workspace.mjs",
   "lib/db.js",
   "lib/enquiry-attribution.mjs",
+  "lib/enquiry-discovery.mjs",
+  "lib/enquiry-time-zone.mjs",
   "lib/enquiries.js",
   "lib/snapshot-attachment-server.mjs",
   "lib/snapshot-attachment.mjs",

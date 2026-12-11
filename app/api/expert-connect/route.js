@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { ENQUIRY_CATEGORY_ALLOWLIST, ENQUIRY_SERVICE_OPTIONS, GOAL_ALLOWLIST } from "@/constants/services";
 import { createEnquiry, resolveFingerprintSecret } from "@/lib/enquiries";
 import { submissionAttribution } from "@/lib/enquiry-attribution.mjs";
+import { normalizeDiscoverySource } from "@/lib/enquiry-discovery.mjs";
+import { normalizeClientTimeZone } from "@/lib/enquiry-time-zone.mjs";
 import { readSnapshotAttachment } from "@/lib/snapshot-attachment.mjs";
 import { readBoundedEnquiryBody, snapshotAttachmentsEnabled } from "@/lib/snapshot-attachment-server.mjs";
 
@@ -166,6 +168,11 @@ export async function POST(request) {
     if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
       return NextResponse.json({ error: "A valid submission key is required." }, { status: 400 });
     }
+    const clientTimeZone = normalizeClientTimeZone(body.clientTimeZone);
+    if (body.clientTimeZone != null && body.clientTimeZone !== "" && !clientTimeZone) {
+      return NextResponse.json({ error: "Choose a valid time zone or leave the field blank." }, { status: 400 });
+    }
+    const discoverySource = normalizeDiscoverySource(body.discoverySource);
 
     const safeCoachingPreference = COACHING_OPTIONS.has(coachingPreference)
       ? coachingPreference
@@ -192,6 +199,8 @@ export async function POST(request) {
       source,
       submittedAt,
       status: "new",
+      ...(clientTimeZone && { clientTimeZone }),
+      ...(discoverySource && { discoverySource }),
     };
 
     const fingerprintSecret = resolveFingerprintSecret();
@@ -225,6 +234,18 @@ export async function POST(request) {
       }
       if (err.code === "ENQUIRY_PROTECTION_UNAVAILABLE" || err.code === "DB_CONFIG_MISSING") {
         return unavailableResponse();
+      }
+      if (err.code === "CLIENT_TIME_ZONE_MIGRATION_REQUIRED") {
+        return NextResponse.json(
+          { error: "Time zone saving is temporarily unavailable. Clear your time zone to send the enquiry, or try again later." },
+          { status: 503 },
+        );
+      }
+      if (err.code === "DISCOVERY_SOURCE_MIGRATION_REQUIRED") {
+        return NextResponse.json(
+          { error: "We couldn't save your answer about how you heard about NutriSculpt. Clear that answer to send the enquiry, or try again later." },
+          { status: 503 },
+        );
       }
       return NextResponse.json(
         { error: "We couldn't save your enquiry. Please try again." },

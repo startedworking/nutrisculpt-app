@@ -5,10 +5,12 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCalendarDays, faCopy } from "@fortawesome/free-solid-svg-icons";
 import { GOAL_LABELS } from "@/constants/services";
 import {
-  APPOINTMENT_AVAILABILITY_MESSAGES, changedEnquiryFields, conflictingEnquiryFields, EDITABLE_ENQUIRY_FIELDS, ENQUIRY_STATUS_LABELS,
-  enquiryContactActions, enquiryDraft, formatAdminDate, formatAdminTimestamp, formatAppointment, isAppointmentTime, isCalendarDate, rebaseEnquiryDraft,
+  ADMIN_TIME_ZONE, APPOINTMENT_AVAILABILITY_MESSAGES, changedEnquiryFields, conflictingEnquiryFields, EDITABLE_ENQUIRY_FIELDS, ENQUIRY_STATUS_LABELS,
+  enquiryContactActions, enquiryDraft, formatAdminDate, formatAdminTimestamp, formatAppointment, formatAppointmentLocalTimes,
+  formatEnquiryLocalTimes, isAppointmentTime, isCalendarDate, rebaseEnquiryDraft,
 } from "@/lib/admin-enquiry-workspace.mjs";
 import { enquiryOrigin } from "@/lib/enquiry-attribution.mjs";
+import { discoverySourceLabel } from "@/lib/enquiry-discovery.mjs";
 import AdminDialog from "./AdminDialog";
 import EnquirySnapshot from "./EnquirySnapshot";
 import { danger, dateField, EnquiryContactLinks, EnquiryStatus, field, muted, panel, primary, secondary, serviceLabel } from "./AdminPrimitives";
@@ -44,6 +46,24 @@ function ContactActions({ record }) {
           {copyStatus && <p role="status" className={`mt-2 ${muted}`}>{copyStatus}</p>}
         </>
       ) : <p className={`mt-2 ${muted}`}>No valid phone number or email is available.</p>}
+    </section>
+  );
+}
+
+function EnquiryLocalTimes({ label, times, title }) {
+  return (
+    <section aria-label={label} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900">
+      {title && <p className="mb-2 text-sm font-semibold">{title}</p>}
+      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <div className="min-w-0">
+          <dt className={`break-words ${muted}`}>Admin time ({ADMIN_TIME_ZONE})</dt>
+          <dd className="mt-0.5 font-medium tabular-nums"><time dateTime={times.dateTime}>{times.admin}</time></dd>
+        </div>
+        <div className="min-w-0">
+          <dt className={`break-words ${muted}`}>Client time ({times.clientTimeZone})</dt>
+          <dd className="mt-0.5 font-medium tabular-nums"><time dateTime={times.dateTime}>{times.client}</time></dd>
+        </div>
+      </dl>
     </section>
   );
 }
@@ -140,6 +160,9 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
   const origin = enquiryOrigin(record.source);
   const basicDetails = [["Age group", record.ageGroup], ["City", record.city], ["Coaching preference", record.coachingPreference]]
     .filter(([, value]) => value);
+  const receivedTimes = formatEnquiryLocalTimes(record.submittedAt, record.clientTimeZone);
+  const contactedTimes = formatEnquiryLocalTimes(record.contactedAt, record.clientTimeZone);
+  const appointmentTimes = formatAppointmentLocalTimes(appointment, record.clientTimeZone);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -210,15 +233,21 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
         <div className="flex flex-wrap items-center gap-2">
           <EnquiryStatus status={record.status} />
           {record.status === "consultation_scheduled" && ((record.appointment && !record.appointment.date) || record.appointmentAvailability === "migration-required") && <span className={muted}>Awaiting scheduling</span>}
-          {record.submittedAt && <p className={muted}>Received {formatAdminTimestamp(record.submittedAt)} IST</p>}
+          {record.submittedAt && !receivedTimes && <p className={muted}>Received {formatAdminTimestamp(record.submittedAt)} IST</p>}
           {inTrash && <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">In Trash</span>}
         </div>
+        {receivedTimes && <EnquiryLocalTimes label="Received time" title="Received" times={receivedTimes} />}
 
         <div className={`${panel} p-4`}>
           <ContactActions record={record} />
           {(basicDetails.length > 0 || record.contactedAt) && <dl className="mt-4 grid gap-x-4 gap-y-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800 sm:grid-cols-2">
             {basicDetails.map(([label, value]) => <div key={label}><dt className="text-slate-600 dark:text-slate-300">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}
-            {record.contactedAt && <div><dt className="text-slate-600 dark:text-slate-300">First contacted</dt><dd className="font-medium">{formatAdminTimestamp(record.contactedAt)} IST</dd></div>}
+            {record.contactedAt && <div className={contactedTimes ? "sm:col-span-2" : undefined}>
+              <dt className="text-slate-600 dark:text-slate-300">First contacted</dt>
+              <dd className={contactedTimes ? "mt-1" : "font-medium"}>
+                {contactedTimes ? <EnquiryLocalTimes label="First contacted times" times={contactedTimes} /> : `${formatAdminTimestamp(record.contactedAt)} IST`}
+              </dd>
+            </div>}
           </dl>}
         </div>
 
@@ -228,7 +257,7 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
             <div><dt className="text-slate-600 dark:text-slate-300">Service interest</dt><dd className="break-words font-medium">{serviceLabel(record.selectedServiceCategory, record.selectedServiceCategoryLabel)}</dd></div>
             <div><dt className="text-slate-600 dark:text-slate-300">Enquiry origin</dt><dd className="font-medium">{origin.label}</dd></div>
             {origin.detailLabel && <div><dt className="text-slate-600 dark:text-slate-300">Origin detail</dt><dd className="break-words font-medium">{origin.detailLabel}</dd></div>}
-            <div><dt className="text-slate-600 dark:text-slate-300">Discovery source</dt><dd className="font-medium">Unknown</dd></div>
+            <div><dt className="text-slate-600 dark:text-slate-300">Discovery source</dt><dd className="break-words font-medium">{discoverySourceLabel(record.discoverySource)}</dd></div>
             {record.primaryGoalCategory && <div className="sm:col-span-2"><dt className="text-slate-600 dark:text-slate-300">Fitness goal category</dt><dd className="break-words font-medium">{Object.hasOwn(GOAL_LABELS, record.primaryGoalCategory) ? GOAL_LABELS[record.primaryGoalCategory] : "Other or unspecified"}</dd></div>}
             <div className="sm:col-span-2"><dt className="text-slate-600 dark:text-slate-300">Primary goal and reason for contacting</dt><dd className="mt-1 whitespace-pre-wrap break-words">{record.primaryGoal || "—"}</dd></div>
           </dl>
@@ -239,7 +268,12 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
           {inTrash ? (
             <dl className="mt-2 space-y-2 text-sm">
               <div><dt className="text-slate-600 dark:text-slate-300">Follow-up date</dt><dd>{formatAdminDate(record.nextFollowUpAt)}</dd></div>
-              {record.appointment && <div><dt className="text-slate-600 dark:text-slate-300">Consultation appointment</dt><dd>{formatAppointment(record.appointment)}</dd></div>}
+              {record.appointment && <div>
+                <dt className="text-slate-600 dark:text-slate-300">Consultation appointment</dt>
+                <dd className={appointmentTimes ? "mt-1" : undefined}>
+                  {appointmentTimes ? <EnquiryLocalTimes label="Consultation appointment times" times={appointmentTimes} /> : formatAppointment(record.appointment)}
+                </dd>
+              </div>}
               <div><dt className="text-slate-600 dark:text-slate-300">Private internal notes</dt><dd className="mt-1 whitespace-pre-wrap break-words">{record.adminNotes || "—"}</dd></div>
             </dl>
           ) : (
@@ -261,7 +295,7 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
                 {appointment && (
                   <div className="grid gap-3 border-t border-slate-200 pt-3 dark:border-slate-800 sm:col-span-2">
                     <h4 className="font-semibold">Consultation appointment</h4>
-                    {record.status === "closed" ? <p className={muted}>{formatAppointment(record.appointment)}. Reopen the enquiry to edit its appointment.</p> : (
+                    {record.status === "closed" ? <p className={muted}>{!appointmentTimes && `${formatAppointment(record.appointment)}. `}Reopen the enquiry to edit its appointment.</p> : (
                       <>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <EnquiryDateField id="edit-appointment-date" label="Appointment date" hint="YYYY-MM-DD · Asia/Kolkata appointment"
@@ -280,6 +314,8 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
                         <p className={muted}>Saving a new or changed dated appointment sets the status to Consultation scheduled. Clearing the date also clears the time.</p>
                       </>
                     )}
+                    {appointmentTimes && <EnquiryLocalTimes label="Consultation appointment times"
+                      title={changed.includes("appointment") ? "Draft appointment times" : undefined} times={appointmentTimes} />}
                   </div>
                 )}
                 <div className="grid gap-1 text-sm sm:col-span-2">

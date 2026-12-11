@@ -15,6 +15,7 @@
 
 - Review homepage, services, calculators, Transformation Snapshot, Expert Connect, admin login flow (authorized owner only), and legal pages.
 - Confirm public copy, credentials, contact links, and service claims.
+- Replace the temporary Stage 5A images before the final pre-launch check, then verify the real photos in both themes at desktop and mobile sizes. [Photography checkpoint](development-state.md#stage-5a--coaching-content-and-section-photography)
 - Confirm the pre-launch international consultation and marketing analytics scope. If public self-service booking is required at launch, verify it as a separate implementation. [International consultations](development-roadmap.md#stage-5--international-consultations) · [Pre-launch analytics](development-roadmap.md#pre-launch-analytics-review)
 - Record issues/approvals in `docs/owner-release-decisions.md`.
 
@@ -36,7 +37,6 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 - [ ] `ENQUIRY_FINGERPRINT_SECRET`
 - [ ] `GOOGLE_APPS_SCRIPT_URL` only if forwarding is explicitly approved/enabled
 - [ ] `ENQUIRY_TRUSTED_IP_HEADER` only where trusted ingress overwrites it
-- [ ] `NEXT_PUBLIC_INSTA` / `NEXT_PUBLIC_YOUTUBE` only if approved public links exist
 - [ ] Set `NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN` only for an owner-approved public HTTPS origin. Verify that copied links contain only the expected calculator path and keep the link action unavailable when the origin is absent.
 - [ ] No secret values committed to git or shared in logs
 - [ ] `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED` remains disabled until the separate Snapshot activation gate passes
@@ -77,6 +77,9 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 
 - [ ] **Migration 004 · Snapshot storage.** Verify the intended release database identity and obtain separate authorization to install `004_add_enquiry_snapshot_attachments.sql`. Confirm the storage table, primary key, cascading foreign key and v1 check constraint. Keep public Snapshot intake disabled during schema verification. The approved isolated target already has 004 and its prior verification is recorded. [Isolated schema evidence](10d-isolated-neon-preflight.md#10d-2d-lifecycle-retest-after-migration-004)
 - [ ] **Migration 005 · Consultation scheduling.** Verify the intended release database identity and obtain separate authorization to install `005_add_consultation_appointments.sql`. Confirm the nullable date, optional time and time-requires-date constraint. Before 005, the expected admin notice explains why appointment scheduling is unavailable. Ordinary enquiry management and Overview continue on the existing schema. The owner verified 005 and passed the combined suite twice on the isolated target. [Stage 3B isolated verification](10d-isolated-neon-preflight.md#final-stage-3b-consolidated-verification)
+
+- [ ] **Migration 006 · Client time zones.** Obtain separate authorization and verify the isolated target before applying `006_add_client_time_zone.sql`. Before applying it, check that an ordinary synthetic enquiry can save and a selected zone returns a clear retry response without storing the enquiry. After applying it, verify the nullable column, selected and omitted values, same-key retry, duplicate protection, private detail readback and dates on either side of a daylight-saving transition. Timed appointments use the separately authorized 005 schema. Approve the public privacy notice for the optional field before release. [Stage 5B checkpoint](development-state.md#stage-5b--client-time-zones)
+- [ ] **Migration 007 · Discovery source.** Obtain separate authorization and verify the isolated target before applying `007_add_discovery_source.sql`. Before applying it, verify that blank discovery answers can save and that a selected answer returns the recovery message. After applying it, verify the nullable column and allowed values, an older record, a blank answer, selected discovery alongside independent website attribution and service interest, same-key retries, and rapid-duplicate protection. Approve the public privacy notice for the optional discovery field before release. [Stage 5C checkpoint](development-state.md#stage-5c--optional-discovery-source)
 
 ## Separate Snapshot attachment activation gate
 

@@ -11,6 +11,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import ContactSection from "@/components/atoms/ContactUs";
 import HomepageMedia from "@/components/atoms/HomepageMedia";
+import { APPROACH_PHOTO, HERO_PHOTO, SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
 
@@ -29,36 +30,28 @@ const snapshotCategories = [
 ];
 
 const audiences = [
-  ["General fitness", "Build a sustainable, well-rounded exercise habit."],
-  ["Strength development", "Work on strength with progressive resistance training."],
-  ["Movement & posture", "Work on mobility, alignment and everyday movement."],
-  ["Health-focused exercise", "Exercise programming that accounts for individual health considerations."],
-  ["Athletic performance", "Strength and conditioning for sport-specific goals."],
-  ["Fitness education", "Learn exercise technique and how to train independently."],
-  ["Senior Citizens", "Age-appropriate training for strength and independence."],
-  ["Special populations", "Exercise support that complements appropriate medical care."],
-];
-
-const principles = [
-  ["Individualized goals", "Programmes built around your abilities, needs and stage of life."],
-  ["Thoughtful exercise selection", "Movements chosen for their relevance to your goals and circumstances."],
-  ["Progressive training", "Adjustments to your programme as you develop your capabilities."],
-  ["Coaching and accountability", "Guidance to help you practise consistently and build confidence."],
-  ["Practical fitness education", "Learn how to make informed decisions about your own training."],
+  ["General fitness", "Make exercise a regular part of your week."],
+  ["Strength development", "Build strength with a plan that fits your starting point."],
+  ["Movement & posture", "Practise moving, lifting and carrying with more confidence."],
+  ["Health-focused exercise", "Stay active with a programme that accounts for your health and current ability."],
+  ["Athletic performance", "Build strength and conditioning around the sport you play."],
+  ["Fitness education", "Learn how to plan a session and adjust it as you go."],
+  ["Senior Citizens", "Work on strength and balance for everyday activities."],
+  ["Special populations", "Build up or return to activity with exercise that follows relevant guidance from your healthcare team."],
 ];
 
 const journey = [
-  ["Understand your starting point", "Complete your Fitness & Health Snapshot if you would like an overview."],
-  ["Discuss your goals", "Explore your individual requirements with NutriSculpt."],
-  ["Develop your approach", "Establish appropriate exercise goals and programming."],
-  ["Train, learn and progress", "Develop your capabilities, knowledge and confidence."],
+  ["Start with a free call", "We’ll talk about what you’d like help with and agree on any next steps and fees before you decide to go ahead."],
+  ["Get to know your starting point", "If we work together, we may talk through your goals and habits and do a fitness assessment that suits you."],
+  ["Make a plan that fits", "We can build a plan around what you want to do, your current ability, your schedule and the equipment you have."],
+  ["Review and adjust together", "We can check your progress against one-, three- and six-month goals and adjust the plan as you go."],
 ];
 
 const formats = [
-  ["In-person one-to-one coaching", "Personalized training sessions with guidance and real-time feedback on technique."],
-  ["Online coaching", "Virtual one-to-one sessions with live feedback and customized programming."],
-  ["Fitness Assessments & Consultations", "Individual assessment to understand your goals and movement needs."],
-  ["Individualized programming", "Workout plans with progression tracking tailored to you."],
+  ["In-person one-to-one coaching", "Train with Ankit in South Mumbai and get feedback as you practise."],
+  ["Online coaching", "Train one to one over video with exercises that fit the space and equipment you have."],
+  ["Fitness Assessments & Consultations", "Get a clearer picture of your current fitness and which goals you want to work on."],
+  ["Individualized programming", "Follow an exercise plan that fits your schedule, equipment and goals."],
 ];
 
 function HomeHero({ photo }) {
@@ -79,7 +72,7 @@ function HomeHero({ photo }) {
           </div>
           <p id="transformation-cta-description" className={`mt-3 text-sm ${body}`}>Get your personalized Fitness &amp; Health Snapshot.</p>
         </div>
-        <HomepageMedia photo={photo} sizes="(min-width: 1024px) 44vw, 100vw" priority className="aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.15]">
+        <HomepageMedia photo={photo} sizes="(min-width: 1280px) 525px, (min-width: 1024px) 44vw, calc(100vw - 2rem)" priority className="aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.25]">
           <div aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-600 via-blue-800 to-slate-950">
             <div className="absolute h-[115%] aspect-square rounded-full border border-white/25" />
             <div className="absolute h-[88%] aspect-square rounded-full border border-white/30" />
@@ -151,21 +144,25 @@ function MeetYourCoach({ photo }) {
       <div className={`${container} grid items-start gap-9 lg:grid-cols-2 lg:gap-16`}>
         <div>
           <h2 id="coach-title" className={heading}>Meet Your Coach</h2>
-          <p className="mt-3 text-xl font-semibold text-blue-800 dark:text-blue-300">Ankit Yadav</p>
+          <p className="mt-3 text-lg font-semibold text-blue-800 dark:text-blue-300">Ankit Yadav · Health &amp; Wellness Coach | Exercise Professional.</p>
           {photo && <HomepageMedia photo={photo} sizes="(min-width: 1024px) 40vw, 100vw" className="mt-5 aspect-[4/3] max-w-md rounded-2xl bg-slate-100 dark:bg-slate-900" />}
-          <p className={`mt-5 max-w-prose ${body}`}>My approach to fitness is built around understanding individuals, applying exercise science and helping people develop the confidence to move and train independently.</p>
-          <p className="mt-5 max-w-prose border-l-2 border-blue-700 pl-4 leading-relaxed text-slate-800 dark:border-blue-400 dark:text-slate-100">I believe fitness should be adapted to the person, rather than expecting every person to adapt to the same fitness programme.</p>
+          <p className={`mt-5 max-w-prose ${body}`}>I help people get stronger for everyday life, return to exercise or learn how to train on their own. I’ve coached 50+ clients one to one in four years of professional coaching, including two years working with special populations.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I coach in English and Hindi.</p>
+          <Link href="#approach" className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-blue-800 underline underline-offset-4 dark:text-blue-300 ${focus}`}>
+            Read about my approach
+            <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" aria-hidden="true" />
+          </Link>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-900 sm:p-7">
-          <h3 className="text-lg font-semibold text-slate-950 dark:text-white">Qualifications and education</h3>
-          <dl className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
-            {QUALIFICATIONS.map(({ name, status, note }) => (
-              <div key={name} className="py-3.5">
-                <dt className="font-semibold text-slate-950 dark:text-white">{name}</dt>
-                <dd className={`mt-1 text-sm ${body}`}>{status}{note && ` · ${note}`}</dd>
-              </div>
+          <h3 className="text-lg font-semibold text-slate-950 dark:text-white">Qualifications</h3>
+          <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+            {QUALIFICATIONS.map(({ name }) => (
+              <li key={name} className="flex items-baseline gap-3 py-3.5 font-semibold text-slate-950 dark:text-white">
+                <FontAwesomeIcon icon={faCheck} className="h-3.5 w-3.5 shrink-0 self-center text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                {name}
+              </li>
             ))}
-          </dl>
+          </ul>
         </div>
       </div>
     </section>
@@ -173,12 +170,13 @@ function MeetYourCoach({ photo }) {
 }
 
 function ServiceCard({ category, source }) {
+  const photo = SERVICE_PHOTOS[category.slug];
   const href = enquiryJourneyHref(`/services/category/${category.slug}`, {
     source: source ?? serviceEntryPoint(category.slug, true), back: "/#services",
   });
   return (
     <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
-      <HomepageMedia photo={category.photo} sizes="(min-width: 1024px) 28vw, (min-width: 640px) 45vw, 100vw" className={category.photo ? "mb-4 aspect-[16/9] rounded-xl" : "mb-4 grid h-12 w-12 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"}>
+      <HomepageMedia photo={photo} sizes="(min-width: 1280px) 344px, (min-width: 1024px) calc(33vw - 80px), (min-width: 640px) calc(50vw - 84px), calc(100vw - 74px)" className={photo ? "mb-4 aspect-[16/9] rounded-xl bg-slate-100 dark:bg-slate-900" : "mb-4 grid h-12 w-12 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"}>
         <FontAwesomeIcon icon={CATEGORY_ICONS[category.icon]} className="h-5 w-5" aria-hidden="true" />
       </HomepageMedia>
       <h3 className="text-lg font-bold leading-snug text-slate-950 dark:text-white">{category.title}</h3>
@@ -195,7 +193,7 @@ export default async function Home({ searchParams }) {
   const serviceSource = enquirySourceFromLink(source);
   return (
     <>
-      <HomeHero />
+      <HomeHero photo={HERO_PHOTO} />
       <SnapshotFeature />
       <MeetYourCoach />
 
@@ -230,23 +228,21 @@ export default async function Home({ searchParams }) {
       </section>
 
       <section id="approach" aria-labelledby="approach-title" className="scroll-mt-24 bg-slate-900 py-14 text-white dark:bg-slate-800 sm:py-20">
-        <div className={`${container} grid gap-8 lg:grid-cols-[1fr_1.35fr] lg:gap-16`}>
-          <h2 id="approach-title" className="max-w-md text-3xl font-bold tracking-tight sm:text-4xl">The NutriSculpt Approach</h2>
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {principles.map(([title, detail]) => (
-              <li key={title} className="flex items-start gap-3">
-                <FontAwesomeIcon icon={faCheck} className="mt-1 h-4 w-4 shrink-0 text-blue-300" aria-hidden="true" />
-                <div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm leading-relaxed text-slate-300">{detail}</p></div>
-              </li>
-            ))}
-          </ul>
+        <div className={`${container} grid items-center gap-8 lg:grid-cols-[1fr_0.9fr] lg:gap-16`}>
+          <div>
+            <h2 id="approach-title" className="text-3xl font-bold tracking-tight sm:text-4xl">The NutriSculpt Approach</h2>
+            <p className="mt-5 max-w-prose leading-relaxed text-slate-200">Seeing people close to me struggle with everyday movement shaped how I think about fitness. I began paying more attention to what strength makes possible, like carrying groceries, climbing stairs or getting up from the floor.</p>
+            <p className="mt-4 max-w-prose leading-relaxed text-slate-200">I want to help you build the strength and confidence to do the things that matter to you. We’ll practise exercises that fit your life, and I’ll explain why we’re doing them and when to adjust them, so you know how to keep training on your own.</p>
+            <p className="mt-4 text-sm font-semibold text-blue-200">Ankit Yadav</p>
+          </div>
+          <HomepageMedia photo={APPROACH_PHOTO} sizes="(min-width: 1280px) 545px, (min-width: 1024px) 45vw, calc(100vw - 2rem)" className="aspect-[16/10] rounded-2xl bg-slate-950" />
         </div>
       </section>
 
       <section id="fitness-journey" aria-labelledby="journey-title" className="bg-blue-50 py-14 dark:bg-slate-900 sm:py-20">
         <div className={container}>
           <h2 id="journey-title" className={heading}>Your Journey with NutriSculpt</h2>
-          <p className={`mt-4 max-w-prose ${body}`}>The Snapshot is optional. You can contact NutriSculpt at any point to discuss your goals.</p>
+          <p className={`mt-4 max-w-prose ${body}`}>The Snapshot is optional. If you decide to work with me after our call, we’ll agree on what your coaching will include.</p>
           <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {journey.map(([title, detail], index) => (
               <li key={title} className="border-t border-blue-300 pt-4 dark:border-blue-800">
