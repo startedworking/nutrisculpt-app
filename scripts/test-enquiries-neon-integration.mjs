@@ -3,12 +3,13 @@ import { randomBytes } from "node:crypto";
 import { ENQUIRY_CATEGORY_ALLOWLIST } from "../constants/services.js";
 import { makeSubmissionFingerprint } from "../lib/enquiries.js";
 import {
-  runConsultationCases, runExpiryTests, runRollbackTests, runSnapshotAttachmentCases, runSubmissionTests, SNAPSHOT_ATTACHMENT_FIXTURE,
+  runConsultationCases, runExpiryTests, runRollbackTests, runSnapshotAttachmentCases, runStage5Cases, runSubmissionTests, SNAPSHOT_ATTACHMENT_FIXTURE,
 } from "./enquiries-neon-cases.mjs";
 import { runConcurrencyTests, startTestApi } from "./enquiries-neon-http.mjs";
 import {
   applyConsultationSchema,
   applyProtectionSchema,
+  assertStage5Schema,
   confirmEmptyTestTarget,
   connectTestTarget,
   ensureBaseSchema,
@@ -24,6 +25,11 @@ const STAGE_3B_TARGET = {
   database: "neondb",
 };
 const STAGE_3B_MODES = new Set(["--test-before-005", "--apply-005", "--check-005-schema", "--test-stage-3b"]);
+const STAGE_5_TEST_PHASES = new Map([
+  ["--test-before-006", "before-006"],
+  ["--test-before-007", "before-007"],
+  ["--test-stage-5", "after-007"],
+]);
 
 function createFixtures(fingerprintSecret) {
   const runId = randomBytes(12).toString("hex");
@@ -151,15 +157,28 @@ function describeError(error) {
 }
 
 async function main() {
-  const [mode, ...extraArguments] = process.argv.slice(2);
-  if ((!STAGE_3B_MODES.has(mode) && !["--setup", "--test", "--test-snapshot-before-004", "--test-snapshot", "--check-snapshot-schema"].includes(mode)) || extraArguments.length) {
+  const [mode, requestedPhase, ...extraArguments] = process.argv.slice(2);
+  const stage5SchemaOnly = mode === "--check-stage-5-schema";
+  const stage5Phase = stage5SchemaOnly ? requestedPhase : STAGE_5_TEST_PHASES.get(mode);
+  const validMode = stage5SchemaOnly
+    ? [...STAGE_5_TEST_PHASES.values()].includes(requestedPhase)
+    : requestedPhase === undefined && (stage5Phase || STAGE_3B_MODES.has(mode) ||
+      ["--setup", "--test", "--test-snapshot-before-004", "--test-snapshot", "--check-snapshot-schema"].includes(mode));
+  if (!validMode || extraArguments.length) {
     console.error("Use a guarded mode from docs/10d-isolated-neon-preflight.md against the approved isolated test target.");
     process.exitCode = 1;
     return;
   }
 
   const { sql, connectionString, branchId, host, database } = await connectTestTarget(STAGE_3B_MODES.has(mode) ? STAGE_3B_TARGET : undefined);
-  console.info(`Verified isolated Neon target ${branchId} at ${host}/${database}`);
+  console.info(stage5Phase
+    ? "Verified the configured isolated Neon target and empty enquiry tables."
+    : `Verified isolated Neon target ${branchId} at ${host}/${database}`);
+  if (stage5SchemaOnly) {
+    await assertStage5Schema(sql, stage5Phase);
+    console.info(`Stage 5 schema and empty target verified with read-only checks for ${stage5Phase}.`);
+    return;
+  }
   if (mode === "--check-snapshot-schema") {
     await inspectSnapshotSchema(sql);
     console.info("Migration 004 columns, primary key, cascading foreign key and v1 check constraint verified.");
@@ -207,7 +226,11 @@ async function main() {
   }
 
   try {
-    if (mode === "--setup") {
+    if (stage5Phase) {
+      await check(`isolated Stage 5 schema is ready for ${stage5Phase}`, () => assertStage5Schema(sql, stage5Phase));
+      api = await openApi({ webhook: stage5Phase === "after-007" });
+      await runStage5Cases({ sql, api, fixtures, check, phase: stage5Phase });
+    } else if (mode === "--setup") {
       await check("base migrations 001 and 002", () => ensureBaseSchema(sql));
       if (await inspectProtectionSchema(sql) === "absent") {
         api = await openApi();

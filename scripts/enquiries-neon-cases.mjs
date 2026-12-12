@@ -463,6 +463,132 @@ async function assertPersisted(sql, fixtures, payload, id) {
   return { ...state, enquiry };
 }
 
+export async function runStage5Cases({ sql, api, fixtures, check, phase }) {
+  const clientTimeZone = "Australia/Adelaide";
+  const discoverySource = "instagram";
+
+  async function admin(body) {
+    const reply = await api.adminRequest("/api/admin/enquiries", "POST", body);
+    expectLifecycle("authorized admin response status", reply.status, 200);
+    expectLifecycle("admin response is private", reply.headers.get("cache-control") === "no-store, private", true);
+    return reply.body;
+  }
+
+  async function assertUnavailable(payload, message) {
+    const reply = await api.submit(payload);
+    expectLifecycle("unavailable option HTTP status", reply.status, 503);
+    expectLifecycle("unavailable option explains how to retry", isDeepStrictEqual(reply.body, { error: message }), true);
+    const { enquiries, key, fingerprint } = await readState(sql, fixtures, payload);
+    expectLifecycle("rejected submission leaves no enquiry", enquiries.length, 0);
+    expectLifecycle("rejected submission leaves no idempotency key", key === undefined, true);
+    expectLifecycle("rejected submission leaves no fingerprint", fingerprint === undefined, true);
+  }
+
+  async function assertBlankOptions(payload) {
+    const id = assertAccepted(await api.submit(payload));
+    const saved = await assertPersisted(sql, fixtures, payload, id);
+    expectLifecycle("blank options create exactly one enquiry", saved.enquiries.length, 1);
+    const { enquiry } = await admin({ id });
+    expectLifecycle("admin retrieves the blank-option enquiry", enquiry?.id === id, true);
+    expectLifecycle("admin omits both unprovided fields", !Object.hasOwn(enquiry, "clientTimeZone") &&
+      !Object.hasOwn(enquiry, "discoverySource"), true);
+  }
+
+  async function assertSavedZone(payload) {
+    const id = assertAccepted(await api.submit(payload));
+    const saved = await assertPersisted(sql, fixtures, payload, id);
+    expectLifecycle("selected time zone creates exactly one enquiry", saved.enquiries.length, 1);
+    const [stored] = await sql`
+      SELECT client_time_zone FROM public.enquiries WHERE id = ${id} AND email = ${fixtureEmail(payload)}
+    `;
+    expectLifecycle("PostgreSQL keeps the selected time zone", stored?.client_time_zone === clientTimeZone, true);
+    const { enquiry } = await admin({ id });
+    expectLifecycle("admin returns the saved time zone", enquiry?.id === id && enquiry.clientTimeZone === clientTimeZone, true);
+    expectLifecycle("admin omits discovery before 007", !Object.hasOwn(enquiry, "discoverySource"), true);
+  }
+
+  if (phase === "before-006") {
+    await check("blank time zone and discovery submit before 006", () => assertBlankOptions(
+      fixtures.make("blank optional fields before 006", { clientTimeZone: "", discoverySource: "" }),
+    ));
+    await check("a selected time zone before 006 returns 503 and clearing it permits the same-key retry", async () => {
+      const payload = fixtures.make("selected time zone before 006", { clientTimeZone, discoverySource: "" });
+      await assertUnavailable(payload, "Time zone saving is temporarily unavailable. Clear your time zone to send the enquiry, or try again later.");
+      await assertBlankOptions({ ...payload, clientTimeZone: "" });
+    });
+  } else if (phase === "before-007") {
+    await check("the selected time zone persists after 006 with discovery blank", () => assertSavedZone(
+      fixtures.make("selected time zone after 006", { clientTimeZone, discoverySource: "" }),
+    ));
+    await check("a selected discovery source before 007 returns 503 and the cleared retry retains the time zone", async () => {
+      const payload = fixtures.make("selected discovery before 007", { clientTimeZone, discoverySource });
+      await assertUnavailable(payload, "We couldn't save your answer about how you heard about NutriSculpt. Clear that answer to send the enquiry, or try again later.");
+      await assertSavedZone({ ...payload, discoverySource: "" });
+    });
+  } else if (phase === "after-007") {
+    await check("combined Stage 5 values persist through a lost response and appear once in private admin", async () => {
+      const expected = {
+        clientTimeZone,
+        discoverySource,
+        source: "entry:calculator-bmi",
+        selectedServiceCategory: "strength-fitness-performance",
+      };
+      const matches = (record) => Object.entries(expected).every(([field, value]) => record?.[field] === value);
+      const payload = fixtures.make("combined Stage 5 values", expected);
+      const webhookBefore = api.webhookCalls();
+      // Discard the first HTTP response and recover the persisted ID independently.
+      await api.submit(payload);
+      const beforeRetry = await readState(sql, fixtures, payload);
+      expectLifecycle("first submission creates exactly one enquiry", beforeRetry.enquiries.length, 1);
+      const [{ id }] = beforeRetry.enquiries;
+
+      const replay = await api.submit(payload);
+      expectLifecycle("same-key retry returns the first enquiry ID", assertAccepted(replay) === id, true);
+      expectLifecycle("same-key retry skips forwarding", replay.body.data === "", true);
+      const { enquiries, key, fingerprint } = await assertPersisted(sql, fixtures, payload, id);
+      expectLifecycle("retry preserves one enquiry and its protection rows", isDeepStrictEqual({ enquiries, key, fingerprint }, beforeRetry), true);
+      expectLifecycle("combined submission forwards once", api.webhookCalls() - webhookBefore, 1);
+      const forwarded = api.webhookBodies().at(-1);
+      expectLifecycle("forwarding omits time zone and discovery", !Object.hasOwn(forwarded, "clientTimeZone") &&
+        !Object.hasOwn(forwarded, "discoverySource"), true);
+
+      const [stored] = await sql`
+        SELECT client_time_zone AS "clientTimeZone", discovery_source AS "discoverySource", source,
+               selected_service_category AS "selectedServiceCategory"
+        FROM public.enquiries WHERE id = ${id} AND email = ${fixtureEmail(payload)}
+      `;
+      expectLifecycle("PostgreSQL retains all four distinct values", matches(stored), true);
+      const { enquiry } = await admin({ id });
+      expectLifecycle("admin detail returns all four distinct values", enquiry?.id === id && matches(enquiry), true);
+      const list = await admin({ search: fixtureEmail(payload) });
+      expectLifecycle("admin list returns exactly one matching enquiry", list.total === 1 && list.items?.length === 1, true);
+      expectLifecycle("the listed enquiry retains all four values", list.items[0]?.id === id && matches(list.items[0]), true);
+    });
+
+    await check("admin retrieves an older-shaped enquiry with both options omitted", async () => {
+      const payload = fixtures.make("older enquiry without optional fields", { source: "homepage" });
+      const id = `03b3-${fixtures.runId}-older`;
+      const recordedAt = "2025-12-31T18:30:00.000Z";
+      // Seed only pre-006 columns. Cleanup tracks the current run's synthetic name.
+      const [stored] = await sql`
+        INSERT INTO public.enquiries (id, full_name, email, source, submitted_at, created_at, updated_at)
+        VALUES (${id}, ${payload.fullName}, ${fixtureEmail(payload)}, ${payload.source},
+          ${recordedAt}::timestamptz, ${recordedAt}::timestamptz, ${recordedAt}::timestamptz)
+        RETURNING client_time_zone, discovery_source
+      `;
+      expectLifecycle("older-shaped enquiry has NULL in both new columns", stored?.client_time_zone === null &&
+        stored.discovery_source === null, true);
+      const { enquiry } = await admin({ id });
+      expectLifecycle("admin detail preserves the older enquiry's source and timestamp", enquiry?.id === id &&
+        enquiry.source === payload.source && enquiry.submittedAt === recordedAt, true);
+      expectLifecycle("admin detail omits both absent options", !Object.hasOwn(enquiry, "clientTimeZone") &&
+        !Object.hasOwn(enquiry, "discoverySource"), true);
+    });
+  } else {
+    throw new TestTargetError("Unknown Stage 5 verification phase.");
+  }
+}
+
 async function assertDuplicate(sql, api, payload, fingerprint) {
   const before = await clock(sql);
   const response = await api.submit(payload);

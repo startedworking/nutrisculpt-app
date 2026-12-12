@@ -122,7 +122,7 @@ export default async function ServiceCategory({ params, searchParams }) {
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
           <FontAwesomeIcon icon={Icon} size="lg" aria-hidden="true" />
         </div>
-        <h1 className="text-2xl font-bold leading-tight text-gray-900 dark:text-white sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight text-gray-900 [overflow-wrap:anywhere] dark:text-white sm:text-3xl">
           {category.title}
         </h1>
       </div>

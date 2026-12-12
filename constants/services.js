@@ -16,7 +16,7 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Personalized strength training and goal-focused programming.",
     detail:
-      "I’ll help you build a routine around what you want to do, the time you have and the equipment you can use. We’ll work on technique and adjust the challenge as you get more comfortable with the exercises.",
+      "If your goal is your first pull-up, I’d like to know why you picked it. Then we’ll try a version you can control today. I’ll show you how to tell when you’re ready to use a little less help.",
     areas: [
       {
         title: "Strength & Resistance Training",
@@ -44,7 +44,7 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Individualized exercise support for health considerations, complementary to medical care.",
     detail:
-      "I choose exercises and set the pace based on what you can do now, how your symptoms respond and how much activity you can manage. I take into account guidance from your healthcare team and discuss whether screening or medical clearance is needed before you start.",
+      "I’ll ask how you feel on an ordinary day and what changes on a difficult one. We’ll use that to decide how much to do and when to adjust. I’ll take guidance from your healthcare team into account and discuss whether screening or medical clearance is needed before you start.",
     areasHeading: "Who I can help",
     areasNote:
       "I also offer age-appropriate exercise for children and teens to practise movement skills and develop an exercise habit. A parent or guardian can get in touch to discuss coaching options.",
@@ -75,7 +75,7 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Move better and stand taller with posture, mobility, and movement support.",
     detail:
-      "I’ll ask which movements you want to practise. We’ll find a starting point that feels manageable and use exercises that relate to your daily life, whether that means reaching overhead, bending to pick something up or getting down to the floor.",
+      "If getting up from the floor feels difficult, I’ll ask which part gives you trouble. Is it getting onto one knee, pushing yourself up or finding your balance? We can practise that part together at a pace that feels manageable.",
     areas: [
       {
         title: "Mobility & Postural Awareness",
@@ -103,7 +103,7 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Strength and conditioning for athletic performance goals.",
     detail:
-      "I’ll look at what your sport asks of you and how you already train. We’ll choose gym work, conditioning or drills based on your priorities and fit the sessions around practice, competition and recovery.",
+      "If you play on Sundays, I want to know how your legs feel on Monday. We’ll plan strength work and conditioning around your sport, practice sessions and recovery so you have time for the game you love.",
     areas: [
       {
         title: "Athletic Strength & Power",
@@ -131,7 +131,7 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Learn to train with confidence — technique, programming, and independence.",
     detail:
-      "I offer a three-to-six-month coaching programme for people who want to train independently. We’ll set the pace around your experience and what you feel ready to practise on your own. You can also build the same skills through ongoing one-to-one coaching.",
+      "Over three to six months, we’ll practise the decisions you’ll make when I’m not there. What if the machine you wanted is taken? How do you know when to add weight? You’ll plan sessions and talk me through your choices. We can also work on these skills during ongoing one-to-one coaching.",
     areas: [
       {
         title: "Exercise Fundamentals & Technique",

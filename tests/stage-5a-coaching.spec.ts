@@ -9,6 +9,14 @@ const categories = [
   ["fitness-education-independence", "Fitness Education & Independent Training"],
 ] as const;
 
+const serviceIntroductions: Record<(typeof categories)[number][0], RegExp> = {
+  "strength-fitness-performance": /why you picked it/i,
+  "metabolic-bone-health": /what changes on a difficult one/i,
+  "pain-posture-movement": /which part gives you trouble/i,
+  "functional-fitness-life-stages": /how your legs feel on Monday/i,
+  "fitness-education-independence": /what if the machine you wanted is taken/i,
+};
+
 const firstCall = "Your first call is free for every service. We’ll talk about what you’d like help with and which coaching option might suit you. We’ll agree on any next steps and fees before you decide to go ahead.";
 const enquiryLink = { name: "Connect to an Expert", exact: true };
 
@@ -136,6 +144,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL("/#approach");
     await expect(approach.getByRole("heading", { level: 2 })).toBeVisible();
+    await expect(coach).toContainText(/English and Hindi/i);
+    await expect(coach).toContainText(/South Mumbai/i);
+    await expect(coach.getByText(/training for nine years and coaching for four/i)).toBeVisible();
+    await expect(coach.getByText(/back to the research/i)).toBeVisible();
+    await expect(approach).toContainText(/joy in being able to move/i);
     await expect(approach).toContainText(/people close to me struggle with everyday movement/i);
     await expect(approach).toContainText(/keep training on your own/i);
 
@@ -186,6 +199,7 @@ for (const theme of ["light", "dark"] as const) {
         const detail = page.getByRole("main");
         await expect(detail).toHaveCount(1);
         await expect(detail.getByRole("heading", { level: 1 })).toHaveText(title);
+        await expect(detail.getByText(serviceIntroductions[slug])).toBeVisible();
         const action = detail.getByRole("region", { name: "Ready to Work Toward Your Goals?" });
         const cta = action.getByRole("link", enquiryLink);
         await expect(action.getByText(firstCall, { exact: true })).toBeVisible();

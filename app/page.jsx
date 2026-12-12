@@ -42,9 +42,9 @@ const audiences = [
 
 const journey = [
   ["Start with a free call", "We’ll talk about what you’d like help with and agree on any next steps and fees before you decide to go ahead."],
-  ["Get to know your starting point", "If we work together, we may talk through your goals and habits and do a fitness assessment that suits you."],
-  ["Make a plan that fits", "We can build a plan around what you want to do, your current ability, your schedule and the equipment you have."],
-  ["Review and adjust together", "We can check your progress against one-, three- and six-month goals and adjust the plan as you go."],
+  ["Get to know your starting point", "I’ll ask what you enjoy, what’s got in the way before and how much time you really have. We’ll use your assessment to decide where to begin."],
+  ["Make a plan that fits", "We’ll try the movements together and find versions that work for you. If something doesn’t feel right, tell me. That helps me coach you better."],
+  ["Review and adjust together", "We’ll revisit your one-, three- and six-month goals. I’ll also ask what feels easier in your day and which exercises you actually look forward to."],
 ];
 
 const formats = [
@@ -146,8 +146,11 @@ function MeetYourCoach({ photo }) {
           <h2 id="coach-title" className={heading}>Meet Your Coach</h2>
           <p className="mt-3 text-lg font-semibold text-blue-800 dark:text-blue-300">Ankit Yadav · Health &amp; Wellness Coach | Exercise Professional.</p>
           {photo && <HomepageMedia photo={photo} sizes="(min-width: 1024px) 40vw, 100vw" className="mt-5 aspect-[4/3] max-w-md rounded-2xl bg-slate-100 dark:bg-slate-900" />}
-          <p className={`mt-5 max-w-prose ${body}`}>I help people get stronger for everyday life, return to exercise or learn how to train on their own. I’ve coached 50+ clients one to one in four years of professional coaching, including two years working with special populations.</p>
-          <p className={`mt-3 max-w-prose ${body}`}>I coach in English and Hindi.</p>
+          <p className="mt-5 max-w-prose text-xl font-medium leading-snug text-slate-950 dark:text-white">What’s something you’d love to be able to do again? Or try for the very first time?</p>
+          <p className={`mt-3 max-w-prose ${body}`}>Maybe it’s getting up from the floor after playing with your kids. Maybe it’s going for a run again. That’s where I’d like us to start.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I’ve been training for nine years and coaching for four. I’ve worked one to one with 50+ clients and spent two of those four years coaching people with specific health or movement needs.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I still learn from the people I coach. Sometimes a question you ask me during a session sends me back to the research.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I coach in English and Hindi, online and in person in South Mumbai.</p>
           <Link href="#approach" className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-blue-800 underline underline-offset-4 dark:text-blue-300 ${focus}`}>
             Read about my approach
             <FontAwesomeIcon icon={faArrowRight} className="h-3 w-3" aria-hidden="true" />
@@ -230,9 +233,11 @@ export default async function Home({ searchParams }) {
       <section id="approach" aria-labelledby="approach-title" className="scroll-mt-24 bg-slate-900 py-14 text-white dark:bg-slate-800 sm:py-20">
         <div className={`${container} grid items-center gap-8 lg:grid-cols-[1fr_0.9fr] lg:gap-16`}>
           <div>
-            <h2 id="approach-title" className="text-3xl font-bold tracking-tight sm:text-4xl">The NutriSculpt Approach</h2>
-            <p className="mt-5 max-w-prose leading-relaxed text-slate-200">Seeing people close to me struggle with everyday movement shaped how I think about fitness. I began paying more attention to what strength makes possible, like carrying groceries, climbing stairs or getting up from the floor.</p>
-            <p className="mt-4 max-w-prose leading-relaxed text-slate-200">I want to help you build the strength and confidence to do the things that matter to you. We’ll practise exercises that fit your life, and I’ll explain why we’re doing them and when to adjust them, so you know how to keep training on your own.</p>
+            <h2 id="approach-title" className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">The NutriSculpt Approach</h2>
+            <p className="mt-5 max-w-prose leading-relaxed text-slate-200">I’ve watched people close to me struggle with everyday movement. I’ve also seen how much the people who love them worry, even when they don’t say it out loud.</p>
+            <p className="mt-5 max-w-prose border-l-2 border-blue-300 pl-4 text-xl font-medium leading-snug text-white sm:text-2xl">There’s a joy in being able to move without thinking twice about it.</p>
+            <p className="mt-4 max-w-prose leading-relaxed text-slate-200">When someone tells me, “I want to enjoy my life,” I get it. So do I. I want to enjoy a meal with my family and have the energy to go for a walk with them afterwards. Both matter to me.</p>
+            <p className="mt-4 max-w-prose leading-relaxed text-slate-200">That’s why I started NutriSculpt. I’ll explain what we’re working on, why I chose an exercise for you and how to change it, so you feel confident enough to keep training on your own.</p>
             <p className="mt-4 text-sm font-semibold text-blue-200">Ankit Yadav</p>
           </div>
           <HomepageMedia photo={APPROACH_PHOTO} sizes="(min-width: 1280px) 545px, (min-width: 1024px) 45vw, calc(100vw - 2rem)" className="aspect-[16/10] rounded-2xl bg-slate-950" />
@@ -241,7 +246,7 @@ export default async function Home({ searchParams }) {
 
       <section id="fitness-journey" aria-labelledby="journey-title" className="bg-blue-50 py-14 dark:bg-slate-900 sm:py-20">
         <div className={container}>
-          <h2 id="journey-title" className={heading}>Your Journey with NutriSculpt</h2>
+          <h2 id="journey-title" className={`${heading} [overflow-wrap:anywhere]`}>Your Journey with NutriSculpt</h2>
           <p className={`mt-4 max-w-prose ${body}`}>The Snapshot is optional. If you decide to work with me after our call, we’ll agree on what your coaching will include.</p>
           <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {journey.map(([title, detail], index) => (

@@ -264,6 +264,14 @@ function assertIndex(index, name, column) {
   }
 }
 
+async function assertBaseSchema(sql, columns) {
+  assertColumns("enquiries", columns, {
+    ...BASE_TYPES, deleted_at: "timestamp with time zone",
+  }, BASE_NULLABLE);
+  assertPrimaryKey(await getConstraints(sql, "enquiries"), "enquiries", "id");
+  assertIndex(await getIndex(sql, "enquiries", "enquiries_deleted_at_idx"), "enquiries_deleted_at_idx", "deleted_at");
+}
+
 async function applyMigrations(sql, files) {
   const statements = [];
   for (const file of files) {
@@ -295,11 +303,7 @@ export async function ensureBaseSchema(sql) {
     if (!columns.has("deleted_at") || !index) migrations.push("002_add_deleted_at.sql");
   }
   if (migrations.length > 0) await applyMigrations(sql, migrations);
-  assertColumns("enquiries", await getColumns(sql, "enquiries"), {
-    ...BASE_TYPES, deleted_at: "timestamp with time zone",
-  }, BASE_NULLABLE);
-  assertPrimaryKey(await getConstraints(sql, "enquiries"), "enquiries", "id");
-  assertIndex(await getIndex(sql, "enquiries", "enquiries_deleted_at_idx"), "enquiries_deleted_at_idx", "deleted_at");
+  await assertBaseSchema(sql, await getColumns(sql, "enquiries"));
 }
 
 export async function inspectProtectionSchema(sql) {
@@ -396,6 +400,69 @@ export async function inspectConsultationSchema(sql) {
     throw new TestTargetError("Migration 005 does not match the expected nullable date, optional time and validated constraint.");
   }
   return "ready";
+}
+
+const STAGE_5_PHASES = {
+  "before-006": { timeZone: "absent", discovery: "absent" },
+  "before-007": { timeZone: "ready", discovery: "absent" },
+  "after-007": { timeZone: "ready", discovery: "ready" },
+};
+
+const TIME_ZONE_CHECK = {
+  migration: "006",
+  column: "client_time_zone",
+  name: "enquiries_client_time_zone_length",
+  predicate: "client_time_zone IS NULL OR (char_length(client_time_zone) >= 1 AND char_length(client_time_zone) <= 64)",
+};
+
+const DISCOVERY_CHECK = {
+  migration: "007",
+  column: "discovery_source",
+  name: "enquiries_discovery_source_allowed",
+  predicate: "discovery_source IS NULL OR discovery_source = ANY (ARRAY['instagram'::text, 'youtube'::text, 'web-search'::text, 'recommendation'::text, 'other-social'::text, 'other'::text])",
+};
+
+function compactPredicate(expression) {
+  // Ignore the catalog's display formatting while preserving quoted values exactly.
+  return expression?.replace(/'(?:[^']|'')*'|[\s()]+/g, (part) => part.startsWith("'") ? part : "");
+}
+
+async function inspectStage5Column(sql, columns, { migration, column, name, predicate }) {
+  const constraints = await sql`
+    SELECT c.conname AS name, c.contype AS type, c.convalidated AS validated,
+           c.connoinherit AS no_inherit, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiries')
+      AND (c.conname = ${name} OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey) AND a.attname = ${column}
+      ))
+  `;
+  if (!columns.has(column) && constraints.length === 0) return "absent";
+  assertColumns("enquiries", columns, { [column]: "text" }, new Set([column]));
+  const [constraint] = constraints;
+  if (columns.get(column).default_value !== null || constraints.length !== 1 ||
+      constraint?.name !== name || constraint.type !== "c" || !constraint.validated || constraint.no_inherit ||
+      compactPredicate(constraint.expression) !== compactPredicate(predicate)) {
+    throw new TestTargetError(`Migration ${migration} differs from the expected nullable column and validated check constraint.`);
+  }
+  return "ready";
+}
+
+export async function assertStage5Schema(sql, phase) {
+  assertVerified(sql);
+  if (!Object.hasOwn(STAGE_5_PHASES, phase)) throw new TestTargetError("Choose a recognized Stage 5 schema phase.");
+  const expected = STAGE_5_PHASES[phase];
+  const columns = await getColumns(sql, "enquiries");
+  await assertBaseSchema(sql, columns);
+  if (await inspectProtectionSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 003.");
+  await inspectSnapshotSchema(sql);
+  if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 005.");
+  const timeZone = await inspectStage5Column(sql, columns, TIME_ZONE_CHECK);
+  const discovery = await inspectStage5Column(sql, columns, DISCOVERY_CHECK);
+  if (timeZone !== expected.timeZone || discovery !== expected.discovery) {
+    throw new TestTargetError(`Stage 5 phase ${phase} requires migration 006 ${expected.timeZone} and migration 007 ${expected.discovery}. Found 006 ${timeZone} and 007 ${discovery}.`);
+  }
 }
 
 export async function applyConsultationSchema(sql) {
