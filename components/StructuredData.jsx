@@ -1,47 +1,36 @@
-export default function StructuredData({ type = "calculator", name, description, url }) {
-  const structuredData = {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": name,
-    "description": description,
-    "url": url,
-    "applicationCategory": "HealthApplication",
-    "operatingSystem": "Any",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    },
-    "author": {
-      "@type": "Organization",
-      "name": "NutriSculpt",
-      "url": "https://nutrisculpt.vercel.app"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": "NutriSculpt",
-      "url": "https://nutrisculpt.vercel.app"
-    }
-  };
+import { BRAND } from "@/constants";
+import { FOUNDER, HOME_DESCRIPTION, SITE_URL } from "@/lib/public-metadata";
 
-  if (type === "calculator") {
-    structuredData["@type"] = "WebApplication";
-    structuredData.applicationSubCategory = "Calculator";
-  } else if (type === "website") {
-    structuredData["@type"] = "WebSite";
-    structuredData.potentialAction = {
-      "@type": "SearchAction",
-      "target": "https://nutrisculpt.vercel.app/search?q={search_term_string}",
-      "query-input": "required name=search_term_string"
-    };
-  }
+export default function StructuredData({ calculator }) {
+  const entity = calculator
+    ? {
+        "@type": "WebApplication",
+        name: calculator.title,
+        description: calculator.description,
+        url: calculator.openGraph.url,
+        applicationCategory: "HealthApplication",
+        applicationSubCategory: "Calculator",
+        operatingSystem: "Any",
+        isAccessibleForFree: true,
+      }
+    : {
+        "@type": "WebSite",
+        name: BRAND,
+        description: HOME_DESCRIPTION,
+        url: SITE_URL,
+        author: { "@type": "Person", name: FOUNDER },
+      };
+
+  const data = {
+    "@context": "https://schema.org",
+    ...entity,
+    publisher: { "@type": "Organization", name: BRAND, url: SITE_URL },
+  };
 
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(structuredData),
-      }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, "\\u003c") }}
     />
   );
 }

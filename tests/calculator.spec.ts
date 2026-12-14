@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
-  calculatorImage, calculatorShareButton, closeCalculatorShare, downloadCalculatorPreview,
-  openCalculatorShare, selectCalculatorResults,
+  calculatorShareButton, closeCalculatorShare, downloadCalculatorPreview,
+  openCalculatorShare, selectCalculatorResults, waitForCalculatorPreview,
 } from "./fixtures/calculator-sharing";
 
 const confirmAdult = (page) => page.getByLabel("I am 20 years of age or older.");
@@ -33,8 +33,9 @@ test.describe("NutriSculpt calculator interactions and PNG export", () => {
     await bmiMeasurements(page);
     await confirmAdult(page).check();
     const dialog = await openCalculatorShare(page);
-    await expect(calculatorImage(dialog)).toHaveAttribute("alt", /Body Mass Index/);
-    await expect(calculatorImage(dialog)).not.toHaveAttribute("alt", /26\.1|Overweight/);
+    const preview = await waitForCalculatorPreview(dialog);
+    await expect(preview).toHaveAttribute("alt", /Body Mass Index/);
+    await expect(preview).not.toHaveAttribute("alt", /26\.1|Overweight/);
     await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeEnabled();
   });
 
@@ -50,6 +51,10 @@ test.describe("NutriSculpt calculator interactions and PNG export", () => {
     await expect(calculatorShareButton(page)).toBeFocused();
     dialog = await openCalculatorShare(page);
     await expect(dialog.getByRole("radio", { name: /Share calculator/ })).toBeChecked();
+    // Reopening starts a fresh PNG encode. Only the new neutral image can be downloadable.
+    const preview = await waitForCalculatorPreview(dialog);
+    await expect(preview).toHaveAttribute("alt", /^NutriSculpt · Body Mass Index\. See how body mass index relates weight to height/);
+    await expect(preview).not.toHaveAttribute("alt", /26\.1|Overweight/);
     await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
   });
 

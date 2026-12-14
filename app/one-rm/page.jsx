@@ -1,7 +1,8 @@
 
 "use client";
 
-import React, { useState, useMemo } from "react";
+import ReadableSelect from "@/components/atoms/ReadableSelect";
+import React, { useState, useMemo, useLayoutEffect } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { faDumbbell } from "@fortawesome/free-solid-svg-icons";
 import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
@@ -38,12 +39,12 @@ import {
 // They describe what is often achievable, not what a given person will achieve.
 // The same relative load does not guarantee a fixed training outcome.
 const TRAINING_PERCENTAGES = [
-  { percentage: 50, reps: "20–30+", purpose: "Endurance / technique", color: "text-green-600 dark:text-green-400" },
-  { percentage: 60, reps: "15–22", purpose: "Muscular Endurance", color: "text-emerald-600 dark:text-emerald-400" },
-  { percentage: 70, reps: "11–16", purpose: "Hypertrophy range", color: "text-blue-600 dark:text-blue-400" },
-  { percentage: 80, reps: "8–11", purpose: "Strength", color: "text-purple-600 dark:text-purple-400" },
-  { percentage: 90, reps: "4–6", purpose: "Maximal strength", color: "text-orange-600 dark:text-orange-400" },
-  { percentage: 95, reps: "2–3", purpose: "Maximal strength", color: "text-red-600 dark:text-red-400" },
+  { percentage: 50, reps: "20–30+", purpose: "Endurance / technique", color: "text-green-700 dark:text-green-300" },
+  { percentage: 60, reps: "15–22", purpose: "Muscular Endurance", color: "text-emerald-700 dark:text-emerald-300" },
+  { percentage: 70, reps: "11–16", purpose: "Hypertrophy range", color: "text-blue-700 dark:text-blue-300" },
+  { percentage: 80, reps: "8–11", purpose: "Strength", color: "text-purple-700 dark:text-purple-300" },
+  { percentage: 90, reps: "4–6", purpose: "Maximal strength", color: "text-orange-700 dark:text-orange-300" },
+  { percentage: 95, reps: "2–3", purpose: "Maximal strength", color: "text-red-700 dark:text-red-300" },
 ];
 
 const EXERCISE_CATEGORIES = [...ONE_RM_EXERCISE_LABELS, "Other"];
@@ -90,6 +91,17 @@ export default function OneRMCalculator() {
       setWeight({ kg: lbToKg(parsed), lb: parsed });
     }
   };
+
+  // The native picker is usable while the client bundle loads. Adopt the live
+  // DOM values once, before the first React update can replace early input.
+  useLayoutEffect(() => {
+    const picker = document.getElementById("one-rm-exercise");
+    const load = document.getElementById("one-rm-weight");
+    const count = document.getElementById("one-rm-reps");
+    if (picker.value) setExercise(picker.value);
+    if (load.value) handleWeightChange(load.value, "kg");
+    if (count.value) setReps(parseFiniteNumber(count.value));
+  }, []);
 
   const exerciseName = exercise === "Other" ? validateCustomExerciseName(customExercise) : exercise;
 
@@ -183,10 +195,10 @@ export default function OneRMCalculator() {
   );
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
@@ -200,8 +212,8 @@ export default function OneRMCalculator() {
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
         className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
@@ -214,11 +226,11 @@ export default function OneRMCalculator() {
           {/* Exercise Selection */}
           <div>
             <label htmlFor="one-rm-exercise" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-              Exercise <span className="text-xs font-normal text-gray-400">(optional)</span>
+              Exercise <span className="text-xs font-normal text-gray-600 dark:text-gray-300">(optional)</span>
             </label>
-            <select
+            <ReadableSelect
               id="one-rm-exercise"
-              value={exercise}
+              defaultValue=""
               onChange={(e) => {
                 const value = e.target.value;
                 setExercise(value);
@@ -233,7 +245,7 @@ export default function OneRMCalculator() {
                   {ex}
                 </option>
               ))}
-            </select>
+            </ReadableSelect>
             {exercise === "Other" && (
               <div className="mt-2">
                 <label
@@ -258,7 +270,7 @@ export default function OneRMCalculator() {
                   maxLength={ONE_RM_EXERCISE_NAME_LIMIT}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 />
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
                   {customExercise.length}/{ONE_RM_EXERCISE_NAME_LIMIT} characters
                 </p>
               </div>
@@ -267,6 +279,8 @@ export default function OneRMCalculator() {
 
           {/* Weight Input */}
           <InputField
+            id="one-rm-weight"
+            error={weightTouched && !weightValid ? "Enter a weight greater than 0." : undefined}
             label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
             value={unitSystem === "metric" ? (weight.kg == null ? "" : round(weight.kg, 1)) : (weight.lb == null ? "" : weight.lb)}
             onChange={(value) =>
@@ -283,6 +297,9 @@ export default function OneRMCalculator() {
 
           {/* Reps Input */}
           <InputField
+            id="one-rm-reps"
+            error={repsTouched && !repsValid ? "Enter a whole repetition count between 1 and 15." :
+              repsValid && policy.level === "unsupported" ? policy.note : undefined}
             label="Reps Performed"
             value={reps == null ? "" : reps}
             onChange={(value) => setReps(parseFiniteNumber(value))}
@@ -307,22 +324,6 @@ export default function OneRMCalculator() {
           </ul>
           <p className="mt-1">No bodyweight is added automatically.</p>
         </div>
-
-        {weightTouched && !weightValid && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-            Enter a weight greater than 0.
-          </p>
-        )}
-        {repsTouched && !repsValid && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-            Enter a whole repetition count between 1 and 15.
-          </p>
-        )}
-        {repsValid && policy.level === "unsupported" && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-            {policy.note}
-          </p>
-        )}
 
         {/* Disclaimer */}
         <div className="mt-6">
@@ -370,7 +371,7 @@ export default function OneRMCalculator() {
             </div>
 
             <h3 className="mb-3 mt-5 text-base font-semibold">Equation Comparison</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+            <div className="flex flex-wrap gap-2 sm:gap-3 [&>div]:min-w-min [&>div]:max-w-full [&>div]:grow [&>div]:basis-[45%] sm:[&>div]:basis-[30%]">
               {Object.entries(oneRMResults.equations).map(([id, result]) => (
                 <ResultMetric
                   key={id}
@@ -460,15 +461,15 @@ export default function OneRMCalculator() {
       {/* Training Percentages */}
       {oneRMResults && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.6 }}
           className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
-          <h3 className="mb-2 text-center text-lg font-semibold">
+          <h2 className="mb-2 text-center text-lg font-semibold">
             Training Weight Percentages
-          </h3>
-          <p className="mb-6 text-center text-xs text-gray-500 dark:text-gray-400">
+          </h2>
+          <p className="mb-6 text-center text-xs text-gray-600 dark:text-gray-300">
             Loads are calculated from the primary (Brzycki) estimate. Repetition
             ranges are approximate population means, not guarantees; the same
             relative load does not guarantee a fixed number of repetitions and
@@ -479,9 +480,9 @@ export default function OneRMCalculator() {
             {trainingWeights.map(({ percentage, reps: repRange, purpose, color, weight }) => (
               <div
                 key={percentage}
-                className="flex items-center justify-between rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50"
               >
-                <div className="flex items-center space-x-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <div className="text-center">
                     <div className={`text-lg font-bold ${color}`}>
                       {percentage}%
@@ -494,7 +495,7 @@ export default function OneRMCalculator() {
                     </div>
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="ml-auto text-right">
                   <div className="text-xl font-bold">
                     {unitSystem === "metric" ? weight.kg : weight.lb}
                     <span className="text-sm font-normal ml-1">
@@ -508,14 +509,14 @@ export default function OneRMCalculator() {
 
           {/* Custom training load */}
           <div className="mt-6 rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
-            <h4 className="mb-1 text-center font-semibold">
+            <h3 className="mb-1 text-center font-semibold">
               Calculate a Custom Training Load
-            </h4>
-            <p className="mb-3 text-center text-xs text-gray-500 dark:text-gray-400">
+            </h3>
+            <p className="mb-3 text-center text-xs text-gray-600 dark:text-gray-300">
               Choose a percentage of your estimated 1RM. 70% is an initial
               calculator setting, not a recommended training intensity.
             </p>
-            <div className={`${numericInputs.scope} flex items-center justify-center gap-4`}>
+            <div className={`${numericInputs.scope} flex flex-wrap items-center justify-center gap-4`}>
               <input
                 type="range"
                 min="30"
@@ -523,7 +524,7 @@ export default function OneRMCalculator() {
                 step="1"
                 value={customPctValid ? customPct : 70}
                 onChange={(e) => setCustomPct(parseInt(e.target.value, 10))}
-                className="w-full max-w-xs accent-blue-600"
+                className="min-w-[7rem] max-w-xs flex-1 accent-blue-600"
                 aria-label="Custom training percentage"
               />
               <input
@@ -534,12 +535,14 @@ export default function OneRMCalculator() {
                 step="1"
                 value={Number.isFinite(customPct) ? customPct : ""}
                 onChange={(e) => setCustomPct(parseFiniteNumber(e.target.value))}
-                className="w-20 rounded-lg border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+                className="w-20 min-w-[5ch] rounded-lg border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 aria-label="Custom training percentage value"
+                aria-invalid={!customPctValid || undefined}
+                aria-describedby={!customPctValid ? "percentage-error" : undefined}
               />
             </div>
             {!customPctValid && (
-              <p className="mt-2 text-center text-xs text-red-600 dark:text-red-400">
+              <p id="percentage-error" className="mt-2 text-center text-xs text-red-700 dark:text-red-300">
                 Enter a percentage between 30 and 100.
               </p>
             )}
@@ -551,7 +554,7 @@ export default function OneRMCalculator() {
                     {unitSystem === "metric" ? "kg" : "lbs"}
                   </span>
                 </p>
-                <p className="text-center text-xs text-gray-500 dark:text-gray-400">
+                <p className="text-center text-xs text-gray-600 dark:text-gray-300">
                   Calculated load based on an estimated maximum, not a prescribed
                   training weight.
                 </p>
@@ -569,7 +572,7 @@ export default function OneRMCalculator() {
             )}
           </div>
 
-          <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-4 text-xs text-gray-600 dark:text-gray-300">
             Loads are a percentage of an estimated 1RM. Actual repetitions you can complete vary
             with exercise, fatigue, technique and individual physiology. Hypertrophy can occur
             across a wide range of loads, and no single percentage is required for it.
@@ -579,19 +582,19 @@ export default function OneRMCalculator() {
 
       {/* Tips Section */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.8 }}
         className="mt-8 rounded-xl bg-gradient-to-r from-orange-50 to-red-50 p-6 dark:from-orange-900/20 dark:to-red-900/20"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">
+        <h2 className="mb-4 text-lg font-semibold text-center">
           💪 Training Tips
-        </h3>
+        </h2>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
           <div className="space-y-2">
-            <h4 className="font-medium text-blue-600 dark:text-blue-400">
+            <h3 className="font-medium text-blue-600 dark:text-blue-400">
               For Strength:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Focus on 80-95% 1RM range</li>
               <li>• 3-6 reps per set</li>
@@ -600,9 +603,9 @@ export default function OneRMCalculator() {
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-purple-600 dark:text-purple-400">
+            <h3 className="font-medium text-purple-600 dark:text-purple-400">
               For Hypertrophy:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Train at 65-80% 1RM</li>
               <li>• 8-15 reps per set</li>

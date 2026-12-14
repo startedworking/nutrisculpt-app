@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import Header from "@/components/atoms/Header";
 import Footer from "@/components/atoms/Footer";
 import { clearSnapshotHandoff } from "@/lib/snapshot-attachment-handoff";
@@ -14,8 +14,8 @@ const LEGAL_LINKS = [
 
 const SiteLayout = ({ children, publicContent }) => {
   const [darkMode, setDarkMode] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   useEffect(() => {
     if (pathname !== "/expert-connect") clearSnapshotHandoff();
@@ -23,30 +23,46 @@ const SiteLayout = ({ children, publicContent }) => {
     return () => window.removeEventListener("pagehide", clearSnapshotHandoff);
   }, [pathname]);
 
-  useEffect(() => {
-    const saved = localStorage.getItem("darkMode");
-    if (saved !== null) {
-      setDarkMode(saved === "true");
+  useLayoutEffect(() => {
+    // Admin manages its own theme. Keep the public toggle in sync on client navigation.
+    const root = document.documentElement;
+    let dark = root.classList.contains("dark");
+    try {
+      if (!isAdmin) dark = localStorage.getItem("darkMode") === "true";
+    } catch {
+      // A blocked storage API should leave the current palette usable.
     }
-    setMounted(true);
-  }, []);
+    root.classList.toggle("dark", !isAdmin && dark);
+    setDarkMode(!isAdmin && dark);
+  }, [isAdmin]);
 
   const toggleDarkMode = () => {
-    setDarkMode((v) => {
-      const newValue = !v;
-      localStorage.setItem("darkMode", String(newValue));
-      return newValue;
-    });
+    const dark = document.documentElement.classList.toggle("dark");
+    setDarkMode(dark);
+    try {
+      localStorage.setItem("darkMode", String(dark));
+    } catch {
+      // The choice still applies for this visit.
+    }
   };
 
   const isHomepage = pathname === "/";
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return children;
+  if (isAdmin) return children;
 
   return (
-    <div className={mounted && darkMode ? "dark" : ""}>
+    <div>
       <div className="min-h-screen bg-gray-100 text-gray-800 transition-colors dark:bg-gray-900 dark:text-gray-200">
-        <Header darkMode={mounted && darkMode} toggleDarkMode={toggleDarkMode} />
-        <main>{children}{publicContent}</main>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:inset-x-3 focus:top-3 focus:z-[60] focus:w-fit focus:max-w-[calc(100%-1.5rem)] focus:rounded-lg focus:bg-blue-800 focus:px-4 focus:py-3 focus:font-semibold focus:text-white focus:underline focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-blue-800 dark:focus:bg-blue-200 dark:focus:text-slate-950 dark:focus:outline-blue-200"
+        >
+          Skip to main content
+        </a>
+        <Header key={pathname} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
+        <main id="main-content" tabIndex={-1} className={isHomepage ? "[overflow-wrap:anywhere]" : undefined}>
+          {children}
+          {publicContent}
+        </main>
         {isHomepage ? (
           <Footer />
         ) : (

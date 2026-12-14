@@ -14,11 +14,13 @@ const secondary = `${button} border border-slate-300 bg-white text-slate-800 hov
 const choiceStyle = "flex min-h-11 items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 dark:border-slate-700 dark:has-[:checked]:border-blue-400 dark:has-[:checked]:bg-blue-950/50";
 
 function useImageArtifact(request) {
-  const [completed, setCompleted] = useState(null);
+  const [artifact, setArtifact] = useState(null);
 
   useEffect(() => {
     let active = true;
     let url;
+    // Give a slow export one useful progress update without polling the canvas.
+    const reminder = setTimeout(() => setArtifact({ request, waiting: true }), 450);
     async function prepare() {
       try {
         const { generateCalculatorImage } = await import("@/lib/calculator-image.mjs");
@@ -31,25 +33,28 @@ function useImageArtifact(request) {
         await preview.decode();
         if (!active) return;
         const file = new File([blob], request.model.filename, { type: "image/png" });
-        setCompleted({ request, blob, url, file, canShare: canShareCalculatorImage(file, navigator) });
+        setArtifact({ request, blob, url, file, canShare: canShareCalculatorImage(file, navigator) });
       } catch {
         if (active) {
           if (url) URL.revokeObjectURL(url);
           url = undefined;
-          setCompleted({ request, error: "The image could not be prepared. Try again." });
+          setArtifact({ request, error: "The image could not be prepared. Try again." });
         }
+      } finally {
+        clearTimeout(reminder);
       }
     }
     void prepare();
     return () => {
       active = false;
+      clearTimeout(reminder);
       if (url) URL.revokeObjectURL(url);
     };
   }, [request]);
 
   // Match the request during render so an earlier image cannot remain actionable
   // while React schedules cleanup or the next canvas completes.
-  return completed?.request === request ? completed : null;
+  return artifact?.request === request ? artifact : null;
 }
 
 function SharingSession({ kind, result, unavailableMessage }) {
@@ -70,6 +75,11 @@ function SharingSession({ kind, result, unavailableMessage }) {
   const request = useMemo(() => ({ model, retry }), [model, retry]);
   const artifact = useImageArtifact(request);
   const ready = artifact?.file ? artifact : null;
+  const waitingHint = artifact?.waiting
+    ? result
+      ? " You can change your selection or close this dialog while you wait."
+      : " You can close this dialog while you wait."
+    : "";
   const message = feedback?.request === request ? feedback : null;
   const publicLink = calculatorShareLink(process.env.NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN, kind);
 
@@ -121,7 +131,7 @@ function SharingSession({ kind, result, unavailableMessage }) {
   return (
     <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-6">
       <div className="min-w-0" aria-label="Image preview">
-        <p role="status" className="sr-only">{ready ? "Image preview ready." : !artifact ? "Preparing image preview." : ""}</p>
+        <p role="status" className="sr-only">{ready ? "Image preview ready." : artifact?.error ? "" : `Preparing image preview.${waitingHint}`}</p>
         {ready ? (
           <Image
             src={ready.url}
@@ -139,7 +149,7 @@ function SharingSession({ kind, result, unavailableMessage }) {
                 <button type="button" className={secondary} onClick={() => setRetry((value) => value + 1)}>Try again</button>
               </div>
             ) : (
-              <p aria-hidden="true">Preparing image preview…</p>
+              <p aria-hidden="true">Preparing image preview…{waitingHint}</p>
             )}
           </div>
         )}
@@ -252,7 +262,7 @@ export default function ShareButton({ kind, result, scope, unavailableMessage, c
         ref={dialog} id={id} data-calculator-share aria-labelledby={`${id}-title`}
         onCancel={(event) => { event.preventDefault(); setOpen(false); }}
         onClick={dismissBackdrop}
-        className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 text-left text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain [&:has(:focus-visible)>header]:static rounded-2xl border border-slate-200 bg-white p-0 text-left text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
           <h2 id={`${id}-title`} className="min-w-0 text-lg font-bold leading-snug">Share {title}</h2>

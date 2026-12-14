@@ -11,6 +11,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import ContactSection from "@/components/atoms/ContactUs";
 import HomepageMedia from "@/components/atoms/HomepageMedia";
+import CoachingExample from "@/components/sections/CoachingExample";
 import { APPROACH_PHOTO, HERO_PHOTO, SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
@@ -56,11 +57,16 @@ const formats = [
 
 function HomeHero({ photo }) {
   return (
-    <section id="hero" aria-labelledby="hero-title" className="overflow-hidden bg-gradient-to-br from-white via-white to-blue-50 py-12 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950 sm:py-16 lg:py-20">
+    <section id="hero" aria-labelledby="hero-title" className="bg-gradient-to-br from-white via-white to-blue-50 py-12 dark:from-slate-950 dark:via-slate-950 dark:to-blue-950 sm:py-16 lg:py-20">
       <div className={`${container} grid items-center gap-9 lg:grid-cols-[1.18fr_1fr] lg:gap-12`}>
-        <div>
-          <h1 id="hero-title" className="max-w-3xl text-[clamp(2.65rem,6.3vw,5rem)] font-bold leading-[1.04] tracking-[-0.055em] text-slate-950 dark:text-white">
-            Nourishing Bodies &amp; <span className="text-blue-700 dark:text-blue-300">Sculpting Greatness.</span>
+        <div className="min-w-0">
+          {/* Chromium inserts spaces at the optional word breaks in the heading name. */}
+          <h1 id="hero-title" aria-label="Nourishing Bodies &amp; Sculpting Greatness." className="max-w-3xl text-[clamp(2.65rem,6.3vw,5rem)] font-bold leading-[1.04] tracking-[-0.055em] text-slate-950 dark:text-white">
+            <span className="inline-block max-w-full">Nourish<wbr />ing</span> Bodies &amp;{" "}
+            <span className="text-blue-700 dark:text-blue-300">
+              <span className="inline-block max-w-full">Sculpt<wbr />ing</span>{" "}
+              <span className="inline-block max-w-full">Great<wbr />ness.</span>
+            </span>
           </h1>
           <p className={`mt-6 max-w-lg text-lg sm:text-xl ${body}`}>Personalized exercise coaching for strength, movement, health and long-term fitness.</p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -71,6 +77,9 @@ function HomeHero({ photo }) {
             <Link href={enquiryJourneyHref("/#services", { source: ENQUIRY_ENTRY_POINTS.homeServices })} className={secondary}>Explore Our Services</Link>
           </div>
           <p id="transformation-cta-description" className={`mt-3 text-sm ${body}`}>Get your personalized Fitness &amp; Health Snapshot.</p>
+          <a href="#qualifications" className={`mt-1 flex min-h-11 w-fit max-w-64 items-center rounded text-sm font-semibold text-blue-800 underline underline-offset-4 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200 ${focus}`}>
+            Meet Ankit, your coach
+          </a>
         </div>
         <HomepageMedia photo={photo} sizes="(min-width: 1280px) 525px, (min-width: 1024px) 44vw, calc(100vw - 2rem)" priority className="aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.25]">
           <div aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-600 via-blue-800 to-slate-950">
@@ -90,7 +99,7 @@ function HomeHero({ photo }) {
 
 function SnapshotFeature() {
   return (
-    <section id="fitness-health-snapshot" aria-labelledby="snapshot-title" className="scroll-mt-24 bg-slate-50 py-14 dark:bg-slate-900 sm:py-20">
+    <section id="fitness-health-snapshot" aria-labelledby="snapshot-title" className="bg-slate-50 py-14 dark:bg-slate-900 sm:py-20">
       <div className={`${container} grid items-center gap-9 lg:grid-cols-[1fr_1fr] lg:gap-14`}>
         <div>
           <h2 id="snapshot-title" className={heading}>Discover Your Fitness &amp; Health Snapshot</h2>
@@ -116,9 +125,9 @@ function SnapshotFeature() {
             <p className="text-sm font-semibold text-blue-800 dark:text-blue-300">Illustrative preview</p>
             <p className="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-white">Fitness &amp; Health Snapshot</p>
           </figcaption>
-          <dl className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          <dl className="flex flex-wrap gap-2.5 sm:gap-3">
             {snapshotCategories.map(({ metric, value, unit, icon, tone }) => (
-              <div key={metric} className="min-w-0 rounded-xl border border-slate-200 px-2.5 py-3 dark:border-slate-700 dark:bg-slate-900 sm:p-4">
+              <div key={metric} className="max-w-full grow basis-[calc(50%-0.5rem)] rounded-xl border border-slate-200 px-2.5 py-3 [overflow-wrap:break-word] dark:border-slate-700 dark:bg-slate-900 sm:p-4">
                 <dt className="flex flex-col items-start gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 sm:text-sm">
                   <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${tone}`}>
                     <FontAwesomeIcon icon={icon} className="h-3.5 w-3.5" aria-hidden="true" />
@@ -126,7 +135,7 @@ function SnapshotFeature() {
                   {metric}
                 </dt>
                 <dd className="mt-1.5 text-xl font-bold leading-tight tracking-tight tabular-nums text-slate-950 dark:text-white sm:text-2xl">
-                  {value} <span className="inline-block text-xs font-medium tracking-normal text-slate-600 dark:text-slate-300">{unit}</span>
+                  <span className="whitespace-nowrap">{value}</span>{" "}<span className="inline-block text-xs font-medium tracking-normal text-slate-600 dark:text-slate-300">{unit}</span>
                 </dd>
               </div>
             ))}
@@ -140,7 +149,7 @@ function SnapshotFeature() {
 
 function MeetYourCoach({ photo }) {
   return (
-    <section id="qualifications" aria-labelledby="coach-title" className="scroll-mt-24 bg-white py-14 dark:bg-slate-950 sm:py-20">
+    <section id="qualifications" tabIndex={-1} aria-labelledby="coach-title" className="bg-white py-14 dark:bg-slate-950 sm:py-20">
       <div className={`${container} grid items-start gap-9 lg:grid-cols-2 lg:gap-16`}>
         <div>
           <h2 id="coach-title" className={heading}>Meet Your Coach</h2>
@@ -217,7 +226,7 @@ export default async function Home({ searchParams }) {
         </div>
       </section>
 
-      <section id="services" aria-labelledby="services-title" className="scroll-mt-24 bg-white py-14 dark:bg-slate-950 sm:py-20">
+      <section id="services" aria-labelledby="services-title" className="bg-white py-14 dark:bg-slate-950 sm:py-20">
         <div className={container}>
           <h2 id="services-title" className={heading}>Our Services</h2>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
@@ -230,7 +239,7 @@ export default async function Home({ searchParams }) {
         </div>
       </section>
 
-      <section id="approach" aria-labelledby="approach-title" className="scroll-mt-24 bg-slate-900 py-14 text-white dark:bg-slate-800 sm:py-20">
+      <section id="approach" aria-labelledby="approach-title" className="bg-slate-900 py-14 text-white dark:bg-slate-800 sm:py-20">
         <div className={`${container} grid items-center gap-8 lg:grid-cols-[1fr_0.9fr] lg:gap-16`}>
           <div>
             <h2 id="approach-title" className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">The NutriSculpt Approach</h2>
@@ -257,6 +266,7 @@ export default async function Home({ searchParams }) {
               </li>
             ))}
           </ol>
+          <CoachingExample />
         </div>
       </section>
 

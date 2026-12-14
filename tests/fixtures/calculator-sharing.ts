@@ -12,10 +12,19 @@ export async function openCalculatorShare(page: Page) {
   return dialog;
 }
 
+export async function waitForCalculatorPreview(dialog: Locator) {
+  // Browser PNG encoding can outlast an assertion. A preparation error must fail the check.
+  const preview = calculatorImage(dialog);
+  const error = dialog.getByRole("alert");
+  await preview.or(error).waitFor();
+  await expect(error).toHaveCount(0);
+  await expect(preview).toBeVisible();
+  return preview;
+}
+
 export async function selectCalculatorResults(dialog: Locator) {
   await dialog.getByRole("radio", { name: "Include my results" }).check();
-  await expect(calculatorImage(dialog)).toBeVisible();
-  return calculatorImage(dialog);
+  return waitForCalculatorPreview(dialog);
 }
 
 export async function closeCalculatorShare(dialog: Locator) {

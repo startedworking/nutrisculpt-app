@@ -29,13 +29,17 @@ function Bars({ entries, marker }) {
 }
 
 function Ticks({ axis }) {
+  // Five equally spaced ticks. Stagger the quarter labels when a step
+  // (25% of this chart) cannot fit a centred label beside an end label.
   return (
-    <div aria-hidden="true" className={`relative mt-1 h-6 ${tickText}`}>
+    <div aria-hidden="true" className={`mt-1 flex min-h-6 justify-between [container-type:inline-size] ${tickText}`}>
       {axis.ticks.map((tick, index) => (
-        <span key={tick} className={`absolute flex flex-col ${index === 0 ? "items-start" : index === axis.ticks.length - 1 ? "-translate-x-full items-end" : "-translate-x-1/2 items-center"}`}
-          style={{ left: position(tick, axis.end) }}>
+        <span key={tick} className="flex w-0 flex-col items-center first:items-start last:items-end">
           <span className="h-1 border-l border-slate-400" />
-          {scaleLabel(tick)}
+          <span className="whitespace-nowrap"
+            style={index % 2 ? { marginTop: "clamp(0px, (8ch - 25cqw) * 100, 1lh)" } : undefined}>
+            {scaleLabel(tick)}
+          </span>
         </span>
       ))}
     </div>
@@ -111,8 +115,8 @@ export function WaterVessel({ visual }) {
   return (
     <div data-chart="water" aria-hidden="true" className="my-2 flex w-fit max-w-full shrink-0 flex-col gap-2">
       <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Volume scale ({unit})</span>
-      <div className="flex items-center">
-        <div className="relative h-28 w-20 overflow-hidden rounded-b-2xl rounded-t-sm border-2 border-sky-800 bg-sky-50 dark:border-sky-300 dark:bg-sky-950">
+      <div className="flex">
+        <div className="relative my-2 min-h-28 w-20 overflow-hidden rounded-b-2xl rounded-t-sm border-2 border-sky-800 bg-sky-50 dark:border-sky-300 dark:bg-sky-950">
           <span data-series="volume" className="absolute inset-x-0 bottom-0" style={{
             height: position(volume, axis.end), backgroundColor: CHART_COLORS.water,
           }} />
@@ -121,7 +125,7 @@ export function WaterVessel({ visual }) {
               style={{ bottom: position(tick, axis.end) }} />
           ))}
         </div>
-        <div className={`ml-2 flex h-32 flex-col-reverse justify-between whitespace-nowrap ${tickText}`}>
+        <div className={`ml-2 flex min-h-32 flex-col-reverse justify-between whitespace-nowrap ${tickText}`}>
           {axis.ticks.map((tick) => <span key={tick}>{scaleLabel(tick)}</span>)}
         </div>
       </div>

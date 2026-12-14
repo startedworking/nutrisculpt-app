@@ -219,20 +219,25 @@ test.describe("Hydration Calculator upgrade", () => {
   // 10. Metric/Imperial conversion
   test("Exercise: imperial unit conversion", async ({ page }) => {
     await page.goto("/water-intake");
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Exercise Hydration/ }).click();
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(300);
-
-    await page.getByRole("button", { name: /Imperial/ }).click();
-    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
+    const imperial = page.getByRole("button", { name: /Imperial/ });
+    await imperial.click();
+    await expect(imperial).toHaveAttribute("aria-pressed", "true");
     await page.getByLabel(/Pre-exercise weight \(lbs\)/).fill("165");
     await page.getByLabel(/Post-exercise weight \(lbs\)/).fill("163");
     await page.getByLabel("Exercise duration (minutes)").fill("60");
-    await page.getByLabel("Fluid consumed during exercise (mL)").fill("500");
-    await page.getByLabel("Urine passed during exercise (mL)").fill("0");
+    await page.getByLabel("Fluid consumed during exercise (US fl oz)").fill("16.9");
+    await page.getByLabel("Urine passed during exercise (US fl oz)").fill("0");
 
-    await expect(page.getByRole("paragraph").filter({ hasText: /-\d+(\.\d+)? kg/ }).first()).toBeVisible();
+    const results = page.getByRole("region", { name: "Exercise Hydration Results" });
+    const values = results.locator("[data-result-value]");
+    await expect(results).toBeVisible();
+    await expect(values).toHaveText(["30.8 US fl oz", "-2 lb", "47.7 US fl oz", "47.7 US fl oz/hour"]);
+
+    await page.getByRole("button", { name: /Metric/ }).click();
+    await expect(page.getByLabel("Fluid consumed during exercise (mL)")).toHaveValue("500");
+    await expect(page.getByLabel("Urine passed during exercise (mL)")).toHaveValue("0");
+    await expect(values).toHaveText(["0.91 L", "-0.91 kg", "1.41 L", "1.41 L/hour"]);
   });
 
   // 11. Numeric wheel scrolling
@@ -295,12 +300,20 @@ test.describe("Hydration Calculator upgrade", () => {
   });
 
   // 15. Homepage navigation and updated calculator name
-  test("Homepage: calculator menu shows Hydration Calculator", async ({ page }) => {
+  test("Homepage: calculator menu shows Hydration Calculator", async ({ page, isMobile }) => {
     await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /Calculator menu/ }).click();
-    await page.waitForTimeout(300);
-    await expect(page.getByRole("menuitem", { name: /Hydration Calculator/ })).toBeVisible();
+    const toggle = page.getByRole("button", { name: isMobile ? "Toggle menu" : "Calculator menu" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const menu = isMobile
+      ? page.getByRole("navigation", { name: "Mobile navigation" })
+      : page.getByRole("menu", { name: "Calculator menu" });
+    const link = menu.getByRole(isMobile ? "link" : "menuitem", { name: "Hydration Calculator" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/water-intake");
+    await link.click();
+    await expect(page).toHaveURL(/\/water-intake$/);
+    await expect(page.getByRole("heading", { level: 1, name: /Hydration Calculator/ })).toBeVisible();
   });
 
   // 16. Existing What's Next navigation

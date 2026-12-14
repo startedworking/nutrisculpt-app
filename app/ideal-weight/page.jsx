@@ -162,10 +162,10 @@ export default function IdealWeightCalculator() {
   }, [healthyRange, referenceWeight, unitSystem]);
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
@@ -175,15 +175,15 @@ export default function IdealWeightCalculator() {
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             Historical population-level reference formulas, not a personal target weight
           </p>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
             Different formulas can produce different values. Enter your own data for reference estimates.
           </p>
       </motion.div>
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
         className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
@@ -195,7 +195,7 @@ export default function IdealWeightCalculator() {
         <div className="space-y-6">
           {/* Basic Information */}
           <div className="grid gap-4 self-start lg:grid-cols-2">
-            <h3 className="text-lg font-semibold lg:col-span-2">Basic Information</h3>
+            <h2 className="text-lg font-semibold lg:col-span-2">Basic Information</h2>
             
             {/* Sex Selection */}
             <div>
@@ -230,6 +230,7 @@ export default function IdealWeightCalculator() {
               {/* Age */}
               <InputField
               label="Age"
+              validationMessage={age != null && !isAdult ? "Enter an age of 20 or older for this adult reference." : ""}
               value={age == null ? "" : age}
               onChange={(value) => setAge(parseFiniteNumber(value))}
               type="number"
@@ -253,6 +254,7 @@ export default function IdealWeightCalculator() {
                 <div className="flex-1">
                   <InputField
                     label="Height (ft)"
+                    validationMessage={height.ft != null && !Number.isInteger(height.ft) ? "Enter whole feet." : ""}
                     value={height.ft == null ? "" : height.ft}
                     onChange={(value) => handleHeightChange(value, "ft")}
                     type="number"
@@ -263,6 +265,7 @@ export default function IdealWeightCalculator() {
                 <div className="flex-1">
                   <InputField
                     label="Height (in)"
+                    validationMessage={height.in >= 12 ? "Enter inches from 0 to less than 12." : ""}
                     value={height.in == null ? "" : height.in}
                     onChange={(value) => handleHeightChange(value, "in")}
                     type="number"
@@ -358,8 +361,8 @@ export default function IdealWeightCalculator() {
           {/* Historical formula applicability note (below five feet) */}
           {historicalSuppressed && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 20 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.6 }}
               className="mt-8 rounded-xl bg-white p-6 text-center shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
             >
@@ -374,14 +377,14 @@ export default function IdealWeightCalculator() {
           {/* Historical formula comparison (educational context only) */}
           {Object.keys(historicalList).length > 0 && (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 20 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.6 }}
               className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
             >
-              <h3 className="mb-6 text-center text-lg font-semibold">
+              <h2 className="mb-6 text-center text-lg font-semibold">
                 Historical Estimation Formulas (Educational Context)
-              </h3>
+              </h2>
               <p className="text-center text-sm text-gray-600 dark:text-gray-400 mb-6">
                 These historical equations are presented for educational
                 comparison only. They are not scientifically validated
@@ -396,10 +399,10 @@ export default function IdealWeightCalculator() {
                     key={formula}
                     className="rounded-lg bg-gray-50 p-4 text-center dark:bg-gray-700/50"
                   >
-                    <h5 className="mb-2 font-semibold capitalize text-xs">
+                    <h3 className="mb-2 font-semibold capitalize text-xs">
                       {formula.charAt(0).toUpperCase() + formula.slice(1)}{" "}
                       Formula
-                    </h5>
+                    </h3>
                     <p className="text-xl font-bold text-blue-600 dark:text-blue-400">
                       {unitSystem === "metric" ? fmt1(result.kg) : fmt1(result.lb)}
                       <span className="text-sm font-normal ml-1">
@@ -416,19 +419,19 @@ export default function IdealWeightCalculator() {
 
       {/* Tips Section */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.7 }}
         className="mt-8 rounded-xl bg-gradient-to-r from-purple-50 to-pink-50 p-6 dark:from-purple-900/20 dark:to-pink-900/20"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">
+        <h2 className="mb-4 text-lg font-semibold text-center">
           💡 Important Notes
-        </h3>
+        </h2>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
           <div className="space-y-2">
-            <h4 className="font-medium text-purple-600 dark:text-purple-400">
+            <h3 className="font-medium text-purple-600 dark:text-purple-400">
               About This Reference:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>
                 • The primary reference range uses the adult healthy BMI
@@ -446,9 +449,9 @@ export default function IdealWeightCalculator() {
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-pink-600 dark:text-pink-400">
+            <h3 className="font-medium text-pink-600 dark:text-pink-400">
               Remember:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Health is more than just weight</li>
               <li>• Focus on overall fitness and well-being</li>

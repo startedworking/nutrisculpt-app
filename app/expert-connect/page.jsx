@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState, Suspense } from "react";
+import FormErrors, { focusFormTarget } from "@/components/atoms/FormErrors";
+import ReadableSelect from "@/components/atoms/ReadableSelect";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FIRST_CALL_MESSAGE } from "@/constants/coaching";
 import { isSafeBackHref } from "@/lib/back-link-security";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink } from "@/lib/enquiry-attribution.mjs";
-import { DISCOVERY_SOURCE_OPTIONS, discoverySourceLabel, normalizeDiscoverySource } from "@/lib/enquiry-discovery.mjs";
+import { DISCOVERY_SOURCE_OPTIONS, normalizeDiscoverySource } from "@/lib/enquiry-discovery.mjs";
 import { clientTimeZoneChoices, normalizeClientTimeZone } from "@/lib/enquiry-time-zone.mjs";
 import SnapshotAttachmentSummary from "@/components/SnapshotAttachmentSummary";
 import { describeSnapshotAttachment, SNAPSHOT_ATTACHMENT_WARNING } from "@/lib/snapshot-attachment.mjs";
@@ -56,6 +58,32 @@ const COUNTRY_CODES = [
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^[0-9][0-9\s()-]{5,20}$/;
 
+const ENQUIRY_FIELDS = [
+  ["fullName", "fullName", "Full name"],
+  ["contact", "email", "Email address or phone number"],
+  ["email", "email", "Email address"],
+  ["countryCode", "countryCode", "Country calling code"],
+  ["phoneNumber", "phoneNumber", "Phone number"],
+  ["selectedServiceCategory", "selectedServiceCategory", "Service category"],
+  ["primaryGoal", "primaryGoal", "Your goal"],
+  ["clientTimeZone", "clientTimeZone", "Time zone"],
+  ["under18Guardian", "under18Guardian", "Parent or guardian confirmation"],
+  ["privacyConsent", "privacyConsent", "Permission to respond"],
+  ["snapshotAttachment", "snapshotAttachment", "Permission to share Snapshot results"],
+];
+
+const UNCONFIRMED = "We couldn't confirm whether your enquiry was received. Your details are still here, so you can try again.";
+const SERVER_FIELDS = {
+  "Full name is required.": "fullName",
+  "Please provide at least one contact method: email or phone number.": "contact",
+  "Please enter a valid email address.": "email",
+  "Please select a valid country code.": "countryCode",
+  "Please enter a valid phone number.": "phoneNumber",
+  "Please tell us what you would like to achieve.": "primaryGoal",
+  "Primary goal must be 500 characters or fewer.": "primaryGoal",
+  "Choose a valid time zone or leave the field blank.": "clientTimeZone",
+};
+
 function timeZoneLabel(zone) {
   return zone.replaceAll("_", " ").replaceAll("/", " / ");
 }
@@ -103,6 +131,15 @@ function ExpertConnectForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (submitted) focusFormTarget("enquiry-success");
+    if (error) {
+      document.getElementById("enquiry-send")?.focus({ preventScroll: true });
+      document.getElementById("enquiry-failure")?.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }, [submitted, error]);
   const [timeZoneOptions, setTimeZoneOptions] = useState(null);
   const [deviceTimeZone, setDeviceTimeZone] = useState(null);
   const fromSnapshot = rawBackHref === "/transformation";
@@ -130,6 +167,7 @@ function ExpertConnectForm() {
     if (offered && fromSnapshot) setCandidate(offered);
     const clearOnPageHide = () => {
       setCandidate(null);
+      setFieldErrors((prev) => prev.snapshotAttachment ? { ...prev, snapshotAttachment: "" } : prev);
       setIncludeSnapshot(false);
       setSelectedSections([]);
       setRetentionAcknowledged(false);
@@ -148,6 +186,7 @@ function ExpertConnectForm() {
   const removeSnapshot = () => {
     clearSnapshotHandoff();
     setCandidate(null);
+    setFieldErrors((prev) => prev.snapshotAttachment ? { ...prev, snapshotAttachment: "" } : prev);
     setIncludeSnapshot(false);
     setSelectedSections([]);
     setRetentionAcknowledged(false);
@@ -158,19 +197,39 @@ function ExpertConnectForm() {
 
   const showCity = form.coachingPreference === "In-person 1:1 coaching";
   const showUnder18Notice = form.ageGroup === "Under 18";
-  const selectedServiceLabel = ENQUIRY_SERVICE_OPTIONS.find(
-    (option) => option.value === form.selectedServiceCategory
-  )?.label;
   const discoverySource = normalizeDiscoverySource(form.discoverySource);
 
-  const canSubmit = useMemo(() => !loading, [loading]);
+  const showErrors = (errors) => {
+    setFieldErrors(errors);
+    setAttempt((count) => count + 1);
+  };
+
+  const fieldProps = (name, help) => {
+    const contact = (name === "email" || name === "phoneNumber") && fieldErrors.contact;
+    const errorId = contact ? "contact-error" : fieldErrors[name] && name + "-error";
+    return {
+      "aria-invalid": errorId ? true : undefined,
+      "aria-describedby": [help, errorId].filter(Boolean).join(" ") || undefined,
+    };
+  };
 
   const changeField = (name, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-    setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    const next = { ...form, [name]: value };
+    setForm(next);
+    if (Object.keys(fieldErrors).length) {
+      const current = validate(next, normalizeClientTimeZone(next.clientTimeZone));
+      setFieldErrors((previous) => {
+        const updated = { ...previous };
+        for (const key of Object.keys(previous)) {
+          if (key === name || (key === "contact" && ["email", "phoneNumber"].includes(name)) ||
+              (key === "under18Guardian" && name === "ageGroup")) {
+            if (current[key]) updated[key] = current[key];
+            else delete updated[key];
+          }
+        }
+        return updated;
+      });
+    }
     setError("");
     if (name === "ageGroup" && value === "Under 18") removeSnapshot();
   };
@@ -180,7 +239,7 @@ function ExpertConnectForm() {
     changeField(name, type === "checkbox" ? checked : value);
   };
 
-  const validate = (clientTimeZone) => {
+  const validate = (form, clientTimeZone) => {
     const errors = {};
     if (!form.fullName.trim()) errors.fullName = "Full name is required.";
 
@@ -191,10 +250,10 @@ function ExpertConnectForm() {
         "Please provide at least one contact method: email or phone number.";
     }
     if (hasEmail && !EMAIL_RE.test(form.email.trim())) {
-      errors.email = "Please enter a valid email address.";
+      errors.email = "Enter an email address with a name, @ and a domain, such as name@example.com.";
     }
     if (hasPhone && !PHONE_RE.test(form.phoneNumber.trim())) {
-      errors.phoneNumber = "Please enter a valid phone number.";
+      errors.phoneNumber = "Start with a digit and use 6–21 characters. Use only digits, spaces, parentheses or hyphens.";
     }
 
     if (!form.selectedServiceCategory) {
@@ -208,7 +267,7 @@ function ExpertConnectForm() {
       errors.clientTimeZone = "Choose a named time zone, such as Asia/Kolkata, or leave it blank.";
     }
 
-    if (showUnder18Notice && !form.under18Guardian) {
+    if (form.ageGroup === "Under 18" && !form.under18Guardian) {
       errors.under18Guardian =
         "Please confirm that a parent or guardian is submitting this enquiry and using their contact information.";
     }
@@ -219,8 +278,7 @@ function ExpertConnectForm() {
       errors.snapshotAttachment = "Confirm permission to share these results, or clear your selection to submit without it.";
     }
 
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    return errors;
   };
 
   const handleSubmit = async (e) => {
@@ -228,7 +286,12 @@ function ExpertConnectForm() {
     if (submissionInFlight.current) return;
     setError("");
     const clientTimeZone = normalizeClientTimeZone(form.clientTimeZone);
-    if (!validate(clientTimeZone)) return;
+    const errors = validate(form, clientTimeZone);
+    if (Object.keys(errors).length) {
+      showErrors(errors);
+      return;
+    }
+    setFieldErrors({});
 
     submissionInFlight.current = true;
     setLoading(true);
@@ -276,8 +339,24 @@ function ExpertConnectForm() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data?.success) {
         // A conflict confirms the key is already bound to a different enquiry.
-        if (response.status === 409) idempotencyKeyRef.current = null;
-        setError(data?.error || "We couldn't save your enquiry. Please try again.");
+        if (response.status === 409) {
+          idempotencyKeyRef.current = null;
+          setError("The details changed between attempts. Send again only if you want to make a separate enquiry.");
+        } else if (response.status === 429) {
+          setError("Please wait a little before trying again. Your details are still here.");
+        } else if (response.status === 400 && Object.hasOwn(SERVER_FIELDS, data?.error)) {
+          showErrors({ [SERVER_FIELDS[data.error]]: data.error });
+        } else if (response.status === 400 || response.status === 413) {
+          setError(selectedAttachment
+            ? "Review your Snapshot selection or remove it, then try again."
+            : "Please check the details in your enquiry and try again.");
+        } else if (response.status === 503) {
+          setError(typeof data?.error === "string" && data.error.trim()
+            ? data.error
+            : "Enquiries are temporarily unavailable. Please try again later.");
+        } else {
+          setError(UNCONFIRMED);
+        }
         return;
       }
 
@@ -300,7 +379,7 @@ function ExpertConnectForm() {
         website: "",
       }));
     } catch {
-      setError("We couldn't save your enquiry. Please try again.");
+      setError(UNCONFIRMED);
     } finally {
       submissionInFlight.current = false;
       setLoading(false);
@@ -310,27 +389,26 @@ function ExpertConnectForm() {
   const inputClass =
     "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-900";
   const labelClass = "mb-1 block text-sm font-medium text-gray-800 dark:text-gray-200";
-  const errorClass = "mt-1 text-sm text-red-600 dark:text-red-400";
+  const errorClass = "mt-1 text-sm text-red-700 dark:text-red-300";
   const timeZoneField = {
     id: "clientTimeZone",
     name: "clientTimeZone",
     value: form.clientTimeZone,
     onChange: handleChange,
     className: inputClass,
-    "aria-invalid": Boolean(fieldErrors.clientTimeZone) || undefined,
-    "aria-describedby": fieldErrors.clientTimeZone ? "client-time-zone-help client-time-zone-error" : "client-time-zone-help",
+    ...fieldProps("clientTimeZone", "client-time-zone-help"),
   };
 
   if (submitted) {
     return (
       <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
         <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-8 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Let&apos;s Talk About Your Goals
+          <h1 id="enquiry-success" tabIndex={-1} className="text-3xl font-bold text-gray-900 dark:text-white">
+            Your enquiry has been received.
           </h1>
           <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-5 dark:border-green-800 dark:bg-green-900/20">
             <p className="font-medium text-green-800 dark:text-green-300">
-              Your enquiry has been received. We&apos;ll review your information and get back to you using the contact details you provided.
+              Thank you for reaching out. I’m looking forward to learning more about you and what you’d like to achieve.
             </p>
           </div>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -373,53 +451,54 @@ function ExpertConnectForm() {
             Tell us a little about yourself and what you&apos;re working toward. We&apos;ll use this information to understand how NutriSculpt may be able to help.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+          <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">An asterisk (*) marks a required field. You’ll also need to provide an email address or phone number.</p>
+          <p className="sr-only" role="status">{loading ? "Sending your enquiry…" : ""}</p>
+          <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+            <FormErrors id="enquiry-errors" attempt={attempt} errors={fieldErrors} fields={ENQUIRY_FIELDS} />
+            <fieldset className="min-w-0 space-y-5" disabled={loading} aria-label="Enquiry details">
             <div className="hidden" aria-hidden="true">
               <label htmlFor="website">Website</label>
               <input id="website" name="website" value={form.website} onChange={handleChange} tabIndex={-1} autoComplete="new-password" />
             </div>
 
             <div>
-              <label htmlFor="fullName" className={labelClass}>Full Name <span className="text-red-600">*</span></label>
-              <input id="fullName" name="fullName" value={form.fullName} onChange={handleChange} className={inputClass} required autoComplete="name" />
-              {fieldErrors.fullName && <p className={errorClass}>{fieldErrors.fullName}</p>}
+              <label htmlFor="fullName" className={labelClass}>Full Name <span className="text-red-700 dark:text-red-300">*</span></label>
+              <input id="fullName" name="fullName" {...fieldProps("fullName")} value={form.fullName} onChange={handleChange} className={inputClass} required autoComplete="name" />
+              {fieldErrors.fullName && <p id="fullName-error" className={errorClass}>{fieldErrors.fullName}</p>}
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr))]">
               <div>
                 <label htmlFor="email" className={labelClass}>Email address</label>
-                <input id="email" type="email" name="email" value={form.email} onChange={handleChange} className={inputClass} autoComplete="email" />
-                {fieldErrors.email && <p className={errorClass}>{fieldErrors.email}</p>}
+                <input id="email" type="email" name="email" {...fieldProps("email", "contact-help")} value={form.email} onChange={handleChange} className={inputClass} autoComplete="email" />
+                {fieldErrors.email && <p id="email-error" className={errorClass}>{fieldErrors.email}</p>}
+                {fieldErrors.contact && <p id="contact-error" className={errorClass}>{fieldErrors.contact}</p>}
+              </div>
+              <div>
+                <label htmlFor="countryCode" className={labelClass}>Country code</label>
+                <ReadableSelect id="countryCode" name="countryCode" autoComplete="tel-country-code" {...fieldProps("countryCode")} value={form.countryCode} onChange={handleChange} className={inputClass}>
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </ReadableSelect>
+                {fieldErrors.countryCode && <p id="countryCode-error" className={errorClass}>{fieldErrors.countryCode}</p>}
               </div>
               <div>
                 <label htmlFor="phoneNumber" className={labelClass}>Phone number</label>
-                <div className="flex gap-2">
-                  <select name="countryCode" value={form.countryCode} onChange={handleChange} className={`${inputClass} w-36`} aria-label="Country code">
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
-                  <input id="phoneNumber" type="tel" name="phoneNumber" value={form.phoneNumber} onChange={handleChange} className={inputClass} placeholder="Phone number" autoComplete="tel-national" />
-                </div>
-                {fieldErrors.phoneNumber && <p className={errorClass}>{fieldErrors.phoneNumber}</p>}
+                <input id="phoneNumber" type="tel" name="phoneNumber" {...fieldProps("phoneNumber", "contact-help")} value={form.phoneNumber} onChange={handleChange} className={inputClass} autoComplete="tel-national" />
+                {fieldErrors.phoneNumber && <p id="phoneNumber-error" className={errorClass}>{fieldErrors.phoneNumber}</p>}
               </div>
             </div>
-            <p className="-mt-2 text-sm text-gray-500 dark:text-gray-400">Please provide at least one contact method (email or phone).</p>
-            {fieldErrors.contact && <p className={errorClass}>{fieldErrors.contact}</p>}
+            <p id="contact-help" className="text-sm text-gray-600 dark:text-gray-300">Use an email address or a phone number. For phone, choose the country code and enter the number without it.</p>
 
             <div>
-              <label htmlFor="selectedServiceCategory" className={labelClass}>Interested Service Category <span className="text-red-600">*</span></label>
-              <select id="selectedServiceCategory" name="selectedServiceCategory" value={form.selectedServiceCategory} onChange={handleChange} className={inputClass} required>
+              <label htmlFor="selectedServiceCategory" className={labelClass}>Interested Service Category <span className="text-red-700 dark:text-red-300">*</span></label>
+              <ReadableSelect summaryId="selected-service-summary" id="selectedServiceCategory" name="selectedServiceCategory" {...fieldProps("selectedServiceCategory")} value={form.selectedServiceCategory} onChange={handleChange} className={inputClass} required>
                 {ENQUIRY_SERVICE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
-              </select>
-              {selectedServiceLabel && (
-                <p id="selected-service-summary" aria-hidden="true" className="mt-1.5 break-words text-sm text-gray-700 dark:text-gray-300 sm:hidden">
-                  {selectedServiceLabel}
-                </p>
-              )}
-              {fieldErrors.selectedServiceCategory && <p className={errorClass}>{fieldErrors.selectedServiceCategory}</p>}
+              </ReadableSelect>
+              {fieldErrors.selectedServiceCategory && <p id="selectedServiceCategory-error" className={errorClass}>{fieldErrors.selectedServiceCategory}</p>}
             </div>
 
             {/* Goal context from transformation page */}
@@ -432,7 +511,7 @@ function ExpertConnectForm() {
             )}
 
             <div>
-              <label htmlFor="primaryGoal" className={labelClass}>What would you like to achieve? <span className="text-red-600">*</span></label>
+              <label htmlFor="primaryGoal" className={labelClass}>What would you like to achieve? <span className="text-red-700 dark:text-red-300">*</span></label>
               <p id="primary-goal-help" className="mb-2 break-words text-sm text-gray-700 dark:text-gray-300">
                 Write one or two sentences about what you want to improve, achieve or learn. You might want to build strength, move more easily, work toward a pull-up or learn which exercises suit your goals.
               </p>
@@ -445,25 +524,25 @@ function ExpertConnectForm() {
                 rows={4}
                 maxLength={500}
                 required
-                aria-describedby="primary-goal-help"
+                {...fieldProps("primaryGoal", "primary-goal-help")}
               />
+              {fieldErrors.primaryGoal && <p id="primaryGoal-error" className={errorClass}>{fieldErrors.primaryGoal}</p>}
               <p className="mt-1 text-right text-sm text-gray-500 dark:text-gray-400">{form.primaryGoal.length}/500</p>
-              {fieldErrors.primaryGoal && <p className={errorClass}>{fieldErrors.primaryGoal}</p>}
             </div>
 
             <div>
-              <label htmlFor="coachingPreference" className={labelClass}>How would you prefer to work with us?</label>
-              <select id="coachingPreference" name="coachingPreference" value={form.coachingPreference} onChange={handleChange} className={inputClass}>
+              <label htmlFor="coachingPreference" className={labelClass}>How would you prefer to work with us? (optional)</label>
+              <ReadableSelect id="coachingPreference" name="coachingPreference" value={form.coachingPreference} onChange={handleChange} className={inputClass}>
                 <option value="">Select an option (optional)</option>
                 {COACHING_OPTIONS.map((option) => (
                   <option key={option} value={option}>{option}</option>
                 ))}
-              </select>
+              </ReadableSelect>
             </div>
 
             {showCity && (
               <div>
-                <label htmlFor="city" className={labelClass}>Which city are you based in?</label>
+                <label htmlFor="city" className={labelClass}>Which city are you based in? (optional)</label>
                 <input id="city" name="city" value={form.city} onChange={handleChange} className={inputClass} autoComplete="address-level2" />
               </div>
             )}
@@ -474,10 +553,10 @@ function ExpertConnectForm() {
                 Share your time zone so we can discuss consultation times in your local time.
               </p>
               {timeZoneOptions ? (
-                <select {...timeZoneField}>
+                <ReadableSelect {...timeZoneField}>
                   <option value="">No time zone selected</option>
                   {timeZoneOptions.map((zone) => <option key={zone} value={zone}>{timeZoneLabel(zone)}</option>)}
-                </select>
+                </ReadableSelect>
               ) : (
                 <input {...timeZoneField} type="text" maxLength={64} autoComplete="off" spellCheck={false} placeholder="For example, Asia/Kolkata" />
               )}
@@ -490,30 +569,25 @@ function ExpertConnectForm() {
                   <span id="device-time-zone" className="break-words text-gray-700 dark:text-gray-300">{timeZoneLabel(deviceTimeZone)}</span>
                 </div>
               )}
-              {fieldErrors.clientTimeZone && <p id="client-time-zone-error" className={errorClass}>{fieldErrors.clientTimeZone}</p>}
+              {fieldErrors.clientTimeZone && <p id="clientTimeZone-error" className={errorClass}>{fieldErrors.clientTimeZone}</p>}
             </div>
 
             <div className="grid items-end gap-5 sm:grid-cols-2">
               <div className="min-w-0">
-                <label htmlFor="ageGroup" className={labelClass}>Age Group</label>
-                <select id="ageGroup" name="ageGroup" value={form.ageGroup} onChange={handleChange} className={inputClass}>
+                <label htmlFor="ageGroup" className={labelClass}>Age Group (optional)</label>
+                <ReadableSelect id="ageGroup" name="ageGroup" value={form.ageGroup} onChange={handleChange} className={inputClass}>
                   <option value="">Select an option (optional)</option>
                   {AGE_GROUPS.map((group) => (
                     <option key={group} value={group}>{group}</option>
                   ))}
-                </select>
+                </ReadableSelect>
               </div>
               <div className="min-w-0">
                 <label htmlFor="discoverySource" className={labelClass}>How did you hear about NutriSculpt? (optional)</label>
-                <select id="discoverySource" name="discoverySource" value={form.discoverySource} onChange={handleChange} className={inputClass}>
+                <ReadableSelect id="discoverySource" name="discoverySource" value={form.discoverySource} onChange={handleChange} className={inputClass}>
                   <option value="">Select a source</option>
                   {DISCOVERY_SOURCE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                </select>
-                {discoverySource && (
-                  <p aria-hidden="true" className="mt-1.5 break-words text-sm text-gray-700 dark:text-gray-300 sm:hidden">
-                    {discoverySourceLabel(discoverySource)}
-                  </p>
-                )}
+                </ReadableSelect>
               </div>
             </div>
 
@@ -522,11 +596,11 @@ function ExpertConnectForm() {
                 <p className="mb-3">
                   For enquiries involving people under 18, a parent or guardian should submit this form and provide their own contact information. Please do not enter a minor&apos;s direct contact details.
                 </p>
+                {fieldErrors.under18Guardian && <p id="under18Guardian-error" className={errorClass}>{fieldErrors.under18Guardian}</p>}
                 <label className="flex items-start gap-2">
-                  <input type="checkbox" name="under18Guardian" checked={form.under18Guardian} onChange={handleChange} className="mt-1" />
+                  <input type="checkbox" name="under18Guardian" id="under18Guardian" required {...fieldProps("under18Guardian")} checked={form.under18Guardian} onChange={handleChange} className="mt-1" />
                   <span>I am a parent/guardian submitting this enquiry and using my contact information.</span>
                 </label>
-                {fieldErrors.under18Guardian && <p className={errorClass}>{fieldErrors.under18Guardian}</p>}
               </div>
             )}
 
@@ -534,20 +608,14 @@ function ExpertConnectForm() {
               <p>
                 This is an initial coaching enquiry. For health-focused coaching, additional screening or medical guidance may be needed before beginning exercise.
               </p>
+              {fieldErrors.privacyConsent && <p id="privacyConsent-error" className={errorClass}>{fieldErrors.privacyConsent}</p>}
               <label className="mt-3 flex items-start gap-2">
-                <input type="checkbox" name="privacyConsent" checked={form.privacyConsent} onChange={handleChange} className="mt-1" required />
+                <input type="checkbox" name="privacyConsent" id="privacyConsent" {...fieldProps("privacyConsent")} checked={form.privacyConsent} onChange={handleChange} className="mt-1" required />
                 <span>
                   I agree that NutriSculpt may use the details I provide to review and respond to this enquiry. Please avoid sharing medical diagnoses, medication lists, medical reports, or other unnecessary sensitive health information.
                 </span>
               </label>
-              {fieldErrors.privacyConsent && <p className={errorClass}>{fieldErrors.privacyConsent}</p>}
             </div>
-
-            {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300" role="alert">
-                {error}
-              </div>
-            )}
 
             {canOfferAttachment && (
               <fieldset disabled={loading} className="space-y-3 rounded-lg border border-gray-200 p-4 text-sm dark:border-gray-600">
@@ -584,13 +652,13 @@ function ExpertConnectForm() {
                         <p>{SNAPSHOT_ATTACHMENT_WARNING}</p>
                         <SnapshotAttachmentSummary attachment={selectedAttachment} />
                         <label className="flex items-start gap-2">
-                          <input type="checkbox" checked={retentionAcknowledged} aria-describedby={fieldErrors.snapshotAttachment ? "snapshot-attachment-error" : undefined} onChange={(event) => {
+                          <input type="checkbox" id="snapshotAttachment" required aria-invalid={Boolean(fieldErrors.snapshotAttachment) || undefined} checked={retentionAcknowledged} aria-describedby={fieldErrors.snapshotAttachment ? "snapshot-attachment-error" : undefined} onChange={(event) => {
                             setRetentionAcknowledged(event.target.checked);
                             setFieldErrors((prev) => ({ ...prev, snapshotAttachment: "" }));
                           }} />
                           <span>I agree that these selected results will be sent to NutriSculpt and retained with my enquiry to prepare for the consultation.</span>
                         </label>
-                        {fieldErrors.snapshotAttachment && <p id="snapshot-attachment-error" role="alert" className={errorClass}>{fieldErrors.snapshotAttachment}</p>}
+                        {fieldErrors.snapshotAttachment && <p id="snapshot-attachment-error" className={errorClass}>{fieldErrors.snapshotAttachment}</p>}
                       </div>
                     )}
                   </>
@@ -608,13 +676,20 @@ function ExpertConnectForm() {
             <p id="enquiry-first-call" className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm leading-relaxed text-slate-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-slate-100">
               {FIRST_CALL_MESSAGE}
             </p>
+            </fieldset>
+            {error && (
+              <div id="enquiry-failure" role="alert" className="rounded-lg border border-red-600 bg-red-50 p-4 text-sm text-red-900 dark:border-red-400 dark:bg-red-950/30 dark:text-red-100">
+                {error}
+              </div>
+            )}
             <button
+              id="enquiry-send"
               type="submit"
-              disabled={!canSubmit}
+              disabled={loading}
               aria-describedby="enquiry-first-call"
               className="w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white shadow transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 sm:w-auto"
             >
-              {loading ? "Sending..." : "Send My Enquiry"}
+              {loading ? "Sending your enquiry…" : "Send My Enquiry"}
             </button>
           </form>
         </div>
@@ -625,7 +700,11 @@ function ExpertConnectForm() {
 
 export default function ExpertConnect() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-2xl px-4 py-10">Loading...</div>}>
+    <Suspense fallback={
+      <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
+        <p role="status" className="mx-auto max-w-2xl">Loading enquiry form…</p>
+      </div>
+    }>
       <ExpertConnectForm />
     </Suspense>
   );

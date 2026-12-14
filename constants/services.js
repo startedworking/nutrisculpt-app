@@ -131,22 +131,28 @@ export const SERVICE_CATEGORIES = [
     shortDescription:
       "Learn to train with confidence — technique, programming, and independence.",
     detail:
-      "Over three to six months, we’ll practise the decisions you’ll make when I’m not there. What if the machine you wanted is taken? How do you know when to add weight? You’ll plan sessions and talk me through your choices. We can also work on these skills during ongoing one-to-one coaching.",
+      "What if the machine you wanted is taken? How do you know when to add weight? As we work towards the goals that brought you here, I’ll help you think through decisions like these.",
+    areasHeading: "I want you to know what to do when I’m not there.",
+    areasNote:
+      "You can focus on these skills over three to six months or work on them during ongoing one-to-one coaching. We’ll go at your pace.",
     areas: [
       {
         title: "Exercise Fundamentals & Technique",
+        heading: "Learn",
         description:
-          "Learn to choose exercises that suit your goals and equipment, set them up and practise them with feedback. We’ll talk through what to look for as you check your own technique.",
+          "We’ll practise the basic movements together. I’ll show you how to set up the equipment and check your technique. We’ll find a routine you enjoy and can keep up.",
       },
       {
         title: "Training Principles & Progression",
+        heading: "Understand",
         description:
-          "Learn when to increase the challenge and when to adjust a session. That might mean changing the weight, doing fewer repetitions or choosing a different exercise.",
+          "We’ll talk through what each exercise is for and why it suits you. You’ll learn how much resistance to use and how to tell when to increase it or ease back.",
       },
       {
         title: "Independent Workout Planning",
+        heading: "Become independent",
         description:
-          "Build a weekly plan that fits your schedule, keep track of what you do and use those notes to decide what to practise or change next.",
+          "You’ll plan sessions around the equipment you have at home or in the gym. We’ll track your progress and review your notes together so you can decide what to change next.",
       },
     ],
     nutrition:

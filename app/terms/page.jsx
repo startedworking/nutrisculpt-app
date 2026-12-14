@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { BRAND } from "@/constants";
+import { publicMetadata } from "@/lib/public-metadata";
+
+export const metadata = publicMetadata(
+  "/terms",
+  "Terms of Use",
+  "Read the draft terms for using NutriSculpt’s fitness calculators, educational content and coaching enquiry service.",
+);
 
 export default function Terms() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <article className="mx-auto max-w-3xl px-4 py-10">
       <div className="mb-6">
         <Link
           href="/"
@@ -158,10 +165,10 @@ export default function Terms() {
         </p>
       </section>
 
-      <p className="text-sm text-gray-500 dark:text-gray-400">
+      <p className="text-sm text-gray-600 dark:text-gray-300">
         Last updated: <time dateTime="2026-11-25">25 November 2026</time>
         (draft)
       </p>
-    </main>
+    </article>
   );
 }

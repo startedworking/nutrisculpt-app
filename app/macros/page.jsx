@@ -1,5 +1,6 @@
 "use client";
 
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { faChartPie } from "@fortawesome/free-solid-svg-icons";
@@ -295,10 +296,10 @@ export default function MacroCalculator() {
       : Array.from({ length: mealCount }, (_, i) => `Meal ${i + 1}`);
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
@@ -308,20 +309,20 @@ export default function MacroCalculator() {
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your daily macronutrient distribution
         </p>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
           Enter your own data for personalized results
         </p>
       </motion.div>
 
       {/* Calorie Source Selection */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.1 }}
         className="mb-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">Calorie Target</h3>
-        <div className="flex justify-center gap-4">
+        <h2 className="mb-4 text-lg font-semibold text-center">Calorie Target</h2>
+        <div className="flex flex-wrap justify-center gap-4">
           <label className="flex items-center">
             <input
               type="radio"
@@ -347,8 +348,8 @@ export default function MacroCalculator() {
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
         className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
@@ -359,7 +360,7 @@ export default function MacroCalculator() {
               <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
             </div>
 
-            <h3 className="mb-4 text-lg font-semibold">Basic Information</h3>
+            <h2 className="mb-4 text-lg font-semibold">Basic Information</h2>
 
             <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
               {/* Left column: sex and age */}
@@ -367,20 +368,21 @@ export default function MacroCalculator() {
 
                 {/* Sex Selection */}
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <p id="equation-label" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                     Sex Used by Equation
-                  </label>
+                  </p>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     The published energy equations use male/female sex-specific
                     coefficients. This selection is used only to choose the
                     equation.
                   </p>
-                  <div className="flex gap-4">
+                  <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={genderTouched && !gender ? true : undefined} className="flex gap-4">
                   {["male", "female"].map((g) => (
                     <label key={g} className="flex items-center">
                       <input
                         type="radio"
                         name="gender"
+                        aria-describedby={genderTouched && !gender ? "gender-error" : undefined}
                         value={g}
                         checked={gender === g}
                         onChange={(e) => setGender(e.target.value)}
@@ -394,7 +396,7 @@ export default function MacroCalculator() {
                   ))}
                 </div>
                 {genderTouched && !gender && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                    <p id="gender-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
                       Please select your gender.
                     </p>
                   )}
@@ -403,6 +405,7 @@ export default function MacroCalculator() {
                 {/* Age */}
                 <InputField
                   label="Age"
+                  validationMessage={age != null && age < 19 ? "Enter an age of 19 or older for this energy estimate." : ""}
                   value={age == null ? "" : age}
                   onChange={(value) => setAge(parseFiniteNumber(value))}
                   type="number"
@@ -474,12 +477,15 @@ export default function MacroCalculator() {
 
             {/* Physical Activity Level (PAL) — full width */}
             <div className="mt-6 w-full">
-                <h3 className="text-lg font-semibold">Physical Activity Level</h3>
+                <h2 className="text-lg font-semibold">Physical Activity Level</h2>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <label htmlFor="macros-activity" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                     Physical Activity Level
                   </label>
-                  <select
+                  <ReadableSelect
+                    id="macros-activity"
+                    aria-invalid={palTouched && palCategory == null}
+                    aria-describedby={palTouched && palCategory == null ? "macros-activity-help macros-activity-error" : "macros-activity-help"}
                     value={palCategory == null ? "" : palCategory}
                     onChange={(e) => setPalCategory(e.target.value)}
                     onBlur={() => setPalTouched(true)}
@@ -491,13 +497,13 @@ export default function MacroCalculator() {
                         {cat.label} — {cat.description}
                       </option>
                     ))}
-                  </select>
+                  </ReadableSelect>
                   {palTouched && palCategory == null && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                    <p id="macros-activity-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
                       Please select your physical activity category.
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  <p id="macros-activity-help" className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     {ADULT_PAL_DESCRIPTION_NOTE}
                   </p>
                 </div>
@@ -515,6 +521,7 @@ export default function MacroCalculator() {
           <div className="max-w-md mx-auto">
             <InputField
               label="Daily Calorie Target"
+              error={caloriesTouched && calories == null ? "Please enter a daily calorie target." : undefined}
               value={calories == null ? "" : calories}
               onChange={(value) => setCalories(parseFiniteNumber(value))}
               onBlur={() => setCaloriesTouched(true)}
@@ -522,22 +529,18 @@ export default function MacroCalculator() {
               placeholder="2000"
               min="1"
             />
-            {caloriesTouched && calories == null && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
-                Please enter a daily calorie target.
-              </p>
-            )}
           </div>
         )}
 
         {/* Macro Preset Selection */}
         <div className="mt-8">
-          <h3 className="mb-4 text-lg font-semibold text-center">Macro Distribution</h3>
+          <h2 className="mb-4 text-lg font-semibold text-center">Macro Distribution</h2>
           <div className="mb-6">
-            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor="macros-preset" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
               Choose Preset
             </label>
-            <select
+            <ReadableSelect
+              id="macros-preset"
               value={selectedPreset}
               onChange={(e) => setSelectedPreset(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
@@ -548,7 +551,7 @@ export default function MacroCalculator() {
                 </option>
               ))}
               <option value="Custom">Custom (user-defined)</option>
-            </select>
+            </ReadableSelect>
           </div>
 
           {/* Adult AMDR status */}
@@ -559,7 +562,7 @@ export default function MacroCalculator() {
                   <p className="text-sm text-emerald-800 dark:text-emerald-300 font-medium">
                     Within adult AMDR reference ranges (19+)
                   </p>
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
+                  <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
                     Protein {adultAmdr.protein.within ? "✓" : "✗"}&nbsp;|
                     Carbs {adultAmdr.carbs.within ? "✓" : "✗"}&nbsp;|
                     Fat {adultAmdr.fat.within ? "✓" : "✗"}
@@ -585,28 +588,34 @@ export default function MacroCalculator() {
             <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-3">
               <InputField
                 label="Protein %"
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
                 value={customMacros.protein == null ? "" : customMacros.protein}
                 onChange={(value) => handleMacroChange("protein", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="25"
               />
               <InputField
                 label="Carbohydrates %"
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
                 value={customMacros.carbs == null ? "" : customMacros.carbs}
                 onChange={(value) => handleMacroChange("carbs", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="45"
               />
               <InputField
                 label="Fat %"
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
                 value={customMacros.fat == null ? "" : customMacros.fat}
                 onChange={(value) => handleMacroChange("fat", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="30"
               />
@@ -615,7 +624,7 @@ export default function MacroCalculator() {
 
           {customValidationMessage && (
             <div className="mt-4 rounded-lg bg-amber-100 p-3 text-center dark:bg-amber-900/30">
-              <p className="text-sm text-amber-800 dark:text-amber-200">
+              <p id="distribution-error" className="text-sm text-amber-900 dark:text-amber-200">
                 {customValidationMessage}
               </p>
             </div>
@@ -642,7 +651,7 @@ export default function MacroCalculator() {
             <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
               <strong>{useCalculatedCalories ? calculatedCalories : calories} kcal/day</strong> used for this distribution.
             </p>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 md:flex md:flex-wrap md:[&>div]:min-w-min md:[&>div]:max-w-full md:[&>div]:flex-[1_1_30%]">
               {macroMetrics.map(({ key, label, text, bar }) => {
                 const { grams, calories: energy, percentage } = macroBreakdown[key];
                 return (
@@ -711,14 +720,14 @@ export default function MacroCalculator() {
       {/* Meal Distribution */}
       {macroBreakdown && mealPlan && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.7 }}
           className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
-          <h3 className="mb-2 text-center text-lg font-semibold">
+          <h2 className="mb-2 text-center text-lg font-semibold">
             Daily Meal Distribution (Example)
-          </h3>
+          </h2>
           <p className="mb-4 text-center text-xs text-gray-500 dark:text-gray-400">
             An example of dividing your daily macros across meals — not a recommendation.
           </p>
@@ -743,29 +752,29 @@ export default function MacroCalculator() {
           <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
             {mealLabels.map((meal, i) => (
               <div key={meal} className="rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
-                <h4 className="mb-3 text-center font-semibold">{meal}</h4>
+                <h3 className="mb-3 text-center font-semibold">{meal}</h3>
                 <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-x-2">
                     <span>Protein:</span>
-                    <span className="font-medium text-red-600 dark:text-red-400">
+                    <span className="font-medium text-red-700 dark:text-red-300">
                       {mealPlan.protein[i]}g
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-x-2">
                     <span>Carbs:</span>
-                    <span className="font-medium text-blue-600 dark:text-blue-400">
+                    <span className="font-medium text-blue-700 dark:text-blue-300">
                       {mealPlan.carbs[i]}g
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap justify-between gap-x-2">
                     <span>Fat:</span>
-                    <span className="font-medium text-yellow-600 dark:text-yellow-400">
+                    <span className="font-medium text-yellow-800 dark:text-yellow-300">
                       {mealPlan.fat[i]}g
                     </span>
                   </div>
                   {mealPlan.kcal && (
                     <div className="mt-2 pt-2 border-t border-gray-300 dark:border-gray-600">
-                      <div className="flex justify-between font-semibold">
+                      <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
                         <span>Calories:</span>
                         <span>≈ {mealPlan.kcal[i]}</span>
                       </div>
@@ -787,19 +796,19 @@ export default function MacroCalculator() {
 
       {/* Tips Section */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.8 }}
         className="mt-8 rounded-xl bg-gradient-to-r from-emerald-50 to-blue-50 p-6 dark:from-emerald-900/20 dark:to-blue-900/20"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">
+        <h2 className="mb-4 text-lg font-semibold text-center">
           🥗 Macro Guidelines
-        </h3>
+        </h2>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-2">
-            <h4 className="font-medium text-red-600 dark:text-red-400">
+            <h3 className="font-medium text-red-700 dark:text-red-300">
               Protein-containing foods:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Eggs, fish and lean meats</li>
               <li>• Yogurt, cottage cheese and paneer</li>
@@ -807,9 +816,9 @@ export default function MacroCalculator() {
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-blue-600 dark:text-blue-400">
+            <h3 className="font-medium text-blue-700 dark:text-blue-300">
               Carbohydrate-containing foods:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Oats, whole grains, rice and quinoa</li>
               <li>• Fruits and vegetables</li>
@@ -817,9 +826,9 @@ export default function MacroCalculator() {
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-yellow-600 dark:text-yellow-400">
+            <h3 className="font-medium text-yellow-800 dark:text-yellow-300">
               Unsaturated-fat sources:
-            </h4>
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
               <li>• Nuts and seeds</li>
               <li>• Olive oil and other unsaturated vegetable oils</li>

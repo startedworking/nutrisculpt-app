@@ -19,6 +19,7 @@ import { SERVICE_CATEGORIES, CATEGORY_ICONS } from "@/constants/services";
 import { FIRST_CALL_MESSAGE } from "@/constants/coaching";
 import { SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { isSafeBackHref } from "@/lib/back-link-security";
+import { publicMetadata } from "@/lib/public-metadata";
 import { enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
 import HomepageMedia from "@/components/atoms/HomepageMedia";
@@ -33,6 +34,16 @@ const AREA_ICONS = {
   "functional-fitness-life-stages": [faDumbbell, faGaugeHigh, faBolt],
   "fitness-education-independence": [faBookOpen, faChartLine, faCalendarCheck],
 };
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const category = SERVICE_CATEGORIES.find((item) => item.slug === slug);
+  if (!category) {
+    return publicMetadata(null, "Category Not Found", "Explore the available coaching services at NutriSculpt.");
+  }
+
+  return publicMetadata(`/services/category/${category.slug}`, category.title, category.description);
+}
 
 export default async function ServiceCategory({ params, searchParams }) {
   const { slug } = await params;
@@ -146,7 +157,7 @@ export default async function ServiceCategory({ params, searchParams }) {
         </div>
       )}
 
-      <section aria-labelledby="service-areas" className="mt-10">
+      <section aria-labelledby="service-areas" className="mt-10 [overflow-wrap:anywhere]">
         <h2 id="service-areas" className="mb-5 text-2xl font-bold text-gray-900 dark:text-white">
           {category.areasHeading ?? "What We Help You With"}
         </h2>
@@ -160,7 +171,7 @@ export default async function ServiceCategory({ params, searchParams }) {
                 <FontAwesomeIcon icon={areaIcons[index]} className="h-5 w-5" aria-hidden="true" />
               </div>
               <h3 className="mb-2 text-lg font-semibold text-gray-900 dark:text-white">
-                {area.title}
+                {area.heading ?? area.title}
               </h3>
               <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                 {area.description}

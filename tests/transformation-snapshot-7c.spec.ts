@@ -1683,9 +1683,30 @@ test("exercise intensity separates the approved methods and shows one missing-re
   await expect(region).toContainText("60–89% HRR");
   await expect(region).toContainText("HRR: 108–131 bpm");
   await expect(region).toContainText("HRR: 132–167 bpm");
-  const boxes = await Promise.all((await region.getByRole("article").all()).slice(0,3).map(boxOf));
-  expect(boxes[0].width).toBeGreaterThan(boxes[1].width);
-  expect(boxes[1].y).toBe(boxes[2].y);
+  const cards = region.getByRole("article").filter({
+    has: page.getByRole("heading", { name: /^(Estimated Maximum Heart Rate|Moderate Intensity|Vigorous Intensity)$/ }),
+  });
+  await expect(cards.getByRole("heading", { level: 3 })).toHaveText([
+    "Estimated Maximum Heart Rate", "Moderate Intensity", "Vigorous Intensity",
+  ]);
+  const [maximum, moderate, vigorous] = await Promise.all((await cards.all()).map(boxOf));
+  expect(moderate.y).toBeGreaterThan(maximum.y + maximum.height);
+  expect(moderate.x).toBe(maximum.x);
+  expect(moderate.width).toBe(vigorous.width);
+  if (await page.evaluate(() => matchMedia("(min-width: 1024px)").matches)) {
+    expect(maximum.width).toBeGreaterThan(moderate.width);
+    expect(moderate.y).toBe(vigorous.y);
+    expect(vigorous.x).toBeGreaterThan(moderate.x + moderate.width);
+    expect(vigorous.x + vigorous.width).toBeCloseTo(maximum.x + maximum.width, 0);
+  } else {
+    expect(maximum.width).toBe(moderate.width);
+    expect(vigorous.x).toBe(moderate.x);
+    expect(vigorous.y).toBeGreaterThan(moderate.y + moderate.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+  expect(await cards.evaluateAll(nodes => nodes.every(card =>
+    card.scrollWidth <= card.clientWidth && card.scrollHeight <= card.clientHeight
+  ))).toBe(true);
 });
 
 test("summary uses applicable observations and disclosure headers work independently", async ({ page }) => {

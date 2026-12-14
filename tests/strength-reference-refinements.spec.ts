@@ -24,7 +24,11 @@ declare global {
 
 const fillOneRM = async (page, { exercise, customName, weight, reps }) => {
   if (exercise) {
-    await page.locator('label:has-text("Exercise") + select').selectOption(exercise);
+    // The server-rendered picker can accept input before the client handles changes.
+    await page.waitForFunction(() => !!document.documentElement.style.getPropertyValue("--site-header-height"));
+    const picker = page.getByRole("combobox", { name: "Exercise (optional)" });
+    await picker.selectOption(exercise);
+    await expect(picker).toHaveValue(exercise);
   }
   if (customName != null) {
     await page.getByLabel("Exercise Name").fill(customName);

@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { BRAND } from "@/constants";
+import { publicMetadata } from "@/lib/public-metadata";
+
+export const metadata = publicMetadata(
+  "/disclaimer",
+  "Health & Fitness Disclaimer",
+  "Read NutriSculpt’s draft disclaimer about the limits of fitness estimates, the Snapshot and general exercise and nutrition education.",
+);
 
 export default function Disclaimer() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <article className="mx-auto max-w-3xl px-4 py-10">
       <div className="mb-6">
         <Link
           href="/"
@@ -139,10 +146,10 @@ export default function Disclaimer() {
         </ul>
       </section>
 
-      <p className="text-sm text-gray-500 dark:text-gray-400">
+      <p className="text-sm text-gray-600 dark:text-gray-300">
         Last updated: <time dateTime="2026-11-25">25 November 2026</time>
         (draft)
       </p>
-    </main>
+    </article>
   );
 }

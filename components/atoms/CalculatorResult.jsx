@@ -12,8 +12,8 @@ export function CalculatorResult({ title, icon, children, className = "", delay 
     <motion.section
       aria-labelledby={headingId}
       className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6 ${className}`}
-      initial={reduceMotion || delay === null ? false : { opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={reduceMotion || delay === null ? false : { y: 20 }}
+      animate={{ y: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.6, delay: reduceMotion ? 0 : delay ?? 0 }}
     >
       <h2 id={headingId} className="mb-4 flex items-center gap-3 text-lg font-semibold leading-snug text-slate-900 dark:text-white sm:mb-5 sm:text-xl">
@@ -38,8 +38,8 @@ export function ResultMetric({ title, children, as: Heading = "h3", className = 
 
 export function ResultValue({ value, unit, accessibleValue, compact = false, className = "" }) {
   return (
-    <p data-result-value className={`mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 ${className || "text-slate-950 dark:text-white"}`}>
-      <span className={`min-w-0 font-extrabold leading-[1.1] tracking-tight tabular-nums [overflow-wrap:anywhere] ${compact ? "text-2xl sm:text-3xl" : "text-4xl sm:text-5xl"}`} aria-hidden={accessibleValue && accessibleValue !== value ? true : undefined}>{value}</span>
+    <p data-result-value className={`mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1.5 ${className || "text-slate-950 dark:text-white"}`}>
+      <span className={`min-w-0 font-extrabold leading-[1.1] sm:leading-tight tracking-tight tabular-nums break-words ${compact ? "text-2xl sm:text-3xl" : "text-4xl sm:text-5xl"}`} aria-hidden={accessibleValue && accessibleValue !== value ? true : undefined}>{value}</span>
       {accessibleValue && accessibleValue !== value && <span className="sr-only">{accessibleValue}</span>}
       {unit && (
         <>

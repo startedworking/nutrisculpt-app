@@ -87,25 +87,25 @@ const ResultExplanation = ({
         <div className="space-y-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">
           {whatItMeans && (
             <div>
-              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 What this means
-              </h4>
+              </h3>
               <p className="leading-relaxed">{whatItMeans}</p>
             </div>
           )}
           {whyItMatters && (
             <div>
-              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 Why it matters
-              </h4>
+              </h3>
               <p className="leading-relaxed">{whyItMatters}</p>
             </div>
           )}
           {limitations && (
             <div>
-              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                 Important considerations
-              </h4>
+              </h3>
               <p className="leading-relaxed">{limitations}</p>
             </div>
           )}

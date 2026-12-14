@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
 
 /*
@@ -33,8 +33,9 @@ const fillByLabel = async (page, label, value) => {
   await page.getByRole("radio", { name: value, exact: true }).first().click();
 };
 
-const maintenanceText = async (page) =>
-  (await page.getByText(/\d+ kcal\/day/).first().textContent())?.trim() ?? "";
+const maintenanceEnergy = (page: Page) => page.getByRole("article").filter({
+  has: page.getByRole("heading", { name: "Estimated Maintenance Energy" }),
+}).getByText(/^[\d,]+ kcal\/day$/);
 
 test.describe("Scientific final regression", () => {
   // ------------------------------------------------------------------
@@ -46,7 +47,7 @@ test.describe("Scientific final regression", () => {
     await page.goto("/transformation");
 
     await page.getByLabel("Age (years)").fill("30");
-    await page.getByLabel(/Equation-Specific Sex Input/).selectOption("male");
+    await page.getByRole("radio", { name: /^male$/i }).check();
     await page.getByLabel("Physical Activity Level").selectOption("low_active");
     await page.getByLabel(/What would you like to work on/).selectOption("health");
     await page
@@ -59,20 +60,21 @@ test.describe("Scientific final regression", () => {
     await page.getByLabel(/Weight \(kg\)/).fill("70");
     await page.getByLabel(/Height \(cm\)/).fill("175");
 
-    await page.getByRole("button", { name: /View My Fitness Snapshot/ }).click();
+    await page.getByRole("button", { name: "View My Fitness & Health Snapshot" }).click();
 
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();
-    const before = await maintenanceText(page);
-    expect(before).toMatch(/^\d+ kcal\/day$/);
+    const energy = maintenanceEnergy(page);
+    await expect(energy).toHaveText("2,755 kcal/day");
+    const before = await energy.innerText();
 
     // Reload: the completed snapshot must be restored from session storage.
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();
-    expect(await maintenanceText(page)).toBe(before);
+    await expect(energy).toHaveText(before);
 
     // Adjust Inputs reveals the form with the restored PAL selection.
     await page.getByRole("button", { name: "Adjust Inputs" }).click();
@@ -90,7 +92,7 @@ test.describe("Scientific final regression", () => {
     await page.goto("/transformation");
 
     await page.getByLabel("Age (years)").fill("35");
-    await page.getByLabel(/Equation-Specific Sex Input/).selectOption("female");
+    await page.getByRole("radio", { name: /^female$/i }).check();
     await page.getByLabel("Physical Activity Level").selectOption("active");
     await page.getByLabel(/What would you like to work on/).selectOption("strength");
     await page
@@ -103,22 +105,49 @@ test.describe("Scientific final regression", () => {
     await page.getByLabel(/Weight \(kg\)/).fill("65");
     await page.getByLabel(/Height \(cm\)/).fill("165");
 
-    await page.getByRole("button", { name: /View My Fitness Snapshot/ }).click();
+    await page.getByRole("button", { name: /^Hydration & Health Considerations/ }).click();
+    const lifeStage = page.getByLabel("Are you currently pregnant or breastfeeding?");
+    const restriction = page.getByLabel(/Do you have a medical condition or prescribed fluid restriction/);
+    await lifeStage.selectOption("neither");
+    await restriction.selectOption("no");
+    const submit = page.getByRole("button", { name: "View My Fitness & Health Snapshot" });
+    await submit.click();
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();
-    const before = await maintenanceText(page);
+    const energy = maintenanceEnergy(page);
+    await expect(energy).toHaveText("2,346 kcal/day");
+    const before = await energy.innerText();
+    const stored = await page.evaluate(() => sessionStorage.getItem("nutrisculpt:transformation:v2"));
+    expect(stored).not.toBeNull();
+    expect(stored).not.toMatch(/hydrationLifeStage|medicalRestriction|pregnant|breastfeeding/);
 
     // Navigate to Expert Connect and return via the in-app back link.
-    await page.locator("main").getByRole("link", { name: /Connect to an Expert/ }).click();
-    await expect(page).toHaveURL(/expert-connect/);
-    await page.getByRole("link", { name: /Back/ }).click();
+    const main = page.getByRole("main");
+    await main.getByRole("link", { name: "Connect to an Expert", exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname === "/expert-connect" &&
+      url.searchParams.get("source") === "entry:snapshot" && url.searchParams.get("goal") === "strength");
+    await main.getByRole("link", { name: /Back/ }).click();
 
     await expect(page).toHaveURL(/transformation/);
     await expect(
       page.getByRole("heading", { name: "Your Fitness & Health Snapshot" })
     ).toBeVisible();
-    expect(await maintenanceText(page)).toBe(before);
+    // Restore the assessment, while requiring fresh consent-sensitive answers.
+    const nutrition = page.getByRole("region", { name: "Energy & Nutrition" });
+    await expect(nutrition).toContainText("Additional life-stage confirmation is needed");
+    await expect(nutrition.getByText(/kcal\/day/)).toHaveCount(0);
+    await expect(nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ })).toHaveCount(0);
+    await nutrition.getByRole("button", { name: "Confirm Nutrition Eligibility" }).click();
+    await expect(lifeStage).toBeFocused();
+    await expect(lifeStage).toHaveValue("");
+    await expect(restriction).toHaveValue("");
+    await expect(page.getByLabel("Physical Activity Level")).toHaveValue("active");
+    await lifeStage.selectOption("neither");
+    await restriction.selectOption("no");
+    await submit.click();
+    await expect(energy).toHaveText(before);
+    await expect(nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ })).toBeVisible();
   });
 
   // ------------------------------------------------------------------

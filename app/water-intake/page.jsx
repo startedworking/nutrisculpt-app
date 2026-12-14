@@ -333,10 +333,10 @@ export default function HydrationCalculator() {
     : "Exercise Hydration & Recovery";
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
@@ -350,9 +350,9 @@ export default function HydrationCalculator() {
 
       {/* Mode selector */}
       <div className="mb-6 rounded-xl border border-gray-300 bg-white p-2 shadow-sm dark:border-gray-600 dark:bg-gray-900">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium text-gray-600 dark:text-gray-300">Calculation mode</span>
-          <div className="flex gap-1">
+          <div className="flex max-w-full flex-wrap gap-1 [&>button]:grow">
             <button
               onClick={() => setMode("daily")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition ${mode === "daily" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"}`}
@@ -371,7 +371,7 @@ export default function HydrationCalculator() {
             </button>
           </div>
         </div>
-        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+        <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
           Daily mode gives a weight-based total-water reference. Exercise mode
           estimates sweat loss, fluid deficit and post-workout replacement from
           your measurements. Results do not transfer between modes.
@@ -388,15 +388,15 @@ export default function HydrationCalculator() {
         <>
           {/* Input Form */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ y: 20 }}
+            animate={{ y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
             className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
           >
             <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
               {/* Basic Information - compact layout */}
               <div className="space-y-5">
-                <h3 className="text-lg font-semibold">Basic Information</h3>
+                <h2 className="text-lg font-semibold">Basic Information</h2>
 
                 {/* Adult eligibility */}
                 <div className="flex items-start gap-3">
@@ -421,7 +421,7 @@ export default function HydrationCalculator() {
                   <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                     Sex
                   </label>
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
                     Used for comparison with sex-specific population hydration guidelines.
                   </p>
                   <div className="flex gap-4 mt-2">
@@ -459,7 +459,7 @@ export default function HydrationCalculator() {
                     <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">
                       Pregnancy &amp; Breastfeeding
                     </legend>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-gray-600 dark:text-gray-300">
                       Hydration references differ during pregnancy and
                       breastfeeding. Select the option that applies to you.
                     </p>
@@ -489,7 +489,7 @@ export default function HydrationCalculator() {
 
               {/* Health Conditions */}
               <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Health Conditions</h3>
+                <h2 className="text-lg font-semibold">Health Conditions</h2>
                 <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
                   Select any applicable conditions. Some conditions may require individualized hydration guidance and prevent general estimates from being displayed.
                 </p>
@@ -527,15 +527,15 @@ export default function HydrationCalculator() {
           {/* Daily Results Section */}
           {!isAdult ? (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 20 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.4 }}
               className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
             >
               <div className="text-center">
-                <h3 className="mb-3 text-lg font-semibold">
+                <h2 className="mb-3 text-lg font-semibold">
                   {Number.isFinite(age) ? "Not available for this age" : "Age required"}
-                </h3>
+                </h2>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
                   {Number.isFinite(age)
                     ? "This page currently provides adult hydration reference values for ages 19 and older."
@@ -564,9 +564,9 @@ export default function HydrationCalculator() {
 
               {dailyResult.kind === "medical" && (
                 <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
-                  <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
+                  <h2 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
                     General estimate not shown
-                  </h3>
+                  </h2>
                   <p className="text-sm text-red-800 dark:text-red-300">
                     Because a heart or kidney condition is selected, a general
                     hydration estimate may not be safe to use. Follow your
@@ -586,9 +586,9 @@ export default function HydrationCalculator() {
 
               {dailyResult.kind === "combined" && (
                 <div className="mt-8 rounded-xl bg-amber-50 p-6 text-center ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
-                  <h3 className="mb-2 text-lg font-semibold text-amber-900 dark:text-amber-200">
+                  <h2 className="mb-2 text-lg font-semibold text-amber-900 dark:text-amber-200">
                     Individualized Guidance
-                  </h3>
+                  </h2>
                   <p className="text-sm text-amber-800 dark:text-amber-300">
                     Separate pregnancy and breastfeeding references exist, but
                     there is no combined numerical recommendation for both
@@ -675,16 +675,16 @@ export default function HydrationCalculator() {
 
                   {/* Factors Affecting Hydration */}
                   <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    initial={{ y: 20 }}
+                    animate={{ y: 0 }}
                     transition={{ duration: 0.6, delay: 0.4 }}
                     className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
                   >
                     <div className="text-center">
-                      <h3 className="mb-4 text-lg font-semibold flex items-center justify-center gap-2">
+                      <h2 className="mb-4 text-lg font-semibold flex items-center justify-center gap-2">
                         <FontAwesomeIcon icon={faRunning} className="text-blue-600 dark:text-blue-400" size="lg" />
                         Factors Affecting Hydration
-                      </h3>
+                      </h2>
                       <div className="space-y-4 text-left text-sm">
                         <div className="flex gap-3">
                           <FontAwesomeIcon icon={faDumbbell} className="text-blue-600 dark:text-blue-400 mt-1" size="sm" />
@@ -739,15 +739,15 @@ export default function HydrationCalculator() {
       {/* ===================== EXERCISE HYDRATION MODE ===================== */}
       {mode === "exercise" && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
           className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
           <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
             {/* Exercise Measurements */}
             <div className="space-y-4">
-              <h3 className="text-lg font-semibold">Exercise Measurements</h3>
+              <h2 className="text-lg font-semibold">Exercise Measurements</h2>
 
               <InputField
                 label={`Pre-exercise weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
@@ -797,7 +797,7 @@ export default function HydrationCalculator() {
 
             {/* Recovery Window */}
             <div className="space-y-4">
-              <h3 className="text-lg font-semibold">Recovery Context</h3>
+              <h2 className="text-lg font-semibold">Recovery Context</h2>
               <div className="space-y-2">
                 {RECOVERY_WINDOWS.map((rw) => (
                   <label key={rw.value} className="flex items-start gap-3 cursor-pointer">
@@ -813,7 +813,7 @@ export default function HydrationCalculator() {
                       <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
                         {rw.label}
                       </span>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-gray-600 dark:text-gray-300">
                         {rw.description}
                       </p>
                     </div>
@@ -824,7 +824,7 @@ export default function HydrationCalculator() {
 
             {/* Health Conditions */}
             <div className="mt-6">
-              <h3 className="mb-4 text-lg font-semibold">Health Conditions</h3>
+              <h2 className="mb-4 text-lg font-semibold">Health Conditions</h2>
               <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
                 Select any applicable conditions. Some conditions may require individualized hydration guidance and prevent general estimates from being displayed.
               </p>
@@ -860,8 +860,8 @@ export default function HydrationCalculator() {
           {/* Exercise Results Section */}
           {!preWeightKg || !postWeightKg ? (
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={{ y: 20 }}
+              animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.4 }}
               className="mt-8 rounded-xl bg-gray-50 p-8 text-center dark:bg-gray-800/50"
             >
@@ -891,9 +891,9 @@ export default function HydrationCalculator() {
 
               {hasMedicalRestriction ? (
                 <div className="mt-8 rounded-xl bg-red-50 p-6 text-center ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:ring-red-900/40">
-                  <h3 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
+                  <h2 className="mb-2 text-lg font-semibold text-red-900 dark:text-red-200">
                     General estimate not shown
-                  </h3>
+                  </h2>
                   <p className="text-sm text-red-800 dark:text-red-300">
                     Because a heart or kidney condition is selected, a general
                     hydration estimate may not be safe to use. Follow your

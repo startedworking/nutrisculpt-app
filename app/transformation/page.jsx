@@ -1,5 +1,7 @@
 "use client";
 
+import FormErrors, { focusFormTarget } from "@/components/atoms/FormErrors";
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, Suspense, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -284,16 +286,16 @@ function MacroDistribution({ protein, carbs, fat }) {
   ];
   return (
     <>
-      <dl className="grid grid-cols-3 gap-2 sm:gap-3">
+      <dl className="flex flex-wrap gap-2 sm:gap-3">
         {nutrients.map(({ name, grams, percent, tile }) => (
-          <div key={name} className={`min-w-0 rounded-xl p-2 text-center sm:p-3 ${tile}`}>
+          <div key={name} className={`max-w-full flex-1 basis-1/4 rounded-xl p-2 text-center sm:p-3 ${tile}`}>
             <dt className="break-words text-xs font-semibold sm:text-sm">{name}</dt>
-            <dd className="text-xl font-semibold tabular-nums text-gray-900 dark:text-white sm:text-2xl">{grams}g</dd>
+            <dd className="break-words text-xl font-semibold tabular-nums text-gray-900 dark:text-white sm:text-2xl">{grams}g</dd>
             <dd className="text-xs">{percent}% of energy</dd>
           </div>
         ))}
       </dl>
-      <div role="img" aria-label="Illustrative macronutrient proportions: Protein 25%, Carbohydrates 45%, Fat 30%." title="Illustrative macronutrient proportions" className="flex h-7 overflow-hidden rounded-lg text-xs font-semibold">
+      <div role="img" aria-label="Illustrative macronutrient proportions: Protein 25%, Carbohydrates 45%, Fat 30%." title="Illustrative macronutrient proportions" className="flex min-h-7 overflow-hidden rounded-lg text-xs font-semibold">
         {nutrients.map(({ name, percent, segment }) => (
           <span key={name} aria-hidden="true" className={`flex shrink-0 items-center justify-center ${segment}`} style={{ width: `${percent}%` }}>{percent}%</span>
         ))}
@@ -387,7 +389,7 @@ function TransformationForm() {
 
   useEffect(() => {
     if (pendingFocus.current) {
-      document.getElementById(pendingFocus.current)?.focus();
+      focusFormTarget(pendingFocus.current);
       pendingFocus.current = null;
     }
   }, [submitted]);
@@ -407,7 +409,17 @@ function TransformationForm() {
     setHeightFt((prev) => (prev === "" ? String(ft + Number(carryFoot)) : prev));
     setHeightIn((prev) => (prev === "" ? String(carryFoot ? 0 : displayInches) : prev));
   }, [unitSystem, canonical.heightCm]);
-  const [errors, setErrors] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  const [invalidFields, setInvalidFields] = useState([]);
+  // A partially typed number (for example a lone minus) also has value "".
+  // Keep that distinct from intentionally skipping an optional field.
+  const [incomplete, setIncomplete] = useState({});
+  const checkOptionalNumber = (event) => {
+    const { optionalNumber: key } = event.target.dataset;
+    if (!key) return;
+    const bad = event.target.validity.badInput;
+    setIncomplete((current) => Boolean(current[key]) === bad ? current : { ...current, [key]: bad });
+  };
   const [selectedServiceCategory, setSelectedServiceCategory] = useState("");
 
   const searchParams = useSearchParams();
@@ -461,9 +473,6 @@ function TransformationForm() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((f) => ({ ...f, [name]: value }));
-    if (errors[name]) {
-      setErrors((e) => ({ ...e, [name]: null }));
-    }
     // Pregnancy/breastfeeding is female-specific. When the equation-specific
     // sex is switched to male, clear any incompatible life-stage selection so
     // associated hydration results are not silently carried over.
@@ -521,11 +530,8 @@ function TransformationForm() {
   };
 
   const handleWaistChange = (value) => {
-    if (errors.waist) {
-      setErrors((previous) => ({ ...previous, waist: null }));
-    }
     const num = parseFloat(value);
-    if (value === "" || !Number.isFinite(num) || num < 0) {
+    if (value === "" || !Number.isFinite(num)) {
       setCanonical((p) => ({ ...p, waistCm: null }));
       return;
     }
@@ -587,6 +593,8 @@ function TransformationForm() {
     if (!form.age || !Number.isFinite(ageVal) || ageVal < 20) {
       newErrors.age =
         "The current comprehensive snapshot uses adult reference methods and is designed for ages 20 and above.";
+    } else if (ageVal > 120 || !Number.isInteger(ageVal)) {
+      newErrors.age = "Enter your age in whole years, from 20 to 120.";
     }
 
     if (!form.gender) {
@@ -617,13 +625,14 @@ function TransformationForm() {
       if (heightFt === "" || heightIn === "") {
         newErrors.height = "Please enter both feet and inches";
       } else if (
-        !Number.isFinite(ftVal) ||
+        !Number.isInteger(ftVal) ||
         !Number.isFinite(inVal) ||
         ftVal < 0 ||
         inVal < 0 ||
+        !Number.isInteger(inVal * 10) ||
         inVal >= 12
       ) {
-        newErrors.height = "Please enter valid feet and inches (0-11)";
+        newErrors.height = "Use whole feet and 0–11.9 inches, with at most one decimal place.";
       } else if (heightCm == null || heightCm < 50 || heightCm > 250) {
         newErrors.height =
           "Please enter a valid height (50-250 cm / approx. 1'8\"-8'2\")";
@@ -631,7 +640,9 @@ function TransformationForm() {
     }
 
     const waistCm = canonical.waistCm;
-    if (waistCm != null) {
+    if (incomplete.waist) {
+      newErrors.waist = "Enter a waist measurement or leave this field blank.";
+    } else if (waistCm != null) {
       if (waistCm <= 0) {
         newErrors.waist = "Please enter a valid waist circumference";
       } else if (unitSystem === "metric" && (waistCm < 40 || waistCm > 200)) {
@@ -646,14 +657,49 @@ function TransformationForm() {
       newErrors.palCategory = "Please select your physical activity category.";
     }
 
-    setErrors(newErrors);
-    if (newErrors.waist) setWaistGroupOpen(true);
-    return Object.keys(newErrors).length === 0;
+    // Preserve the native number limits even when a disclosure is collapsed.
+    if (incomplete.resting || (restingHR !== "" && (!Number.isInteger(Number(restingHR)) ||
+        Number(restingHR) < RESTING_HR_MIN || Number(restingHR) > RESTING_HR_MAX))) {
+      newErrors.resting = "Enter a whole number from 30 to 220, or leave resting heart rate blank.";
+    }
+    if (activityReportingMode === "detailed") {
+      for (const [key, value] of [["moderate", detailedModerate], ["vigorous", detailedVigorous]]) {
+        if (incomplete[key] || (value !== "" && (!Number.isInteger(Number(value)) || Number(value) < 0))) {
+          newErrors[key] = "Enter whole minutes, starting at 0, or leave this field blank.";
+        }
+      }
+    }
+    return newErrors;
+  };
+
+  const currentErrors = invalidFields.length ? validateForm() : {};
+  const errors = Object.fromEntries(invalidFields.map((key) => [key, currentErrors[key]]));
+  const errorFields = [
+    ["gender", "transformation-gender-male", "Sex used by equation"],
+    ["age", "transformation-age", "Age in years"],
+    ["height", unitSystem === "metric" ? "transformation-height" :
+      heightFt && Number.isInteger(Number(heightFt)) && Number(heightFt) >= 0
+        ? "transformation-height-in" : "transformation-height-ft", "Height"],
+    ["weight", "transformation-weight", "Weight"],
+    ["palCategory", "transformation-pal", "Physical activity level"],
+    ["moderate", "transformation-detailed-moderate", "Moderate activity minutes"],
+    ["vigorous", "transformation-detailed-vigorous", "Vigorous activity minutes"],
+    ["waist", "transformation-waist", "Waist circumference"],
+    ["resting", "transformation-resting-hr", "Resting heart rate"],
+  ];
+  const revealField = (key) => {
+    if (key === "waist") setWaistGroupOpen(true);
+    if (key === "resting") setRestingHRGroupOpen(true);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (validateForm()) {
+    const invalid = Object.keys(validateForm());
+    setInvalidFields(invalid);
+    if (invalid.length) {
+      invalid.forEach(revealField);
+      setAttempt((count) => count + 1);
+    } else {
       const suggestedCategory = GOAL_TO_SERVICE_MAP[form.primaryGoal] || "not-sure";
       setSelectedServiceCategory(suggestedCategory);
       saveSnapshot(unitSystem);
@@ -666,7 +712,8 @@ function TransformationForm() {
     clearSnapshotHandoff();
     clearTransformationSession();
     clearLegacyTransformationSession();
-    setErrors({});
+    setInvalidFields([]);
+    setAttempt(0);
     pendingFocus.current = "transformation-form-title";
     setSubmitted(false);
   };
@@ -680,7 +727,9 @@ function TransformationForm() {
     clearTransformationSession();
     pendingFocus.current = "transformation-form-title";
     setSubmitted(false);
-    setErrors({});
+    setInvalidFields([]);
+    setAttempt(0);
+    setIncomplete({});
     setSelectedServiceCategory("");
     setCanonical({ weightKg: null, heightCm: null, waistCm: null });
     setHeightFt("");
@@ -1042,7 +1091,7 @@ function TransformationForm() {
       )}
 
       {!submitted ? (
-        <div className="mx-auto max-w-4xl px-4 py-10">
+        <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere]">
           <div className="mb-6 text-center">
             {hasCalculatorReferral && (
               <button
@@ -1061,7 +1110,8 @@ function TransformationForm() {
             </p>
             <MeasurementSystemToggle unitSystem={unitSystem} onChange={handleUnitChange} />
           </div>
-          <form onSubmit={handleSubmit} className={`${numericInputs.scope} space-y-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700`}>
+          <form noValidate onInput={checkOptionalNumber} onSubmit={handleSubmit} className={`${numericInputs.scope} space-y-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700`}>
+            <FormErrors id="assessment-errors" attempt={attempt} errors={errors} fields={errorFields} onReveal={revealField} />
           <div className="space-y-4">
             <div className="border-b border-gray-200 pb-3 dark:border-gray-700">
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Your Basic Details</h2>
@@ -1072,22 +1122,22 @@ function TransformationForm() {
 
             <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
               <div className="min-w-0 space-y-6">
-                <div>
-                  <label
-                    htmlFor="transformation-gender"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
+                <fieldset className="min-w-0">
+                  <legend id="equation-label" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                     Sex Used by Equation
-                  </label>
-                  <p className="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+                  </legend>
+                  <p id="equation-help" className="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
                     Used to select the applicable coefficients in published equations.
                   </p>
-                  <div className="mt-2 flex gap-4">
+                  <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={errors.gender ? true : undefined} className="mt-2 flex gap-4">
                     {["male", "female"].map((g) => (
                       <label key={g} className="flex items-center">
                         <input
                           type="radio"
                           name="gender"
+                          id={`transformation-gender-${g}`}
+                          required
+                          aria-describedby={errors.gender ? "equation-help gender-error" : "equation-help"}
                           value={g}
                           checked={form.gender === g}
                           onChange={handleChange}
@@ -1100,11 +1150,11 @@ function TransformationForm() {
                     ))}
                   </div>
                   {errors.gender && (
-                    <p id="gender-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p id="gender-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                       {errors.gender}
                     </p>
                   )}
-                </div>
+                </fieldset>
 
                 <div>
                   <label
@@ -1115,6 +1165,7 @@ function TransformationForm() {
                   </label>
                   <input
                     id="transformation-age"
+                    required
                     type="number"
                     inputMode="numeric"
                     name="age"
@@ -1128,7 +1179,7 @@ function TransformationForm() {
                     aria-describedby={errors.age ? "age-error" : undefined}
                   />
                   {errors.age && (
-                    <p id="age-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p id="age-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                       {errors.age}
                     </p>
                   )}
@@ -1138,7 +1189,7 @@ function TransformationForm() {
               <div className="min-w-0 space-y-6">
                 <div>
                   <label
-                    htmlFor="transformation-height"
+                    htmlFor={unitSystem === "metric" ? "transformation-height" : "transformation-height-ft"}
                     className="block text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
                     Height {unitSystem === "metric" ? "(cm)" : ""}
@@ -1146,6 +1197,7 @@ function TransformationForm() {
                   {unitSystem === "metric" ? (
                     <input
                       id="transformation-height"
+                      required
                       type="number"
                       inputMode="numeric"
                       name="height"
@@ -1165,6 +1217,7 @@ function TransformationForm() {
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300" htmlFor="transformation-height-ft">Feet (ft)</label>
                         <input
                           id="transformation-height-ft"
+                          required
                           type="number"
                           inputMode="numeric"
                           name="heightFt"
@@ -1182,6 +1235,7 @@ function TransformationForm() {
                         <label className="block text-xs font-medium text-gray-700 dark:text-gray-300" htmlFor="transformation-height-in">Inches (in)</label>
                         <input
                           id="transformation-height-in"
+                          required
                           type="number"
                           inputMode="decimal"
                           name="heightIn"
@@ -1199,7 +1253,7 @@ function TransformationForm() {
                     </div>
                   )}
                   {errors.height && (
-                    <p id="height-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p id="height-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                       {errors.height}
                     </p>
                   )}
@@ -1214,6 +1268,7 @@ function TransformationForm() {
                   </label>
                   <input
                     id="transformation-weight"
+                    required
                     type="number"
                     inputMode="decimal"
                     name="weight"
@@ -1228,7 +1283,7 @@ function TransformationForm() {
                     aria-describedby={errors.weight ? "weight-error" : undefined}
                   />
                   {errors.weight && (
-                    <p id="weight-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p id="weight-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                       {errors.weight}
                     </p>
                   )}
@@ -1243,12 +1298,15 @@ function TransformationForm() {
               >
                 Physical Activity Level
               </label>
-              <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+              <p id="pal-help" className="mt-1 text-xs text-gray-600 dark:text-gray-400">
                 {ADULT_PAL_DESCRIPTION_NOTE}
               </p>
-              <select
+              <ReadableSelect
                 id="transformation-pal"
                 name="palCategory"
+                required
+                aria-invalid={errors.palCategory ? true : undefined}
+                aria-describedby={errors.palCategory ? "pal-help pal-error" : "pal-help"}
                 value={form.palCategory}
                 onChange={handleChange}
                 className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
@@ -1259,9 +1317,9 @@ function TransformationForm() {
                     {level.label} — {level.description}
                   </option>
                 ))}
-              </select>
+              </ReadableSelect>
               {errors.palCategory && (
-                <p id="pal-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                <p id="pal-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                   {errors.palCategory}
                 </p>
               )}
@@ -1280,7 +1338,7 @@ function TransformationForm() {
               >
                 What would you like to work on?
               </label>
-              <select
+              <ReadableSelect
                 id="transformation-goal"
                 name="primaryGoal"
                 value={form.primaryGoal}
@@ -1293,7 +1351,7 @@ function TransformationForm() {
                     {goal.label}
                   </option>
                 ))}
-              </select>
+              </ReadableSelect>
             </div>
 
             <div>
@@ -1303,7 +1361,7 @@ function TransformationForm() {
               <div
                 role="radiogroup"
                 aria-label="Weekly aerobic activity reporting"
-                className="mt-2 grid w-full grid-cols-2 gap-1 rounded-xl border border-gray-300 bg-gray-100 p-1 dark:border-gray-600 dark:bg-gray-900"
+                className="mt-2 flex w-full flex-wrap gap-1 rounded-xl border border-gray-300 bg-gray-100 p-1 dark:border-gray-600 dark:bg-gray-900"
               >
                 {[
                   { mode: "estimate", label: "Quick estimate" },
@@ -1326,7 +1384,7 @@ function TransformationForm() {
                         setActivityReportingMode(mode === "estimate" ? "detailed" : "estimate");
                         otherButton.focus();
                       }}
-                      className={`flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-gray-900 sm:px-4 ${
+                      className={`flex min-h-12 flex-1 basis-[8ch] items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-gray-900 sm:px-4 ${
                         selected
                           ? "bg-blue-600 text-white shadow-sm"
                           : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
@@ -1352,7 +1410,7 @@ function TransformationForm() {
                     >
                       How much aerobic activity do you usually do each week?
                     </label>
-                    <select
+                    <ReadableSelect
                       id="transformation-aerobic"
                       name="aerobicActivity"
                       value={form.aerobicActivity}
@@ -1365,7 +1423,7 @@ function TransformationForm() {
                           {opt.label}
                         </option>
                       ))}
-                    </select>
+                    </ReadableSelect>
                   </div>
 
                   <div className="flex min-w-0 flex-col gap-2">
@@ -1375,7 +1433,7 @@ function TransformationForm() {
                     >
                       Typical intensity
                     </label>
-                    <select
+                    <ReadableSelect
                       id="transformation-intensity"
                       name="aerobicIntensity"
                       value={form.aerobicIntensity}
@@ -1389,7 +1447,7 @@ function TransformationForm() {
                           {opt.label}
                         </option>
                       ))}
-                    </select>
+                    </ReadableSelect>
                   </div>
                 </div>
               ) : (
@@ -1403,6 +1461,7 @@ function TransformationForm() {
                     </label>
                     <input
                       id="transformation-detailed-moderate"
+                      data-optional-number="moderate"
                       type="number"
                       inputMode="numeric"
                       value={detailedModerate}
@@ -1410,9 +1469,11 @@ function TransformationForm() {
                       min="0"
                       step="1"
                       placeholder="e.g., 150"
-                      aria-describedby="transformation-aerobic-guidance"
+                      aria-invalid={errors.moderate ? true : undefined}
+                      aria-describedby={errors.moderate ? "transformation-aerobic-guidance moderate-error" : "transformation-aerobic-guidance"}
                       className="mt-auto w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                     />
+                    {errors.moderate && <p id="moderate-error" className="mt-1 text-sm text-red-700 dark:text-red-300">{errors.moderate}</p>}
                   </div>
 
                   <div className="flex min-w-0 flex-col gap-2">
@@ -1424,6 +1485,7 @@ function TransformationForm() {
                     </label>
                     <input
                       id="transformation-detailed-vigorous"
+                      data-optional-number="vigorous"
                       type="number"
                       inputMode="numeric"
                       value={detailedVigorous}
@@ -1431,9 +1493,11 @@ function TransformationForm() {
                       min="0"
                       step="1"
                       placeholder="e.g., 75"
-                      aria-describedby="transformation-aerobic-guidance"
+                      aria-invalid={errors.vigorous ? true : undefined}
+                      aria-describedby={errors.vigorous ? "transformation-aerobic-guidance vigorous-error" : "transformation-aerobic-guidance"}
                       className="mt-auto w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                     />
+                    {errors.vigorous && <p id="vigorous-error" className="mt-1 text-sm text-red-700 dark:text-red-300">{errors.vigorous}</p>}
                   </div>
                 </div>
               )}
@@ -1475,7 +1539,7 @@ function TransformationForm() {
               <p className="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
                 Examples include weights, resistance bands, bodyweight exercises and other muscle-strengthening activities.
               </p>
-              <select
+              <ReadableSelect
                 id="transformation-strength"
                 name="strengthFrequency"
                 value={form.strengthFrequency}
@@ -1488,7 +1552,7 @@ function TransformationForm() {
                     {opt.label}
                   </option>
                 ))}
-              </select>
+              </ReadableSelect>
             </div>
           </div>
 
@@ -1520,6 +1584,7 @@ function TransformationForm() {
                   </p>
                   <input
                     id="transformation-waist"
+                    data-optional-number="waist"
                     type="number"
                     inputMode="decimal"
                     name="waist"
@@ -1532,7 +1597,7 @@ function TransformationForm() {
                     aria-describedby={errors.waist ? "waist-help waist-error" : "waist-help"}
                   />
                   {errors.waist && (
-                    <p id="waist-error" className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert">
+                    <p id="waist-error" className="mt-1 text-sm text-red-700 dark:text-red-300">
                       {errors.waist}
                     </p>
                   )}
@@ -1563,6 +1628,7 @@ function TransformationForm() {
                   </p>
                   <input
                     id="transformation-resting-hr"
+                    data-optional-number="resting"
                     type="number"
                     inputMode="numeric"
                     value={restingHR}
@@ -1572,8 +1638,10 @@ function TransformationForm() {
                     step="1"
                     placeholder="e.g., 60"
                     className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 appearance-none"
-                    aria-describedby="resting-hr-help"
+                    aria-invalid={errors.resting ? true : undefined}
+                    aria-describedby={errors.resting ? "resting-hr-help resting-error" : "resting-hr-help"}
                   />
+                  {errors.resting && <p id="resting-error" className="mt-1 text-sm text-red-700 dark:text-red-300">{errors.resting}</p>}
                 </div>
               </OptionalDetailCard>
 
@@ -1600,7 +1668,7 @@ function TransformationForm() {
                     <p id="hydration-life-stage-help" className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                       This question is optional. Where it applies, general adult energy and macro estimates require a response of Neither. Your response also helps determine which hydration reference applies.
                     </p>
-                    <select
+                    <ReadableSelect
                       id="transformation-life-stage"
                       value={hydrationLifeStage}
                       onChange={(e) => setHydrationLifeStage(e.target.value)}
@@ -1614,7 +1682,7 @@ function TransformationForm() {
                       <option value="both">Both pregnant and breastfeeding</option>
                       <option value="not_sure">Not sure</option>
                       <option value="prefer_not">Prefer not to answer</option>
-                    </select>
+                    </ReadableSelect>
                   </div>
                 )}
                 <div>
@@ -1624,7 +1692,7 @@ function TransformationForm() {
                   <p id="hydration-medical-help" className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                     Certain medical conditions and prescribed fluid restrictions require individualized hydration guidance.
                   </p>
-                  <select
+                  <ReadableSelect
                     id="transformation-medical-restriction"
                     value={medicalRestriction}
                     onChange={(e) => setMedicalRestriction(e.target.value)}
@@ -1635,7 +1703,7 @@ function TransformationForm() {
                     <option value="no">No</option>
                     <option value="yes">Yes</option>
                     <option value="not_sure">Not sure / Prefer not to answer</option>
-                  </select>
+                  </ReadableSelect>
                   {medicalRestriction === "yes" && (
                     <p id="hydration-restriction-help" className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                       Follow the fluid guidance provided by your healthcare professional.
@@ -1686,7 +1754,7 @@ function TransformationForm() {
         </form>
       </div>
     ) : (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:py-10">
+      <div className="mx-auto max-w-6xl px-4 py-8 [overflow-wrap:anywhere] sm:py-10">
         <header aria-labelledby="transformation-snapshot-title" className="mb-6 rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
           <div className="p-4 sm:p-6">
             <div className="flex items-start gap-3 sm:items-center sm:gap-4">
@@ -2097,7 +2165,11 @@ function TransformationForm() {
 
 export default function Transformation() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-3xl px-4 py-10">Loading...</div>}>
+    <Suspense fallback={
+      <div className="mx-auto min-h-screen max-w-4xl px-4 py-10 text-center">
+        <p role="status">Loading Fitness &amp; Health Snapshot…</p>
+      </div>
+    }>
       <TransformationForm />
     </Suspense>
   );

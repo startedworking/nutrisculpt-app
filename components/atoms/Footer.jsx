@@ -27,7 +27,7 @@ const Footer = () => {
   }, []);
 
   return (
-    <footer className="w-full bg-gray-800 text-gray-200 dark:bg-gray-900">
+    <footer className="w-full bg-gray-800 text-gray-200 [overflow-wrap:anywhere] dark:bg-gray-900">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>

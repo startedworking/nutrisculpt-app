@@ -1,5 +1,6 @@
 "use client";
 
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { faFire } from "@fortawesome/free-solid-svg-icons";
@@ -180,10 +181,10 @@ export default function CalorieCalculator() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6 }}
           className="mb-8 text-center"
         >
@@ -194,15 +195,15 @@ export default function CalorieCalculator() {
             Calculate your daily calorie needs based on your goals and activity
             level
           </p>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
             Enter your own data for personalized results
           </p>
         </motion.div>
 
         {/* Input Form */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
           className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
@@ -211,7 +212,7 @@ export default function CalorieCalculator() {
             <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
           </div>
 
-          <h3 className="mb-4 text-lg font-semibold">Basic Information</h3>
+          <h2 className="mb-4 text-lg font-semibold">Basic Information</h2>
 
           <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
             {/* Left column: sex and age */}
@@ -219,20 +220,21 @@ export default function CalorieCalculator() {
 
               {/* Gender Selection */}
               <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <p id="equation-label" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Sex Used by Equation
-                </label>
+                </p>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                   The published energy equations use male/female sex-specific
                   coefficients. This selection is used only to choose the
                   equation.
                 </p>
-                <div className="flex gap-4">
+                <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={genderTouched && !gender ? true : undefined} className="flex gap-4">
                   {["male", "female"].map((g) => (
                     <label key={g} className="flex items-center">
                       <input
                         type="radio"
                         name="gender"
+                        aria-describedby={genderTouched && !gender ? "gender-error" : undefined}
                         value={g}
                         checked={genderChecked(g)}
                         onChange={(e) => setGender(e.target.value)}
@@ -246,7 +248,7 @@ export default function CalorieCalculator() {
                   ))}
                 </div>
                 {genderTouched && !gender && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                    <p id="gender-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
                       Please select your gender.
                     </p>
                   )}
@@ -255,6 +257,7 @@ export default function CalorieCalculator() {
               {/* Age */}
               <InputField
                 label="Age"
+                validationMessage={age != null && age < 19 ? "Enter an age of 19 or older for this energy estimate." : ""}
                 value={displayValue(age)}
                 onChange={(value) => setAge(parseFiniteNumber(value))}
                 type="number"
@@ -334,14 +337,17 @@ export default function CalorieCalculator() {
 
           {/* Activity & Goals — full width */}
           <div className="mt-6 w-full">
-                <h3 className="mb-4 text-lg font-semibold">Activity & Goals</h3>
+                <h2 className="mb-4 text-lg font-semibold">Activity & Goals</h2>
 
                 {/* Physical Activity Level (PAL) */}
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <label htmlFor="calories-activity" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                     Physical Activity Level
                   </label>
-                  <select
+                  <ReadableSelect
+                    id="calories-activity"
+                    aria-invalid={palTouched && palCategory == null}
+                    aria-describedby={palTouched && palCategory == null ? "calories-activity-help calories-activity-error" : "calories-activity-help"}
                     value={palCategory == null ? "" : palCategory}
                     onChange={(e) => setPalCategory(e.target.value)}
                     onBlur={() => setPalTouched(true)}
@@ -353,23 +359,26 @@ export default function CalorieCalculator() {
                         {cat.label} — {cat.description}
                       </option>
                     ))}
-                  </select>
+                  </ReadableSelect>
                   {palTouched && palCategory == null && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                    <p id="calories-activity-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
                       Please select your physical activity category.
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  <p id="calories-activity-help" className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     {ADULT_PAL_DESCRIPTION_NOTE}
                   </p>
                 </div>
 
               {/* Goal Selection */}
               <div>
-                <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                <label htmlFor="calories-goal" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Goal
                 </label>
-                <select
+                <ReadableSelect
+                  id="calories-goal"
+                  aria-invalid={goalTouched && goal == null}
+                  aria-describedby={goalTouched && goal == null ? "calories-goal-error" : undefined}
                   value={goal == null ? "" : goal}
                   onChange={(e) => setGoal(parseFiniteNumber(e.target.value))}
                   onBlur={() => setGoalTouched(true)}
@@ -381,9 +390,9 @@ export default function CalorieCalculator() {
                       {g.label} - {g.description}
                     </option>
                   ))}
-                </select>
+                </ReadableSelect>
                 {goalTouched && goal == null && (
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400" role="alert">
+                  <p id="calories-goal-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
                     Please select a goal.
                   </p>
                 )}
@@ -392,9 +401,9 @@ export default function CalorieCalculator() {
 
           {/* Understanding the Calculation Methods — full-width information panel */}
           <div className="mt-6 w-full">
-            <h3 className="mb-4 text-lg font-semibold">
+            <h2 className="mb-4 text-lg font-semibold">
               Understanding the Calculation Methods
-            </h3>
+            </h2>
             <div className="rounded-lg bg-blue-50 p-4 text-sm text-blue-900 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:ring-blue-900/40">
               <p className="font-medium mb-1">Mifflin–St Jeor Equation</p>
               <p className="text-sm">
@@ -431,7 +440,7 @@ export default function CalorieCalculator() {
         <CalculatorResult title="Daily Calorie Estimates" icon={faFire} className="mt-8">
           <ResultAnnouncement message={inputsValid ? `Goal-adjusted estimate ${goalAdjustedCalories} kilocalories per day.` : ""} />
           {inputsValid ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(min-content,1fr))]">
               <ResultMetric title="Goal-Adjusted Estimate" className="bg-purple-50 dark:bg-purple-950/40 sm:col-span-2 lg:col-span-1">
                 <ResultValue value={goalAdjustedCalories} unit="kcal/day" className="text-purple-800 dark:text-purple-200" />
                 <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -512,14 +521,14 @@ export default function CalorieCalculator() {
         {/* Macronutrient Breakdown */}
         {inputsValid && macroExample && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ y: 20 }}
+            animate={{ y: 0 }}
             transition={{ duration: 0.6, delay: 0.7 }}
             className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
           >
-            <h3 className="mb-2 text-center text-lg font-semibold">
+            <h2 className="mb-2 text-center text-lg font-semibold">
               Example Macronutrient Distribution
-            </h3>
+            </h2>
             <p className="mb-6 text-center text-xs text-gray-500 dark:text-gray-400">
               Illustrative Balanced split — Protein 25% / Carbohydrate 45% / Fat 30%.
               An example, not a mandatory dietary distribution.
@@ -529,7 +538,7 @@ export default function CalorieCalculator() {
                 {
                   name: "Protein",
                   percentage: 25,
-                  color: "text-red-600 dark:text-red-400",
+                  color: "text-red-700 dark:text-red-300",
                   bgColor: "bg-red-100 dark:bg-red-700/20",
                   calories: macroExample.protein.calories,
                   grams: macroExample.protein.grams,
@@ -537,7 +546,7 @@ export default function CalorieCalculator() {
                 {
                   name: "Carbohydrates",
                   percentage: 45,
-                  color: "text-blue-600 dark:text-blue-400",
+                  color: "text-blue-700 dark:text-blue-300",
                   bgColor: "bg-blue-100 dark:bg-blue-700/20",
                   calories: macroExample.carbs.calories,
                   grams: macroExample.carbs.grams,
@@ -545,7 +554,7 @@ export default function CalorieCalculator() {
                 {
                   name: "Fats",
                   percentage: 30,
-                  color: "text-yellow-600 dark:text-yellow-400",
+                  color: "text-yellow-800 dark:text-yellow-300",
                   bgColor: "bg-yellow-100 dark:bg-yellow-700/20",
                   calories: macroExample.fat.calories,
                   grams: macroExample.fat.grams,
@@ -555,7 +564,7 @@ export default function CalorieCalculator() {
                   key={name}
                   className={`rounded-lg p-4 text-center ${bgColor}`}
                 >
-                  <h4 className={`text-lg font-bold ${color}`}>{name}</h4>
+                  <h3 className={`text-lg font-bold ${color}`}>{name}</h3>
                   <p className="mt-1 text-sm font-semibold">{percentage}%</p>
                   <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
                     {kcal} calories
@@ -572,19 +581,19 @@ export default function CalorieCalculator() {
         {/* Tips Section */}
         {inputsValid && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ y: 20 }}
+            animate={{ y: 0 }}
             transition={{ duration: 0.6, delay: 0.8 }}
             className="mt-8 rounded-xl bg-gradient-to-r from-blue-50 to-purple-50 p-6 dark:from-blue-900/20 dark:to-purple-900/20"
           >
-            <h3 className="mb-4 text-center text-lg font-semibold">
+            <h2 className="mb-4 text-center text-lg font-semibold">
               💡 Quick Tips
-            </h3>
+            </h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <h4 className="font-medium text-blue-600 dark:text-blue-400">
+                <h3 className="font-medium text-blue-700 dark:text-blue-300">
                   For Weight Loss:
-                </h4>
+                </h3>
                 <ul className="space-y-1 text-sm text-gray-600 dark:text-gray-400">
                   <li>• Create a moderate calorie deficit</li>
                   <li>• Focus on protein to preserve muscle</li>
@@ -592,9 +601,9 @@ export default function CalorieCalculator() {
                 </ul>
               </div>
               <div className="space-y-2">
-                <h4 className="font-medium text-emerald-600 dark:text-emerald-400">
+                <h3 className="font-medium text-emerald-800 dark:text-emerald-300">
                   For Weight Gain:
-                </h4>
+                </h3>
                 <ul className="space-y-1 text-sm text-gray-600 dark:text-gray-400">
                   <li>• Eat nutrient-dense, calorie-rich foods</li>
                   <li>• Include healthy fats and complex carbs</li>

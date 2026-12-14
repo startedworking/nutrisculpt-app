@@ -166,7 +166,10 @@ test("only acknowledged numerical selections are sent, and retry keeps an identi
   expect(posts).toHaveLength(0);
   await page.getByRole("checkbox", { name: consent }).check();
   await submitEnquiry(page);
-  await expect(page.getByText("Synthetic interrupted submission", { exact: true })).toBeVisible();
+  await expect(page.locator("form").getByRole("alert")).toHaveText(
+    "We couldn't confirm whether your enquiry was received. Your details are still here, so you can try again."
+  );
+  await expect(page.getByRole("checkbox", { name: consent })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: consent })).toBeChecked();
   await submitEnquiry(page);
   await expect(page.getByText(/Your enquiry has been received/)).toBeVisible();

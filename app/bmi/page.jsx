@@ -117,7 +117,7 @@ export default function BmiCalculator() {
   const displayValue = (v) => (v == null ? "" : v);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <div className="mb-8 text-center">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Body Mass Index Calculator
@@ -125,7 +125,7 @@ export default function BmiCalculator() {
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             Calculate your BMI and see the adult screening category.
           </p>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
             Enter your own data for personalized results
           </p>
       </div>
@@ -168,13 +168,13 @@ export default function BmiCalculator() {
                 placeholder="154"
                 min="1"
               />
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              <fieldset className="min-w-0">
+                <legend className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Height
-                </label>
+                </legend>
                 <div className="grid grid-cols-2 gap-3">
                   <InputField
-                    label=""
+                    label="Feet"
                     value={displayValue(height.ft)}
                     onChange={(value) => handleHeightChange(value, "ft")}
                     type="number"
@@ -182,7 +182,7 @@ export default function BmiCalculator() {
                     min="1"
                   />
                   <InputField
-                    label=""
+                    label="Inches"
                     value={displayValue(height.in)}
                     onChange={(value) => handleHeightChange(value, "in")}
                     type="number"
@@ -191,7 +191,7 @@ export default function BmiCalculator() {
                     max="11"
                   />
                 </div>
-              </div>
+              </fieldset>
             </>
           )}
 

@@ -1,9 +1,16 @@
 import Link from "next/link";
 import { BRAND } from "@/constants";
+import { publicMetadata } from "@/lib/public-metadata";
+
+export const metadata = publicMetadata(
+  "/privacy-policy",
+  "Privacy Notice",
+  "Read NutriSculpt’s draft privacy notice about calculator inputs, Snapshot data, coaching enquiries and privacy requests.",
+);
 
 export default function PrivacyPolicy() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <article className="mx-auto max-w-3xl px-4 py-10 [overflow-wrap:anywhere]">
       <div className="mb-6">
         <Link
           href="/"
@@ -130,7 +137,7 @@ export default function PrivacyPolicy() {
           <li><strong>Icons:</strong> Font Awesome icon packages bundled into the application build (not loaded from a Font Awesome CDN at runtime by the current code).</li>
           <li><strong>Optional enquiry forwarding:</strong> Google Apps Script webhook forwarding may be used only when the required server-side configuration is present. The Neon database remains the source of truth for enquiry records shown in the admin dashboard.</li>
         </ul>
-        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
           <strong>Owner action required:</strong> Confirm which providers are
           active for the production deployment, whether enquiry forwarding is
           enabled, and what agreements/terms apply to each provider.
@@ -256,10 +263,10 @@ export default function PrivacyPolicy() {
         </p>
       </section>
 
-      <p className="text-sm text-gray-500 dark:text-gray-400">
+      <p className="text-sm text-gray-600 dark:text-gray-300">
         Last updated: <time dateTime="2026-11-25">25 November 2026</time>
         (draft)
       </p>
-    </main>
+    </article>
   );
 }

@@ -73,8 +73,13 @@ test.describe("Scientific integration", () => {
     await page.getByRole("radio", { name: "Enter manually" }).click();
     await page.getByLabel("Daily Calorie Target").fill("2000");
     await expect(page.getByLabel("Daily Calorie Target")).toBeVisible();
-    await expect(page.getByText(/2000 calories\/day/).first()).toBeVisible();
-    await expect(page.getByText("Carbohydrates", { exact: true }).first()).toBeVisible();
+    await expect(page.getByLabel("Daily Calorie Target")).toHaveValue("2000");
+    const distribution = page.getByRole("region", { name: "Daily Macronutrient Distribution" });
+    await expect(distribution.getByText("2000 kcal/day", { exact: true })).toBeVisible();
+    const carbs = distribution.getByRole("heading", { name: "Carbohydrates" });
+    await expect(carbs).toBeVisible();
+    await expect(carbs.locator("..").locator("[data-result-value]")).toHaveText("225g");
+    await expect(carbs.locator("..")).toContainText("900 kcal/day · 45% of daily energy");
   });
 
   // ------------------------------------------------------------------
@@ -178,30 +183,47 @@ test.describe("Scientific integration", () => {
   });
 
   // ------------------------------------------------------------------
-  // Water — adult AI, explicit sex, no weight-based rule
+  // Water — distinguish the observational estimate from population adequate intakes.
   // ------------------------------------------------------------------
-  test("Water: age 19+, explicit sex required, male 3.7 L, female 2.7 L", async ({
+  test("Water: age 19+ and life-stage gates protect the 3.7 L and 2.7 L comparisons", async ({
     page,
   }) => {
     await page.goto("/water-intake");
-    await page.getByLabel("Age").fill("25");
-    await page.locator('input[name="gender"]').first().click();
+    const reference = page.getByRole("region", { name: "Weight-Based Daily Water Reference" });
+    const table = page.getByRole("table", { name: "National Academies adequate intakes for total water" });
+    await page.getByRole("radio", { name: /^male$/i }).check();
+    await page.getByLabel("Body weight (kg)").fill("70");
+    await expect(reference).toHaveCount(0);
+    await expect(table).toHaveCount(0);
 
-    await expect(page.getByText("Reference Total Water").first()).toBeVisible();
-    await expect(page.getByText("3.7L").first()).toBeVisible();
+    await page.getByRole("checkbox", { name: "I am 19 years of age or older." }).check();
+    await expect(reference.locator("[data-result-value]")).toHaveText("2.485 L/day");
+    await expect(table.getByRole("row", { name: /Adult male/ }).getByRole("cell", { name: "3.7 L/day" })).toBeVisible();
 
-    await page.locator('input[name="gender"]').nth(1).click();
-    await expect(page.getByText("2.7L").first()).toBeVisible();
+    await page.getByRole("radio", { name: /^female$/i }).check();
+    await expect(page.getByText(/Select a life stage above/)).toBeVisible();
+    await expect(reference).toHaveCount(0);
+    await expect(table).toHaveCount(0);
+    await page.getByRole("radio", { name: "Neither", exact: true }).check();
+    await expect(reference.locator("[data-result-value]")).toHaveText("2.485 L/day");
+    await expect(table.getByRole("row", { name: /Adult female/ }).getByRole("cell", { name: "2.7 L/day" })).toBeVisible();
   });
 
-  test("Water: blank sex → no reference; no weight input; no weight-based rule wording", async ({
+  test("Water: blank sex permits a weight estimate with separate population comparisons", async ({
     page,
   }) => {
     await page.goto("/water-intake");
-    await page.getByLabel("Age").fill("25");
-    // No sex selected → prompt shown, no reference value.
-    await expect(page.getByText(/Select a sex/)).toBeVisible();
-    await expect(page.getByText("3.7L").first()).not.toBeVisible();
+    await page.getByRole("checkbox", { name: "I am 19 years of age or older." }).check();
+    const reference = page.getByRole("region", { name: "Weight-Based Daily Water Reference" });
+    const table = page.getByRole("table", { name: "National Academies adequate intakes for total water" });
+    await expect(page.getByText(/Enter your body weight to see the weight-based/)).toBeVisible();
+    await expect(reference).toHaveCount(0);
+    await expect(table).toHaveCount(0);
+    await page.getByLabel("Body weight (kg)").fill("70");
+    await expect(page.getByRole("radio", { name: /^(fe)?male$/i, checked: true })).toHaveCount(0);
+    await expect(reference.locator("[data-result-value]")).toHaveText("2.485 L/day");
+    await expect(table.getByRole("row", { name: /Adult male/ })).toContainText("3.7 L/day");
+    await expect(table.getByRole("row", { name: /Adult female/ })).toContainText("2.7 L/day");
 
     // No weight-based hydration rule wording.
     await expect(page.locator("body")).not.toContainText("35 ml/kg");
@@ -210,8 +232,7 @@ test.describe("Scientific integration", () => {
       "adult weight-based rules should not be applied"
     );
 
-    // No weight input on this page (total-water reference is sex/age based).
-    await expect(page.getByLabel(/weight/i)).not.toBeVisible();
+    await expect(page.getByLabel("Body weight (kg)")).toHaveValue("70");
   });
 
   // ------------------------------------------------------------------
@@ -247,7 +268,7 @@ test.describe("Scientific integration", () => {
     await page.goto("/transformation");
 
     await page.getByLabel("Age (years)").fill("30");
-    await page.getByLabel(/Equation-Specific Sex Input/).selectOption("male");
+    await page.getByRole("radio", { name: /^male$/i }).check();
     await page.getByLabel("Physical Activity Level").selectOption("low_active");
     await page.getByLabel(/What would you like to work on/).selectOption("health");
     await page.getByLabel(/How much aerobic activity do you usually do each week/).selectOption("150_299");
@@ -258,17 +279,25 @@ test.describe("Scientific integration", () => {
     await page.getByLabel(/Weight \(kg\)/).fill("70");
     await page.getByLabel(/Height \(cm\)/).fill("175");
 
-    // Waist is inside a collapsed optional <details>; expand it first.
-    await page.getByText("Add More Details (Optional)").click();
+    await page.getByRole("button", { name: /^Waist Measurement/ }).click();
     await page.getByLabel(/Waist Circumference \(cm\)/).fill("85");
+    await page.getByRole("button", { name: /^Hydration & Health Considerations/ }).click();
+    await page.getByLabel(/Do you have a medical condition or prescribed fluid restriction/).selectOption("no");
 
-    await page.getByRole("button", { name: /View My Fitness Snapshot/ }).click();
+    await page.getByRole("button", { name: "View My Fitness & Health Snapshot" }).click();
 
-    await expect(page.getByText("Estimated Maintenance Energy").first()).toBeVisible();
-    await expect(page.getByText("Total Water Population Reference").first()).toBeVisible();
-    await expect(page.getByText("Estimated Maximum Heart Rate").first()).toBeVisible();
-    await expect(page.getByText("Moderate Intensity").first()).toBeVisible();
-    await expect(page.getByText("Vigorous Intensity").first()).toBeVisible();
+    const card = (name: string) => page.getByRole("article").filter({
+      has: page.getByRole("heading", { name, exact: true }),
+    });
+    await expect(card("Waist-to-Height Ratio").getByText("0.49 ratio")).toBeVisible();
+    await expect(card("Estimated Maintenance Energy").getByText("2,755 kcal/day")).toBeVisible();
+    const water = card("Daily Total Water Reference");
+    await expect(water.getByText("Weight-based observational estimate").locator("..")).toContainText("2.49 L/day");
+    await expect(water.getByText("Population Adequate Intake reference").locator("..")).toContainText("3.7 L/day");
+    await expect(card("Estimated Maximum Heart Rate").getByText("187 bpm")).toBeVisible();
+    const intensity = page.getByRole("region", { name: "Exercise Intensity" });
+    await expect(intensity.getByRole("heading", { name: "Moderate Intensity" })).toBeVisible();
+    await expect(intensity.getByRole("heading", { name: "Vigorous Intensity" })).toBeVisible();
 
     // Legacy / unsupported copy must be absent.
     await expect(page.locator("body")).not.toContainText("33 ml/kg");

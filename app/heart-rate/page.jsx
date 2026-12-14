@@ -1,5 +1,6 @@
 "use client";
 
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import { faHeartPulse } from "@fortawesome/free-solid-svg-icons";
@@ -113,14 +114,14 @@ const SEGMENT_STYLES = {
     text: "text-blue-950 dark:text-blue-100",
   },
   moderate: {
-    bar: "bg-emerald-400 dark:bg-emerald-600",
+    bar: "bg-emerald-400 dark:bg-emerald-700",
     dot: "bg-emerald-500 dark:bg-emerald-400",
-    text: "text-white",
+    text: "text-emerald-950 dark:text-white",
   },
   vigorous: {
-    bar: "bg-orange-400 dark:bg-orange-600",
+    bar: "bg-orange-400 dark:bg-orange-700",
     dot: "bg-orange-500 dark:bg-orange-400",
-    text: "text-white",
+    text: "text-orange-950 dark:text-white",
   },
   cooldown: {
     bar: "bg-purple-300 dark:bg-purple-700",
@@ -232,10 +233,10 @@ export default function HeartRateZoneCalculator() {
   );
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
         className="mb-8 text-center"
       >
@@ -249,31 +250,32 @@ export default function HeartRateZoneCalculator() {
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
         className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
         <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
           {/* Basic Information */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Basic Information</h3>
+            <h2 className="text-lg font-semibold">Basic Information</h2>
 
             {/* Sex Selection */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+              <p id="equation-label" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Sex Used by Equation
-              </label>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              </p>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
                 The Gulati equation was derived in women; Tanaka and 220−age do
                 not require a sex selection.
               </p>
-              <div className="flex gap-4">
+              <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={validation.errors.sex ? true : undefined} className="flex gap-4">
                 {["male", "female"].map((g) => (
                   <label key={g} className="flex items-center">
                     <input
                       type="radio"
                       name="sex"
+                      aria-describedby={validation.errors.sex ? "sex-error" : undefined}
                       value={g}
                       checked={sex === g}
                       onChange={(e) => handleSexChange(e.target.value)}
@@ -284,7 +286,7 @@ export default function HeartRateZoneCalculator() {
                 ))}
               </div>
               {validation.errors.sex && (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                <p id="sex-error" className="mt-1 text-xs text-red-700 dark:text-red-300">
                   {validation.errors.sex}
                 </p>
               )}
@@ -293,6 +295,7 @@ export default function HeartRateZoneCalculator() {
             {/* Age */}
             <InputField
               label="Age"
+              error={ageTouched && validation.errors.age}
               value={age == null ? "" : age}
               onChange={(value) => setAge(parseFiniteNumber(value))}
               onBlur={() => setAgeTouched(true)}
@@ -301,15 +304,12 @@ export default function HeartRateZoneCalculator() {
               min="18"
               max="120"
             />
-            {ageTouched && validation.errors.age && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.age}
-              </p>
-            )}
 
             {/* Resting Heart Rate (optional) */}
             <InputField
               label="Resting Heart Rate (bpm) — optional"
+              aria-describedby="resting-guide"
+              error={validation.errors.restingHR || validation.errors.reserve}
               value={restingHR == null ? "" : restingHR}
               onChange={(value) => setRestingHR(parseFiniteNumber(value))}
               type="number"
@@ -317,12 +317,7 @@ export default function HeartRateZoneCalculator() {
               min="30"
               max="120"
             />
-            {validation.errors.restingHR && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.restingHR}
-              </p>
-            )}
-            <p className="text-xs text-gray-500 dark:text-gray-400">
+            <p id="resting-guide" className="text-xs text-gray-600 dark:text-gray-300">
               Optional. Required only for Heart Rate Reserve ranges. Measure
               first thing in the morning before getting out of bed.
             </p>
@@ -330,15 +325,17 @@ export default function HeartRateZoneCalculator() {
 
           {/* Max Heart Rate Configuration */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Maximum Heart Rate Method</h3>
+            <h2 className="text-lg font-semibold">Maximum Heart Rate Method</h2>
 
             {/* Method Selection */}
             <div>
               <label htmlFor="prediction-method" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 Prediction Method
               </label>
-              <select
+              <ReadableSelect
                 id="prediction-method"
+                aria-invalid={validation.errors.method ? true : undefined}
+                aria-describedby={validation.errors.method ? "method-error" : undefined}
                 value={methodId}
                 onChange={(e) => setMethodId(e.target.value)}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
@@ -353,9 +350,9 @@ export default function HeartRateZoneCalculator() {
                     {m.requiresSex && sex !== m.requiresSex ? "(women only)" : ""}
                   </option>
                 ))}
-              </select>
+              </ReadableSelect>
               {validation.errors.method && (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                <p id="method-error" className="mt-1 text-xs text-red-700 dark:text-red-300">
                   {validation.errors.method}
                 </p>
               )}
@@ -387,6 +384,7 @@ export default function HeartRateZoneCalculator() {
             {useCustomMaxHR && (
               <InputField
                 label="Known Max Heart Rate (bpm)"
+                  error={validation.errors.maxHR}
                 value={maxHR == null ? "" : maxHR}
                 onChange={(value) => setMaxHR(parseFiniteNumber(value))}
                 type="number"
@@ -394,11 +392,6 @@ export default function HeartRateZoneCalculator() {
                 min="120"
                 max="250"
               />
-            )}
-            {validation.errors.maxHR && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.maxHR}
-              </p>
             )}
           </div>
         </div>
@@ -440,7 +433,7 @@ export default function HeartRateZoneCalculator() {
           >
             Training Goal
           </label>
-          <select
+          <ReadableSelect
             id="training-goal"
             value={selectedGoal}
             onChange={(e) => setSelectedGoal(e.target.value)}
@@ -452,8 +445,8 @@ export default function HeartRateZoneCalculator() {
                 {goal.goal}
               </option>
             ))}
-          </select>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          </ReadableSelect>
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
             Your selected goal changes the training guidance, not the
             calculated heart rate ranges.
           </p>
@@ -502,7 +495,7 @@ export default function HeartRateZoneCalculator() {
               </>
             )}
             {!hrrRanges && Number.isFinite(effectiveMaxHR) && coreValid && (
-              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-3 text-xs text-gray-600 dark:text-gray-300">
                 {!Number.isFinite(restingHR) || restingHR <= 0
                   ? "Enter a valid resting heart rate (30–120 bpm) to also calculate Heart Rate Reserve ranges."
                   : effectiveMaxHR <= restingHR
@@ -532,14 +525,14 @@ export default function HeartRateZoneCalculator() {
       {/* Example Aerobic Session Planner (04J-2B-6B) */}
       {coreValid && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.5 }}
           className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
-          <h3 className="mb-2 text-center text-lg font-semibold">
+          <h2 className="mb-2 text-center text-lg font-semibold">
             Example Aerobic Session Planner
-          </h3>
+          </h2>
           <p className="mb-6 text-center text-sm text-gray-600 dark:text-gray-400">
             Explore how an aerobic exercise session could be structured using
             your estimated heart rate ranges.
@@ -550,7 +543,7 @@ export default function HeartRateZoneCalculator() {
             <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
               Session duration
             </p>
-            <div role="group" aria-label="Session duration" className="grid grid-cols-4 gap-2">
+            <div role="group" aria-label="Session duration" className="flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:basis-[5ch]">
               {SESSION_DURATIONS.map((duration) => (
                 <button
                   key={duration}
@@ -618,7 +611,7 @@ export default function HeartRateZoneCalculator() {
             >
               Heart rate reference method
             </label>
-            <select
+            <ReadableSelect
               id="planner-method"
               value={plannerMethod}
               onChange={(e) => setPlannerMethod(e.target.value)}
@@ -630,9 +623,9 @@ export default function HeartRateZoneCalculator() {
               <option value="hrr" disabled={!hrrAvailable}>
                 Heart Rate Reserve (Karvonen)
               </option>
-            </select>
+            </ReadableSelect>
             {!hrrAvailable && (
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
                 Heart Rate Reserve is unavailable without a valid resting heart
                 rate. The planner uses your % Max HR ranges instead.
               </p>
@@ -692,7 +685,7 @@ export default function HeartRateZoneCalculator() {
 
               {/* Proportional timeline */}
               <div
-                className="flex h-10 w-full overflow-hidden rounded-lg"
+                className="flex min-h-10 w-full overflow-hidden rounded-lg"
                 role="img"
                 aria-label={`${sessionDuration}-minute example session: ${sessionPlan.segments
                   .map((s) => `${s.label} ${s.minutes} minutes`)
@@ -754,7 +747,7 @@ export default function HeartRateZoneCalculator() {
               </ul>
 
               {sessionApproach === "mixed" && (
-                <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
+                <p className="mt-4 text-xs text-gray-600 dark:text-gray-300">
                   The vigorous-effort allocation is illustrative. Shorter
                   efforts may be distributed throughout the conditioning phase
                   with suitable recovery periods. For mixed sessions, the
@@ -766,7 +759,7 @@ export default function HeartRateZoneCalculator() {
             </>
           )}
 
-          <p className="mt-6 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-6 text-xs text-gray-600 dark:text-gray-300">
             These are educational session examples, not individualized exercise
             prescriptions. Adjust exercise intensity and duration according to
             your fitness, health status, symptoms and recovery. For
@@ -781,14 +774,14 @@ export default function HeartRateZoneCalculator() {
       {/* Weekly Physical Activity Guidance (04J-2B-6B) */}
       {coreValid && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.55 }}
           className="mt-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
         >
-          <h3 className="mb-4 text-center text-lg font-semibold">
+          <h2 className="mb-4 text-center text-lg font-semibold">
             Weekly Physical Activity Guidance
-          </h3>
+          </h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">
             General adult recommendations from the World Health Organization:
           </p>
@@ -812,7 +805,7 @@ export default function HeartRateZoneCalculator() {
             Adults should perform muscle-strengthening activities involving all
             major muscle groups on at least two days per week.
           </p>
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
             These are general adult health guidelines, not individualized
             weight-loss or athletic-performance programmes. Progress gradually;
             some physical activity is better than none. These ranges are not
@@ -861,7 +854,7 @@ export default function HeartRateZoneCalculator() {
             </div>
           )}
 
-          <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-4 text-xs text-gray-600 dark:text-gray-300">
             References: WHO Guidelines on Physical Activity and Sedentary
             Behaviour (2020),{" "}
             <a
@@ -892,29 +885,29 @@ export default function HeartRateZoneCalculator() {
 
       {/* Talk Test */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.5 }}
         className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
       >
-        <h3 className="mb-4 text-center text-lg font-semibold">Talk Test</h3>
+        <h2 className="mb-4 text-center text-lg font-semibold">Talk Test</h2>
         <p className="mb-4 text-center text-sm text-gray-600 dark:text-gray-400">
           A practical way to gauge intensity without a monitor. It is a general
           cue, not a replacement for medical evaluation.
         </p>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
           <div className="rounded-lg bg-emerald-50 p-4 dark:bg-emerald-950/40">
-            <h4 className="font-semibold text-emerald-700 dark:text-emerald-300">
+            <h3 className="font-semibold text-emerald-700 dark:text-emerald-300">
               Moderate intensity
-            </h4>
+            </h3>
             <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
               You can talk comfortably but not sing.
             </p>
           </div>
           <div className="rounded-lg bg-red-50 p-4 dark:bg-red-950/40">
-            <h4 className="font-semibold text-red-700 dark:text-red-300">
+            <h3 className="font-semibold text-red-700 dark:text-red-300">
               Vigorous intensity
-            </h4>
+            </h3>
             <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
               Speaking more than a few words requires pausing for breath.
             </p>
