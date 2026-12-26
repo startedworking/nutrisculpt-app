@@ -67,6 +67,7 @@ const ENQUIRY_FIELDS = [
   ["selectedServiceCategory", "selectedServiceCategory", "Service category"],
   ["primaryGoal", "primaryGoal", "Your goal"],
   ["clientTimeZone", "clientTimeZone", "Time zone"],
+  ["ageGroup", "ageGroup", "Age group"],
   ["under18Guardian", "under18Guardian", "Parent or guardian confirmation"],
   ["privacyConsent", "privacyConsent", "Permission to respond"],
   ["snapshotAttachment", "snapshotAttachment", "Permission to share Snapshot results"],
@@ -82,6 +83,9 @@ const SERVER_FIELDS = {
   "Please tell us what you would like to achieve.": "primaryGoal",
   "Primary goal must be 500 characters or fewer.": "primaryGoal",
   "Choose a valid time zone or leave the field blank.": "clientTimeZone",
+  "Choose an age group or leave it blank.": "ageGroup",
+  "Please confirm that a parent or guardian is submitting this enquiry and using their contact information.": "under18Guardian",
+  "Please confirm we may use your details to respond to your enquiry.": "privacyConsent",
 };
 
 function timeZoneLabel(zone) {
@@ -215,6 +219,7 @@ function ExpertConnectForm() {
 
   const changeField = (name, value) => {
     const next = { ...form, [name]: value };
+    if (name === "ageGroup" && value !== "Under 18") next.under18Guardian = false;
     setForm(next);
     if (Object.keys(fieldErrors).length) {
       const current = validate(next, normalizeClientTimeZone(next.clientTimeZone));
@@ -319,6 +324,7 @@ function ExpertConnectForm() {
         primaryGoalCategory: form.primaryGoalCategory,
         coachingPreference: form.coachingPreference,
         ageGroup: form.ageGroup,
+      ...(form.ageGroup === "Under 18" && { under18Guardian: form.under18Guardian }),
         city: showCity ? form.city.trim() : "",
         ...(clientTimeZone && { clientTimeZone }),
         ...(discoverySource && { discoverySource }),
@@ -452,6 +458,10 @@ function ExpertConnectForm() {
           </p>
 
           <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">An asterisk (*) marks a required field. You’ll also need to provide an email address or phone number.</p>
+          <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
+            Enquiring for someone under 18? A parent or lawful guardian must submit the form
+            with their own name and contact details. Please choose “Under 18” for the young person.
+          </p>
           <p className="sr-only" role="status">{loading ? "Sending your enquiry…" : ""}</p>
           <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
             <FormErrors id="enquiry-errors" attempt={attempt} errors={fieldErrors} fields={ENQUIRY_FIELDS} />
@@ -575,7 +585,8 @@ function ExpertConnectForm() {
             <div className="grid items-end gap-5 sm:grid-cols-2">
               <div className="min-w-0">
                 <label htmlFor="ageGroup" className={labelClass}>Age Group (optional)</label>
-                <ReadableSelect id="ageGroup" name="ageGroup" value={form.ageGroup} onChange={handleChange} className={inputClass}>
+                {fieldErrors.ageGroup && <p id="ageGroup-error" className={errorClass}>{fieldErrors.ageGroup}</p>}
+                <ReadableSelect id="ageGroup" name="ageGroup" {...fieldProps("ageGroup")} value={form.ageGroup} onChange={handleChange} className={inputClass}>
                   <option value="">Select an option (optional)</option>
                   {AGE_GROUPS.map((group) => (
                     <option key={group} value={group}>{group}</option>
@@ -594,7 +605,8 @@ function ExpertConnectForm() {
             {showUnder18Notice && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
                 <p className="mb-3">
-                  For enquiries involving people under 18, a parent or guardian should submit this form and provide their own contact information. Please do not enter a minor&apos;s direct contact details.
+                  A parent or guardian must provide their own contact information. Please leave out
+                  the young person’s name, direct contact details and medical information.
                 </p>
                 {fieldErrors.under18Guardian && <p id="under18Guardian-error" className={errorClass}>{fieldErrors.under18Guardian}</p>}
                 <label className="flex items-start gap-2">
@@ -610,11 +622,20 @@ function ExpertConnectForm() {
               </p>
               {fieldErrors.privacyConsent && <p id="privacyConsent-error" className={errorClass}>{fieldErrors.privacyConsent}</p>}
               <label className="mt-3 flex items-start gap-2">
-                <input type="checkbox" name="privacyConsent" id="privacyConsent" {...fieldProps("privacyConsent")} checked={form.privacyConsent} onChange={handleChange} className="mt-1" required />
+                <input type="checkbox" name="privacyConsent" id="privacyConsent" {...fieldProps("privacyConsent", "enquiry-privacy-link")} checked={form.privacyConsent} onChange={handleChange} className="mt-1" required />
                 <span>
                   I agree that NutriSculpt may use the details I provide to review and respond to this enquiry. Please avoid sharing medical diagnoses, medication lists, medical reports, or other unnecessary sensitive health information.
                 </span>
               </label>
+              <a
+                id="enquiry-privacy-link"
+                href="/privacy-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-block text-blue-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300"
+              >
+                Read the privacy notice (opens in a new tab)
+              </a>
             </div>
 
             {canOfferAttachment && (

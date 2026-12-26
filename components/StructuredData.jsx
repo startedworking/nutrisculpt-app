@@ -24,7 +24,7 @@ export default function StructuredData({ calculator }) {
   const data = {
     "@context": "https://schema.org",
     ...entity,
-    publisher: { "@type": "Organization", name: BRAND, url: SITE_URL },
+    publisher: { "@type": "Person", name: FOUNDER, url: SITE_URL },
   };
 
   return (

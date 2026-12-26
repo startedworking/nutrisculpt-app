@@ -1,10 +1,9 @@
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/constants";
-import PrivacyAnalytics from "@/components/atoms/PrivacyAnalytics";
 import SiteLayout from "@/components/layouts/SiteLayout";
 import StructuredData from "@/components/StructuredData";
-import { FOUNDER, HOME_DESCRIPTION, publicMetadata, SITE_URL } from "@/lib/public-metadata";
+import { FOUNDER, SITE_URL } from "@/lib/public-metadata";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,13 +16,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
-  ...publicMetadata("/", `Fitness Coaching by ${FOUNDER}`, HOME_DESCRIPTION),
   authors: [{ name: FOUNDER }],
   keywords: [BRAND, FOUNDER, "fitness coaching", "fitness education", "fitness calculators"],
-  robots: "index, follow",
-  alternates: {
-    canonical: SITE_URL,
-  },
+  // Only explicitly identified public pages may opt into indexing.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }) {
@@ -39,11 +35,9 @@ export default function RootLayout({ children }) {
           } catch {}
         ` }} />
         <meta name="theme-color" content="#2563eb" />
-        <link rel="canonical" href="https://nutrisculpt.vercel.app" />
-        <meta
-          name="google-site-verification"
-          content={process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION}
-        />
+        {SITE_URL && process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION && (
+          <meta name="google-site-verification" content={process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION} />
+        )}
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
@@ -52,7 +46,6 @@ export default function RootLayout({ children }) {
         <SiteLayout publicContent={<StructuredData />}>
           {children}
         </SiteLayout>
-        <PrivacyAnalytics />
       </body>
     </html>
   );

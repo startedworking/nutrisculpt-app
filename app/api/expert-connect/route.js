@@ -110,6 +110,30 @@ export async function POST(request) {
       );
     }
 
+    if (body.privacyConsent !== true) {
+      return NextResponse.json(
+        { error: "Please confirm we may use your details to respond to your enquiry." },
+        { status: 400 },
+      );
+    }
+
+    // A malformed declaration must not fall through as an omitted age group.
+    const ageGroup = typeof body.ageGroup === "string" ? body.ageGroup.trim() : "";
+    if ((body.ageGroup != null && typeof body.ageGroup !== "string") || (ageGroup && !AGE_GROUPS.has(ageGroup))) {
+      return NextResponse.json({ error: "Choose an age group or leave it blank." }, { status: 400 });
+    }
+    if (ageGroup === "Under 18") {
+      if (body.under18Guardian !== true) {
+        return NextResponse.json(
+          { error: "Please confirm that a parent or guardian is submitting this enquiry and using their contact information." },
+          { status: 400 },
+        );
+      }
+      if (Object.hasOwn(body, "snapshotAttachment")) {
+        return NextResponse.json({ error: "Submit this enquiry without Snapshot results." }, { status: 400 });
+      }
+    }
+
     const { attachment, error: attachmentError } = readSnapshotAttachment(body, snapshotAttachmentsEnabled());
     if (attachmentError) return NextResponse.json({ error: attachmentError }, { status: 400 });
 
@@ -120,10 +144,6 @@ export async function POST(request) {
     const selectedCategory = clean(body.selectedServiceCategory || body.serviceCategory, 80);
     const primaryGoal = clean(body.primaryGoal || body.goals || body.reason, 500);
     const coachingPreference = clean(body.coachingPreference, 80);
-    const ageGroup = clean(body.ageGroup, 40);
-    if (attachment && ageGroup === "Under 18") {
-      return NextResponse.json({ error: "Submit this enquiry without Snapshot results." }, { status: 400 });
-    }
     const city = clean(body.city, 120);
     const rawGoalCategory = clean(body.primaryGoalCategory, 40);
     const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
@@ -177,7 +197,6 @@ export async function POST(request) {
     const safeCoachingPreference = COACHING_OPTIONS.has(coachingPreference)
       ? coachingPreference
       : "";
-    const safeAgeGroup = AGE_GROUPS.has(ageGroup) ? ageGroup : "";
     const safeCity =
       safeCoachingPreference === "In-person 1:1 coaching" ? city : "";
     const { source, replaySource, forwardingSource } = submissionAttribution(body.source || body.entrySource);
@@ -194,7 +213,7 @@ export async function POST(request) {
       primaryGoal,
       primaryGoalCategory: validGoalCategory,
       coachingPreference: safeCoachingPreference,
-      ageGroup: safeAgeGroup,
+      ageGroup,
       city: safeCity,
       source,
       submittedAt,
@@ -253,8 +272,8 @@ export async function POST(request) {
       );
     }
 
-    const GOOGLE_SCRIPT_URL = process.env.GOOGLE_APPS_SCRIPT_URL || "";
-    let data = "";
+    const GOOGLE_SCRIPT_URL = process.env.GOOGLE_APPS_SCRIPT_FORWARDING_ENABLED === "true"
+      ? process.env.GOOGLE_APPS_SCRIPT_URL : "";
     if (GOOGLE_SCRIPT_URL && !created.replayed) {
       try {
         const response = await fetch(GOOGLE_SCRIPT_URL, {
@@ -278,15 +297,14 @@ export async function POST(request) {
             enquiryStatus: "new",
           }),
         });
-        if (response.ok) {
-          data = await response.text();
-        }
+        // The visitor receives only the local acknowledgement, regardless of the webhook response.
+        await response.body?.cancel();
       } catch {
         // Local enquiry is the source of truth for the admin dashboard.
       }
     }
 
-    return NextResponse.json({ success: true, data, id: created.id });
+    return NextResponse.json({ success: true, id: created.id });
   } catch {
     return NextResponse.json(
       { error: "We couldn't save your enquiry. Please try again." },

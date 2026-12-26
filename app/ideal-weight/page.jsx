@@ -21,29 +21,13 @@ import {
   historicalFormulasApplicable,
   parseFiniteNumber,
   kgToLb,
+  round,
 } from "@/lib/calculators";
 
-// Utility functions
-const round = (value, digits = 1) => {
-  const p = Math.pow(10, digits);
-  return Math.round(value * p) / p;
-};
+import { displayMeasurement, useBodyMeasurements } from "@/components/atoms/AdultEnergyInputs";
 
 // Consistent one-decimal display (keeps trailing zeros) for weight values.
 const fmt1 = (value) => (value == null ? "" : round(value, 1).toFixed(1));
-
-// Conversion utilities
-const conversions = {
-  kgToLb: (kg) => round(kg * 2.20462, 1),
-  lbToKg: (lb) => round(lb / 2.20462, 1),
-  cmToFtIn: (cm) => {
-    const totalInches = cm / 2.54;
-    const ft = Math.floor(totalInches / 12);
-    const inches = round(totalInches % 12, 1);
-    return { ft, in: inches };
-  },
-  ftInToCm: (ft, inches) => round((ft * 12 + inches) * 2.54, 1),
-};
 
 // Body frame types were previously offered for UI selection, but frame-size
 // adjustments (±10%) have no defensible primary scientific source and are
@@ -55,45 +39,11 @@ export default function IdealWeightCalculator() {
   const [gender, setGender] = useState("");
   const [age, setAge] = useState(null);
 
-  // Store both metric and imperial values; null = blank / not provided.
-  const [height, setHeight] = useState({ cm: null, ft: null, in: null });
+  const { height, changeHeight: handleHeightChange } = useBodyMeasurements();
 
   // Adult applicability: adult BMI reference and historical adult formulas
   // are intended for ages 20 and above.
   const isAdult = Number.isFinite(age) && age >= 20;
-
-  // Height handlers — convert only finite values; partial ft/in stays blank.
-  const handleHeightChange = (value, unit) => {
-    const parsed = parseFiniteNumber(value);
-    if (parsed == null) {
-      setHeight({ cm: null, ft: null, in: null });
-      return;
-    }
-    if (unit === "cm") {
-      const ftIn = conversions.cmToFtIn(parsed);
-      setHeight({ cm: parsed, ft: ftIn.ft, in: ftIn.in });
-    } else if (unit === "ft") {
-      // Feet must be a whole number; inches (if present) must be 0–<12.
-      const ftValid = Number.isInteger(parsed) && parsed >= 0;
-      const inValid = height.in == null || (height.in >= 0 && height.in < 12);
-      if (!ftValid || !inValid) {
-        setHeight({ cm: null, ft: parsed, in: height.in });
-        return;
-      }
-      const cm = conversions.ftInToCm(parsed, height.in);
-      setHeight({ cm, ft: parsed, in: height.in });
-    } else if (unit === "in") {
-      // Inches must be at least 0 and below 12; feet must be a whole number.
-      const inValid = parsed >= 0 && parsed < 12;
-      const ftValid = height.ft != null && Number.isInteger(height.ft);
-      if (!inValid || !ftValid) {
-        setHeight({ cm: null, ft: height.ft, in: parsed });
-        return;
-      }
-      const cm = conversions.ftInToCm(height.ft, parsed);
-      setHeight({ cm, ft: height.ft, in: parsed });
-    }
-  };
 
   // Primary result: BMI-based weight-for-height reference (BMI = 22).
   // Works without sex; gated to adults (20+).
@@ -106,7 +56,7 @@ export default function IdealWeightCalculator() {
     });
   }, [isAdult, height.cm, gender]);
 
-  // Healthy weight range (BMI 18.5-24.9). Works without sex; gated to adults.
+  // Adult reference interval includes 18.5 and excludes 25.
   const healthyRange = useMemo(() => {
     if (!isAdult || height.cm == null) return null;
     return idealWeightHealthyRange(height.cm);
@@ -243,7 +193,7 @@ export default function IdealWeightCalculator() {
             {unitSystem === "metric" ? (
               <InputField
                 label="Height (cm)"
-                value={height.cm == null ? "" : height.cm}
+                value={displayMeasurement(height, "cm")}
                 onChange={(value) => handleHeightChange(value, "cm")}
                 type="number"
                 placeholder="170"
@@ -260,6 +210,7 @@ export default function IdealWeightCalculator() {
                     type="number"
                     placeholder="5"
                     min="1"
+                    step="1"
                   />
                 </div>
                 <div className="flex-1">
@@ -271,7 +222,6 @@ export default function IdealWeightCalculator() {
                     type="number"
                     placeholder="7"
                     min="0"
-                    max="11"
                   />
                 </div>
               </div>
@@ -367,9 +317,9 @@ export default function IdealWeightCalculator() {
               className="mt-8 rounded-xl bg-white p-6 text-center shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
             >
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Historical formulas are not displayed for this height because
-                their applicability is limited. The BMI-based reference range and
-                BMI 22 reference point above still apply.
+                Historical formulas use height above five feet, so we only show
+                them from 152.4 cm. The adult BMI interval and BMI 22 illustration
+                are separate screening references.
               </p>
             </motion.div>
           )}

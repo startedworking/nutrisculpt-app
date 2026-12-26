@@ -94,6 +94,161 @@ async function setRestingHRInput(page: Page, value: number) {
   await page.locator("#transformation-resting-hr").fill(String(value));
 }
 
+test("R1-C3 imperial category and EER agree across Snapshot, opt-in PDF and PNG after switching units", async ({ page }, testInfo) => {
+  await page.goto("/transformation");
+  await fillBase(page);
+  await page.locator('[name="age"]').fill("35");
+  await page.locator('[name="palCategory"]').selectOption("active");
+  const { metric, imperial } = measurementButtons(page);
+  await imperial.click();
+  await page.locator('[name="weight"]').fill("164.4");
+  await page.locator('[name="heightFt"]').fill("5");
+  await page.locator('[name="heightIn"]').fill("8");
+  await submitSnapshot(page);
+  const inputs = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!).inputs, SESSION_KEY);
+  expect(inputs.weightKg).toBeCloseTo(164.4 * 0.45359237, 10);
+  expect(inputs.heightCm).toBeCloseTo(172.72, 10);
+  await metric.click();
+  const bmi = page.getByRole("heading", { name: "Body Mass Index" }).locator("..");
+  await expect(bmi).toContainText("<25");
+  await expect(bmi).toContainText("Healthy Weight");
+  expect(await bodyText(page)).toContain("2,938 kcal/day");
+  const pdf = await openExport(page, "Download My Snapshot");
+  await pdf.getByRole("checkbox", { name: "Body Measurements" }).check();
+  const { text } = inspectPdf((await downloadedFile(page, pdf.getByRole("button", { name: "Download PDF" }),
+    "R1-C3-imperial-" + testInfo.project.name + ".pdf")).bytes);
+  expect(text).toContain("<25 kg/m²");
+  expect(text).toContain("Healthy Weight");
+  // The upper reference endpoint happens to round to the same value as the input.
+  expect(text).toContain("55.2 – 74.6 kg");
+  expect(text.replace("55.2 – 74.6 kg", "")).not.toMatch(/Personal inputs selected|164\.4 lb|74\.6 kg|172\.7 cm|35 years/);
+  await pdf.getByRole("button", { name: "Cancel" }).click();
+  const dialog = await openExport(page, "Share My Snapshot");
+  await dialog.getByRole("checkbox", { name: "Body Mass Index" }).check();
+  const image = dialog.getByRole("img", { name: /NutriSculpt Fitness/ });
+  await expect(image).toHaveAttribute("alt", /<25 kg\/m².*Healthy Weight.*screening/);
+  await expect(image).not.toHaveAttribute("alt", /164\.4 lb|74\.6 kg|172\.7 cm|35 years/);
+  inspectPng((await downloadedFile(page, dialog.getByRole("button", { name: "Download Image" }),
+    "R1-C3-imperial-" + testInfo.project.name + ".png")).bytes);
+});
+
+test("R1-C3 raw screening limits and near-boundary displays survive Adjust Inputs", async ({ page }, testInfo) => {
+  await page.goto("/transformation");
+  await fillBase(page);
+  await ensureWaistOpen(page);
+  const bmi = page.getByRole("heading", { name: "Body Mass Index" }).locator("..");
+  const ratio = page.getByRole("heading", { name: "Waist-to-Height Ratio" }).locator("..");
+  for (const [height, kg, waist, value, category, ratioValue, interpretation] of [
+    ["170", "72.2", "84.9", "24.98", "Healthy Weight", "0.499", "Healthy"],
+    ["170", "101.1", "101.9", "34.98", "Class 1 Obesity", "0.599", "Increased"],
+    ["200", "74", "80", "18.5", "Healthy Weight", "0.40", "Healthy"],
+    ["200", "100", "100", "25.0", "Overweight", "0.50", "Increased"],
+    ["200", "120", "120", "30.0", "Class 1 Obesity", "0.60", "High"],
+    ["200", "140", "100", "35.0", "Class 2 Obesity", "0.50", ""],
+    ["200", "160", "120", "40.0", "Class 3 Obesity", "0.60", ""],
+  ]) {
+    await page.locator('input[name="height"]').fill(height);
+    await page.locator('input[name="weight"]').fill(kg);
+    await page.locator("#transformation-waist").fill(waist);
+    await submitSnapshot(page);
+    await expect(bmi).toContainText(value);
+    await expect(bmi).toContainText(category);
+    await expect(ratio).toContainText(ratioValue);
+    if (interpretation) await expect(ratio).toContainText(interpretation + " central adiposity");
+    else {
+      await expect(ratio).toContainText("At higher BMI values");
+      await expect(ratio).not.toContainText(/(Healthy|Increased|High) central adiposity/);
+    }
+    if (height === "170") {
+      const pdf = await openExport(page, "Download My Snapshot");
+      await pdf.getByRole("checkbox", { name: "Body Measurements" }).check();
+      const { text } = inspectPdf((await downloadedFile(page, pdf.getByRole("button", { name: "Download PDF" }),
+        "R1-C3-screening-" + kg + "-" + testInfo.project.name + ".pdf")).bytes);
+      expect(text).toContain(value + " kg/m²");
+      expect(text).toContain(category);
+      expect(text).toContain(ratioValue + " " + interpretation + " central adiposity");
+      expect(text).not.toContain("Personal inputs selected");
+      await pdf.getByRole("button", { name: "Cancel" }).click();
+      const png = await openExport(page, "Share My Snapshot");
+      await png.getByRole("checkbox", { name: "Body Mass Index" }).check();
+      await png.getByRole("checkbox", { name: "Waist-to-Height Ratio" }).check();
+      const image = png.getByRole("img", { name: /NutriSculpt Fitness/ });
+      await expect(image).toHaveAttribute("alt", /Waist-to-Height Ratio.*NICE.*below 35/);
+      const description = await image.getAttribute("alt");
+      expect(description).toContain(value + " kg/m²");
+      expect(description).toContain(category);
+      expect(description).toContain(ratioValue + ". " + interpretation + " central adiposity");
+      inspectPng((await downloadedFile(page, png.getByRole("button", { name: "Download Image" }),
+        "R1-C3-screening-" + kg + "-" + testInfo.project.name + ".png")).bytes);
+      await page.keyboard.press("Escape");
+    }
+    await page.getByRole("button", { name: "Adjust Inputs" }).click();
+  }
+});
+
+test("R1-C3 rounded imperial height carries into the next foot only in the opted-in PDF", async ({ page }, testInfo) => {
+  await page.goto("/transformation");
+  await fillBase(page);
+  await page.locator('input[name="height"]').fill("182.8");
+  await submitSnapshot(page);
+  await measurementButtons(page).imperial.click();
+  const dialog = await openExport(page, "Download My Snapshot");
+  await dialog.getByRole("checkbox", { name: "Height", exact: true }).check();
+  const { text } = inspectPdf((await downloadedFile(page, dialog.getByRole("button", { name: "Download PDF" }),
+    "R1-C3-height-" + testInfo.project.name + ".pdf")).bytes);
+  expect(text).toContain("6 ft 0 in");
+  expect(text).not.toMatch(/5 ft 12|182\.8 cm|70 kg/);
+  expect(await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!).inputs.heightCm, SESSION_KEY)).toBe(182.8);
+});
+
+test("R1-C3 detailed minutes replace quick answers, blank goals restore and activity sharing is explicit", async ({ page }) => {
+  await page.goto("/transformation");
+  await fillBase(page);
+  await page.locator('[name="primaryGoal"]').selectOption("");
+  await page.locator('[name="aerobicActivity"]').selectOption("none");
+  await page.locator('[name="strengthFrequency"]').selectOption("1");
+  await setActivityMode(page, "detailed");
+  const moderate = page.locator("#transformation-detailed-moderate");
+  const vigorous = page.locator("#transformation-detailed-vigorous");
+  await moderate.fill("15");
+  await vigorous.fill("60");
+  await submitSnapshot(page);
+  const activity = page.getByRole("region", { name: "Physical Activity" });
+  await expect(activity).toContainText("135 moderate-equivalent min/week");
+  await expect(activity).toContainText("Below the general adult aerobic activity reference");
+  const saved = await page.evaluate(key => JSON.parse(sessionStorage.getItem(key)!).inputs, SESSION_KEY);
+  for (const key of ["aerobicActivity", "aerobicIntensity", "activityReportingMode", "detailedModerate", "detailedVigorous", "hydrationLifeStage", "medicalRestriction"]) {
+    expect(saved).not.toHaveProperty(key);
+  }
+  const png = await openExport(page, "Share My Snapshot");
+  const preview = png.getByRole("img", { name: /NutriSculpt Fitness/ });
+  await expect(png.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await png.getByRole("checkbox", { name: "Strength training frequency" }).check();
+  await expect(preview).toHaveAttribute("alt", /Strength training frequency.*1 day\/week.*Frequency alone/);
+  await expect(preview).not.toHaveAttribute("alt", /135|1 days|Weekly aerobic/);
+  await png.getByRole("checkbox", { name: "Weekly aerobic activity" }).check();
+  await expect(preview).toHaveAttribute("alt", /135 moderate-equivalent.*twice vigorous.*Strength training frequency.*1 day\/week/);
+  await expect(preview).not.toHaveAttribute("alt", /15 moderate|60 vigorous/);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(activity).toContainText("Additional details needed");
+  await expect(activity).not.toContainText(/0 minutes\/week|135 moderate-equivalent/);
+  const restored = await openExport(page, "Share My Snapshot");
+  await expect(restored.getByRole("checkbox", { name: "Weekly aerobic activity" })).toHaveCount(0);
+  await restored.getByRole("checkbox", { name: "Strength training frequency" }).check();
+  await expect(restored.getByRole("img", { name: /NutriSculpt Fitness/ })).toHaveAttribute("alt", /Strength training frequency.*1 day\/week/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Adjust Inputs" }).click();
+  await expect(page.locator('[name="primaryGoal"]')).toHaveValue("");
+  await expect(page.getByRole("radio", { name: "Detailed breakdown" })).toBeChecked();
+  await expect(moderate).toHaveValue("");
+  await expect(vigorous).toHaveValue("");
+  await moderate.fill("0");
+  await vigorous.fill("75");
+  await submitSnapshot(page);
+  await expect(activity).toContainText("150 moderate-equivalent min/week");
+});
+
 test("loads transformation form and has CTA target", async ({ page }) => {
   await page.goto("/transformation", { waitUntil: "load" });
   await expect(page.getByRole("heading", { name: "Start Your Transformation" })).toBeVisible();
@@ -129,7 +284,7 @@ test("imperial snapshot loads and produces equivalent results", async ({ page })
   const body = await bodyText(page);
   expect(body).toContain("22.8");
   expect(body).toContain("2,649");
-  expect(body).toContain("Weight-based observational estimate84.0 US fl oz/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 84.0 US fl oz/day");
   expect(body).toContain("Population Adequate Intake reference125.1 US fl oz/day");
 });
 
@@ -159,28 +314,58 @@ async function hydrateAndSubmit(
   return await bodyText(page);
 }
 
+test("R1-D1 Snapshot hydration distinguishes the personal report from the population-only share", async ({ page }, testInfo) => {
+  await hydrateAndSubmit(page, { medical: "no" });
+  const card = page.getByRole("heading", { name: "Daily Total Water Reference", exact: true }).locator("..");
+  await expect(card).toContainText("Approximately 2.5 L/day");
+  await expect(card).toContainText(/Population Adequate Intake reference.*3\.7 L\/day.*Weight-based survey comparison.*2\.5 L\/day/s);
+  await expect(card).toContainText("Don’t add the figures together.");
+  await measurementButtons(page).imperial.click();
+  await expect(card).toContainText("Approximately 84.0 US fl oz/day");
+  await expect(card).toContainText("125.1 US fl oz/day");
+  const pdf = await openExport(page, "Download My Snapshot");
+  await expect(pdf.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await pdf.getByRole("checkbox", { name: "Energy & Nutrition" }).check();
+  const { text } = inspectPdf((await downloadedFile(page, pdf.getByRole("button", { name: "Download PDF" }),
+    "R1-D1-hydration-" + testInfo.project.name + ".pdf")).bytes);
+  expect(text).toContain("Approximately 84.0 US fl oz/day");
+  expect(text).toContain("125.1 US fl oz/day");
+  expect(text).toContain("Do not add the figures together.");
+  expect(text).not.toMatch(/Personal inputs selected|154\.3 lb|70 kg/);
+  await pdf.getByRole("button", { name: "Cancel" }).click();
+
+  const dialog = await openExport(page, "Share My Snapshot");
+  await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await dialog.getByRole("checkbox", { name: "Hydration reference" }).check();
+  const image = dialog.getByRole("img", { name: /NutriSculpt Fitness/ });
+  await expect(image).toHaveAttribute("alt", /Population Adequate Intake reference.*125\.1 US fl oz\/day.*comparison only/);
+  await expect(image).not.toHaveAttribute("alt", /84\.0|35\.5|154\.3|pregnan|breastfeed|male|restriction/i);
+  inspectPng((await downloadedFile(page, dialog.getByRole("button", { name: "Download Image" }),
+    "R1-D1-hydration-" + testInfo.project.name + ".png")).bytes);
+});
+
 test("hydration eligible adult male shows weight-based and population reference", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "male", lifeStage: null, medical: "no" });
-  expect(body).toContain("Weight-based observational estimate2.49 L/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 2.5 L/day");
   expect(body).toContain("Population Adequate Intake reference3.7 L/day");
 });
 
 test("hydration eligible adult female shows female population reference", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "female", lifeStage: "neither", medical: "no" });
-  expect(body).toContain("Weight-based observational estimate2.49 L/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 2.5 L/day");
   expect(body).toContain("Population Adequate Intake reference2.7 L/day");
 });
 
 test("hydration pregnancy uses population reference not weight-based", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "female", lifeStage: "pregnant", medical: "no" });
   expect(body).toContain("Population Adequate Intake reference3.0 L/day");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
 });
 
 test("hydration breastfeeding uses lactation reference not weight-based", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "female", lifeStage: "breastfeeding", medical: "no" });
   expect(body).toContain("Population Adequate Intake reference3.8 L/day");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
 });
 
 test("hydration both life stages shows no combined numerical target", async ({ page }) => {
@@ -191,7 +376,7 @@ test("hydration both life stages shows no combined numerical target", async ({ p
 test("hydration medical restriction yes suppresses numerical references", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "male", lifeStage: null, medical: "yes" });
   expect(body).toContain("Medical fluid restriction");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
   expect(body).not.toContain("Population Adequate Intake reference");
 });
 
@@ -211,7 +396,7 @@ test("hydration medical restriction not sure / prefer not to answer gives neutra
   await setMedical(page, "not_sure");
   await submitSnapshot(page);
   const body = await bodyText(page);
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
   expect(body).not.toContain("Population Adequate Intake reference");
 });
 
@@ -231,7 +416,7 @@ test("hydration missing life-stage gives neutral guidance", async ({ page }) => 
   // Leave life-stage unanswered and medical unanswered.
   await submitSnapshot(page);
   const body = await bodyText(page);
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
 });
 
 test("detailed aerobic activity moderate-equivalent and guidance in snapshot", async ({ page }) => {
@@ -269,6 +454,42 @@ test("switching activity reporting mode does not retain stale detailed values", 
   expect(body).not.toContain("90 moderate min/week + 30 vigorous min/week = 150 moderate-equivalent min/week.");
 });
 
+for (const [age, resting, expected] of [
+  [32, 60, ["186 bpm", "121 – 139 bpm", "141 – 178 bpm", "HRR: 110–134 bpm", "HRR: 135–172 bpm"]],
+  [60, 116, ["166 bpm", "136–145 bpm", "146–161 bpm"]],
+  [120, 120, ["124 bpm", "81 – 93 bpm", "94 – 119 bpm", "Heart Rate Reserve is unavailable"]],
+] as const) {
+  test("R1-C2 Snapshot uses unrounded heart-rate bands at age " + age, async ({ page }) => {
+    await page.goto("/transformation");
+    await fillBase(page);
+    await page.locator('input[name="age"]').fill(String(age));
+    await setRestingHRInput(page, resting);
+    await submitSnapshot(page);
+    const body = await bodyText(page);
+    for (const value of expected) expect(body).toContain(value);
+    if (age === 120) expect(body).not.toContain("HRR:");
+  });
+}
+
+test("R1-C2 Snapshot withholds an invalid energy combination independently of heart rate", async ({ page }) => {
+  await page.goto("/transformation");
+  await fillBase(page);
+  await page.locator('input[name="gender"][value="female"]').check();
+  await page.locator('input[name="age"]').fill("120");
+  await page.locator('input[name="height"]').fill("50");
+  await page.locator('input[name="weight"]').fill("20");
+  await page.locator('select[name="palCategory"]').selectOption("inactive");
+  await setLifeStage(page, "neither");
+  await submitSnapshot(page);
+  const nutrition = page.getByRole("region", { name: "Energy & Nutrition" });
+  await expect(nutrition).not.toContainText("kcal/day");
+  await expect(nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ })).toHaveCount(0);
+  expect(await bodyText(page)).toContain("124 bpm");
+  const share = await openExport(page, "Share My Snapshot");
+  await expect(share.getByRole("checkbox", { name: "Maintenance energy", exact: true })).toHaveCount(0);
+  await expect(share.getByRole("checkbox", { name: "Macro distribution", exact: true })).toHaveCount(0);
+});
+
 test("resting heart rate produces HRR in snapshot", async ({ page }) => {
   await page.goto("/transformation", { waitUntil: "load" });
   await page.locator('input[name="age"]').fill("26");
@@ -286,7 +507,7 @@ test("resting heart rate produces HRR in snapshot", async ({ page }) => {
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("190 bpm");
-  expect(body).toContain("124 – 143 bpm");
+  expect(body).toContain("123 – 142 bpm");
   expect(body).toContain("144 – 182 bpm");
   expect(body).toContain("HRR: 124–145 bpm");
   expect(body).toContain("HRR: 146–178 bpm");
@@ -308,6 +529,9 @@ test("invalid resting heart rate does not produce HRR", async ({ page }) => {
   await page.goto("/transformation", { waitUntil: "load" });
   await fillBase(page);
   await setRestingHRInput(page, 200);
+  await page.getByRole("button", { name: /View My Fitness & Health Snapshot/ }).click();
+  await expect(page.locator("#transformation-resting-hr")).toHaveAccessibleDescription(/30 to 120/);
+  await page.locator("#transformation-resting-hr").clear();
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("180 bpm");
@@ -376,6 +600,11 @@ test("waist measurement metric and imperial", async ({ page }) => {
 
 test("pregnancy suppresses standard EER and macros with neutral guidance", async ({ page }) => {
   const body = await hydrateAndSubmit(page, { gender: "female", lifeStage: "pregnant", medical: "no" });
+  for (const heading of ["Estimated Maintenance Energy", "Example Macronutrient Distribution"]) {
+    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: heading }) });
+    await expect(card).toBeVisible();
+    await expect(card.locator('a[href^="/calories"], a[href^="/macros"]')).toHaveCount(0);
+  }
   await expect(page.getByRole("heading", { name: "Estimated Maintenance Energy" }).locator("..")).not.toContainText("kcal/day");
   await expect(page.getByRole("img", { name: /Illustrative macronutrient proportions/ })).toHaveCount(0);
   expect(body).toContain("Energy and nutrient requirements differ during pregnancy and breastfeeding. This general adult estimate is not applicable.");
@@ -425,7 +654,9 @@ test("initial nutrition confirmation is optional and preserves the rest of the a
   await expect(nutrition).toContainText(NUTRITION_GUIDANCE);
   await expect(nutrition).not.toContainText("kcal/day");
   await expect(nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Body Measurements" })).toContainText("0.50");
+  const measurements = page.getByRole("region", { name: "Body Measurements" });
+  await expect(measurements).toContainText("0.497");
+  await expect(measurements).toContainText("Healthy central adiposity");
   await expect(page.getByRole("region", { name: "Exercise Intensity" })).toContainText("HRR:");
   await expect(page.getByRole("region", { name: "Turn Your Insights Into Action" }).getByRole("link", { name: "Connect to an Expert" })).toBeVisible();
   await confirm.click();
@@ -463,7 +694,7 @@ test("switching sex to male clears incompatible life-stage selection", async ({ 
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("Population Adequate Intake reference3.7 L/day");
-  expect(body).toContain("Weight-based observational estimate2.49 L/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 2.5 L/day");
 });
 
 test("collapsing hydration section preserves medical restriction safety result", async ({ page }) => {
@@ -475,7 +706,7 @@ test("collapsing hydration section preserves medical restriction safety result",
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("Medical fluid restriction");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
   expect(body).not.toContain("Population Adequate Intake reference");
 });
 
@@ -556,7 +787,7 @@ test("identical canonical measurements across unit switching", async ({ page }) 
   expect(body).toContain("56.7 – 76.6 kg");
   expect(body).toContain("2,647");
   expect(body).toContain("165g");
-  expect(body).toContain("Weight-based observational estimate2.49 L/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 2.5 L/day");
 });
 
 test("personalized observations show activity and strength guidance", async ({ page }) => {
@@ -565,7 +796,7 @@ test("personalized observations show activity and strength guidance", async ({ p
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("Understanding Your Snapshot");
-  expect(body).toContain("consistent with the general adult guideline range");
+  expect(body).toContain("If all reported minutes were moderate or vigorous, the total reaches at least 150");
   expect(body).toContain("consistent with the general recommendation of at least two days per week");
 });
 
@@ -777,7 +1008,7 @@ test("optional cards stay expanded while entering, changing and clearing informa
   await expect(page.getByRole("heading", { name: "Waist-to-Height Ratio" }).locator("..")).toContainText("0.49");
   await expect(page.getByText("HRR: 108–131 bpm", { exact: true })).toBeVisible();
   await expect(page.getByText("HRR: 132–167 bpm", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Weight-based observational estimate\s*2\.49 L\/day/)).toBeVisible();
+  await expect(page.getByText(/Weight-based survey comparison\s*Approximately 2\.5 L\/day/)).toBeVisible();
   await expect(page.getByText(/Population Adequate Intake reference\s*3\.7 L/)).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -803,7 +1034,7 @@ test("medical restriction safeguards remain effective after collapsing the hydra
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("Medical fluid restriction: follow clinician advice.");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
   expect(body).not.toContain("Population Adequate Intake reference");
 });
 
@@ -1027,7 +1258,7 @@ test("repeated unit switching preserves canonical measurements without numerical
   expect(body).toContain("22.9");
   expect(body).toContain("2,647");
   expect(body).toContain("0.49");
-  expect(body).toContain("Weight-based observational estimate2.49 L/day");
+  expect(body).toContain("Weight-based survey comparisonApproximately 2.5 L/day");
 });
 
 test("missing-information actions reopen the correct optional card", async ({ page }) => {
@@ -1185,7 +1416,7 @@ test("declined and uncertain hydration answers keep estimates unavailable", asyn
   await submitSnapshot(page);
   const body = await bodyText(page);
   expect(body).toContain("Additional details needed");
-  expect(body).not.toContain("Weight-based observational estimate");
+  expect(body).not.toContain("Weight-based survey comparison");
   expect(body).not.toContain("Population Adequate Intake reference");
 });
 
@@ -1467,11 +1698,11 @@ test("Snapshot unit switching converts reference weight and hydration without ch
   for (const [unit, button] of [["metric", metric], ["imperial", imperial], ["metric", metric], ["imperial", imperial], ["metric", metric], ["imperial", imperial]] as const) {
     const isImperial = unit === "imperial";
     const range = isImperial ? "124.9 – 168.8 lb" : "56.7 – 76.6 kg";
-    const populationWater = isImperial ? "125.1 fl oz" : "3.7 L";
+    const populationWater = isImperial ? "125.1 US fl oz" : "3.7 L";
     await button.click();
     await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(reference).toContainText(range);
-    await expect(hydration).toContainText(isImperial ? "84.0 US fl oz/day" : "2.49 L/day");
+    await expect(hydration).toContainText(isImperial ? "Approximately 84.0 US fl oz/day" : "Approximately 2.5 L/day");
     await expect(hydration).toContainText(isImperial ? "125.1 US fl oz/day" : "3.7 L/day");
     await expect(explanation).toContainText(range);
     await expect(explanation).toContainText(populationWater);
@@ -1533,7 +1764,7 @@ test("Body Measurements retain unrounded BMI classification, limitations and pri
   await submitSnapshot(page);
 
   const bmi = page.getByRole("heading", { name: "Body Mass Index" }).locator("..");
-  await expect(bmi).toContainText("25.0");
+  await expect(bmi).toContainText("24.98");
   await expect(bmi).toContainText("kg/m²");
   await expect(bmi).toContainText("Healthy Weight");
   await expect(bmi).toContainText(/body fat.*fitness/i);
@@ -1558,12 +1789,13 @@ test("Body Measurements retain unrounded BMI classification, limitations and pri
 });
 
 for (const [duration, intensity, comparison] of [
-  ["150_299", "moderate", /consistent with the general adult aerobic/],
-  ["75_149", "vigorous", /meets the minimum general adult vigorous/],
+  ["150_299", "moderate", /If all reported minutes were moderate or vigorous.*at least 150/],
+  ["75_149", "vigorous", /could fall below or reach 150/],
+  ["75_149", "moderate", /could fall below or reach 150/],
   ["", "", /don't provide enough detail/],
   ["unsure", "unsure", /don't provide enough detail/],
 ] as const) {
-  test("quick activity preserves qualified comparison for " + (intensity || "unreported activity"), async ({ page }) => {
+  test("quick activity preserves qualified comparison for " + duration + " " + (intensity || "unreported activity"), async ({ page }) => {
     await page.goto("/transformation");
     await fillBase(page);
     await page.locator('[name="aerobicActivity"]').selectOption(duration);
@@ -1571,6 +1803,12 @@ for (const [duration, intensity, comparison] of [
     await submitSnapshot(page);
     const activity = page.getByRole("region", { name: "Physical Activity" });
     await expect(activity).toContainText(comparison);
+  if (duration === "75_149") {
+    const observations = page.getByRole("region", { name: "Understanding Your Snapshot" });
+    await expect(observations).toContainText(/could fall below or reach 150/);
+    await expect(observations).not.toContainText(/meets the minimum|consistent with the general adult guideline range/);
+    await expect(activity.getByRole("button", { name: "Add detailed activity breakdown" })).toBeVisible();
+  }
     await expect(activity.getByRole("figure")).toHaveCount(0);
     await expect(activity).toContainText("Consistent with frequency guidance");
     await expect(activity).toContainText("Frequency alone cannot establish");
@@ -1587,6 +1825,8 @@ test("mixed activity action opens a blank detailed breakdown and preserves the a
   await expect(activity).toContainText("Precise comparison unavailable");
   await expect(activity).toContainText("The intensity breakdown is needed for a more precise guideline comparison.");
   await expect(activity).toContainText("on at least two days per week");
+  await expect(activity).toContainText("1 day/week");
+  await expect(activity).not.toContainText("1 days/week");
   await expect(activity.getByRole("figure")).toHaveCount(0);
   await activity.getByRole("button", { name: "Add detailed activity breakdown" }).click();
   const moderate = page.locator("#transformation-detailed-moderate");
@@ -1614,7 +1854,7 @@ test("activity and nutrition cards fit both themes and keep the actual macro cha
   await setMedical(page, "no");
   await submitSnapshot(page);
   const nutrition = page.getByRole("region", { name: "Energy & Nutrition" });
-  await expect(nutrition).toContainText("3.27 L/day");
+  await expect(nutrition).toContainText("Approximately 3.3 L/day");
   await expect(nutrition).toContainText("3.7 L/day");
   const chart = nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ });
   const cards = nutrition.getByRole("article");
@@ -1719,7 +1959,7 @@ test("summary uses applicable observations and disclosure headers work independe
   await submitSnapshot(page);
   const region = page.getByRole("region", { name: "Understanding Your Snapshot" });
   await expect(region.getByRole("listitem")).toHaveCount(2);
-  await expect(region).toContainText("A detailed breakdown of moderate and vigorous activity would allow a more precise guideline comparison.");
+  await expect(region).toContainText("The intensity breakdown is needed for a more precise guideline comparison.");
   const methodology = page.getByRole("button", { name: "What do these results mean?" });
   const disclaimer = page.getByRole("button", { name: "Important Information & Health Disclaimer" });
   await methodology.press("Enter");
@@ -1805,7 +2045,14 @@ async function distinctiveSnapshot(page: Page) {
   await submitSnapshot(page);
 }
 
-test("export PDFs are real searchable files with independent raw opt-ins and no storage or network disclosure", async ({ page }) => {
+// Only the configured local origin, a static asset path, no query and no payload.
+function localExportAsset(url: string, baseURL: string | undefined) {
+  const origin = new URL(baseURL!).origin;
+  return /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(origin) &&
+    url.startsWith(origin + "/") && /^\/(?:logo\.jpeg|_next\/static\/[\w./-]+)$/.test(url.slice(origin.length));
+}
+
+test("export PDFs are real searchable files with independent raw opt-ins and no storage or network disclosure", async ({ page, baseURL }) => {
   await distinctiveSnapshot(page);
   const requests: { url: string; method: string; data: string | null }[] = [];
   const logs: string[] = [];
@@ -1838,7 +2085,10 @@ test("export PDFs are real searchable files with independent raw opt-ins and no 
   expect(full.text).toContain("89% HRR");
   expect(full.text).toContain("Protein 25%");
   expect(full.text).toContain("Population Adequate Intake reference");
-  expect(full.text).toContain("2.97 L/day");
+  expect(full.text).toContain("Approximately 3.0 L/day");
+  expect(full.text).toContain("Weight-based survey comparison");
+  expect(full.text).toContain("35.5 mL/kg/day");
+  expect(full.text).toContain("Do not add the figures together.");
   expect(full.text).toContain("3.7 L/day");
   expect(full.text).toContain("do not diagnose");
   expect(full.text.match(/Selected fitness goal/g)).toHaveLength(1);
@@ -1855,11 +2105,11 @@ test("export PDFs are real searchable files with independent raw opt-ins and no 
   expect(await storage()).toEqual(before);
   expect(page.url()).toMatch(/\/transformation$/);
   expect(requests.filter(({ url, method, data }) => !url.startsWith("blob:") &&
-    (method !== "GET" || data || !/^http:\/\/localhost:3000\/(?:logo\.jpeg|_next\/static\/[\w./-]+)$/.test(url)))).toEqual([]);
+    (method !== "GET" || data || !localExportAsset(url, baseURL)))).toEqual([]);
   expect(logs.join(" ")).not.toMatch(/83\.7|178\.3|91\.6|moderate-equivalent/);
 });
 
-test("export PNG default is generic and the exact preview bytes download after opt-in", async ({ page }) => {
+test("export PNG default is generic and the exact preview bytes download after opt-in", async ({ page, baseURL }) => {
   await distinctiveSnapshot(page);
   const requests: string[] = [];
   const storage = () => page.evaluate(() => [JSON.stringify(sessionStorage), JSON.stringify(localStorage)]);
@@ -1891,7 +2141,7 @@ test("export PNG default is generic and the exact preview bytes download after o
   expect(Buffer.from(await previewBytes()).equals(single.bytes)).toBe(true);
   await dialog.getByRole("checkbox", { name: "Estimated exercise intensity" }).check();
   await expect(dialog.getByRole("checkbox", { name: "Maintenance energy" })).toBeDisabled();
-  await expect(image).toHaveAttribute("alt", /26.3 kg\/m².*screening.*Max HR/);
+  await expect(image).toHaveAttribute("alt", /26\.3 kg\/m².*screening.*Max HR[\s\S]*Tanaka.*urgent care/);
   await expect(image).not.toHaveAttribute("alt", /83\.7|91\.6|HRR/);
   const selected = await downloadedFile(page, button, "Snapshot-selected.png");
   inspectPng(selected.bytes);
@@ -1904,7 +2154,57 @@ test("export PNG default is generic and the exact preview bytes download after o
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Share My Snapshot" })).toBeFocused();
   expect(await storage()).toEqual(before);
-  expect(requests.filter((request) => !/^GET http:\/\/localhost:3000\/(?:logo\.jpeg|_next\/static\/[\w./-]+) $/.test(request))).toEqual([]);
+  expect(requests.filter((request) => !/^GET \S+ $/.test(request) || !localExportAsset(request.slice(4, -1), baseURL))).toEqual([]);
+});
+
+test("export discards a delayed opt-in after withdrawal and keeps encoding errors private", async ({ page }) => {
+  await distinctiveSnapshot(page);
+  const dialog = await openExport(page, "Share My Snapshot");
+  const preview = dialog.getByRole("img");
+  const download = dialog.getByRole("button", { name: "Download Image" });
+  const bmi = dialog.getByRole("checkbox", { name: "Body Mass Index" });
+  await expect(preview).toHaveAttribute("alt", /Explore how body measurements/);
+
+  // Hold just the next detached logo's load event, independent of browser caching.
+  await page.evaluate(() => {
+    const OriginalImage = window.Image;
+    window.Image = class extends OriginalImage {
+      constructor() {
+        super();
+        window.Image = OriginalImage;
+        this.addEventListener("load", event => {
+          event.stopImmediatePropagation();
+          Reflect.set(window, "releaseLogo", () => this.dispatchEvent(new Event("load")));
+        }, { once: true });
+      }
+    };
+  });
+  await bmi.check();
+  await page.waitForFunction(() => typeof Reflect.get(window, "releaseLogo") === "function");
+  await expect(preview).toHaveCount(0);
+  await expect(download).toBeDisabled();
+  await bmi.uncheck();
+  await expect(preview).toHaveAttribute("alt", /Explore how body measurements/);
+  const neutralUrl = await preview.getAttribute("src");
+  await page.evaluate(() => Reflect.get(window, "releaseLogo")());
+  await expect(preview).toHaveAttribute("src", neutralUrl!);
+  await expect(bmi).not.toBeChecked();
+
+  // A canvas can return the empty data URL if it cannot serialize the image.
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function () {
+      HTMLCanvasElement.prototype.toDataURL = encode;
+      return "data:,";
+    };
+  });
+  await bmi.check();
+  await expect(dialog.getByRole("alert")).toContainText("could not be generated");
+  await expect(preview).toHaveCount(0);
+  await expect(download).toBeDisabled();
+  await dialog.getByRole("button", { name: "Retry preview" }).click();
+  await expect(preview).toHaveAttribute("alt", /26\.3 kg\/m².*screening/);
+  await expect(download).toBeEnabled();
 });
 
 test("export handles native file capability, cancellation and failed image preview", async ({ page }) => {
@@ -2132,6 +2432,11 @@ for (const scenario of exportEligibility) {
     if (scenario.name === "restricted") {
       await setRestingHRInput(page, 227);
       await cardHeader(page, "Resting Heart Rate").click();
+      await page.getByRole("button", { name: /View My Fitness & Health Snapshot/ }).click();
+      const resting = page.locator("#transformation-resting-hr");
+      await expect(resting).toBeFocused();
+      await expect(resting).toHaveAccessibleDescription(/30 to 120/);
+      await resting.clear();
     }
     await submitSnapshot(page);
     const nutrition = page.getByRole("region", { name: "Energy & Nutrition" });
@@ -2206,7 +2511,7 @@ for (const { stage, restriction } of [
     await expect(nutrition.getByText("Population Adequate Intake reference")).toHaveCount(0);
     const after = await selectedReport(`Snapshot-${stage}-after-reload.pdf`);
     expect(after).toContain(NUTRITION_GUIDANCE);
-    expect(after).not.toMatch(/Estimated Maintenance Energy|Example Macronutrient Distribution|kcal\/day|Population Adequate Intake reference|Weight-based observational estimate|pregnancy|breastfeeding|fluid restriction/i);
+    expect(after).not.toMatch(/Estimated Maintenance Energy|Example Macronutrient Distribution|kcal\/day|Population Adequate Intake reference|Weight-based survey comparison|pregnancy|breastfeeding|fluid restriction/i);
     const share = await openExport(page, "Share My Snapshot");
     await expect(share.getByRole("checkbox", { name: "Maintenance energy" })).toHaveCount(0);
     await expect(share.getByRole("checkbox", { name: "Macro distribution" })).toHaveCount(0);
@@ -2344,7 +2649,16 @@ test("export responsive dialogs fit and stay scrollable in both themes at five w
         expect(translation.right).toBeLessThanOrEqual(width);
         expect(translation.horizontal).toBe(0);
         if (width <= 390) expect(translation.scrollable).toBe(true);
-        if (name === "Share My Snapshot") await expect(dialog.getByRole("img")).toBeVisible();
+        if (name === "Share My Snapshot") {
+          const image = dialog.getByRole("img");
+          await expect(image).toBeVisible();
+          await expect(image).toHaveAttribute("alt", /Explore how body measurements/);
+          expect(await image.evaluate(async (node: HTMLImageElement) => {
+            await node.decode();
+            return [node.naturalWidth, node.naturalHeight];
+          })).toEqual([1080, 1080]);
+          await expect(dialog.getByRole("button", { name: "Download Image" })).toBeEnabled();
+        }
         if (width === 375) await dialog.screenshot({ path: await artifactPath(`${name.startsWith("Download") ? "PDF" : "PNG"}-mobile-${theme}.png`) });
         await page.keyboard.press("Escape");
         await expect(page.getByRole("button", { name, exact: true })).toBeFocused();

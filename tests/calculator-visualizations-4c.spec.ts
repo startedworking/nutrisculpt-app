@@ -65,44 +65,44 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ contentType: "text/javascript", body: "" }));
 });
 
-test("daily energy uses a shared zero scale for deficit, maintenance and surplus, with an optional PNG chart", async ({ page }) => {
+test("daily energy uses a shared zero scale for resting and maintenance estimates across goals, with an optional PNG chart", async ({ page }) => {
   await page.goto("/calories");
   await fillEnergy(page);
   const energy = chart(page, "energy");
   const goal = page.locator('label:has-text("Goal") + select');
   const maintenance = await percentage(series(energy, "maintenance"), "width");
   expect(maintenance).toBeCloseTo(2956 / 40, 1);
-  expect(await percentage(series(energy, "goal"), "width")).toBeCloseTo(2706 / 40, 1);
+  await expect(series(energy, "goal")).toHaveCount(0);
   expect(await percentage(series(energy, "resting"), "width")).toBeCloseTo(1643 / 40, 1);
 
   let dialog = await openCalculatorShare(page);
   const preview = await selectCalculatorResults(dialog);
-  await expect(preview).toHaveAttribute("alt", /Goal-adjusted estimate: 2706 kcal\/day/);
-  expect(await pixels(preview, [[450, 577], [700, 645]])).toEqual(["#ffffff", "#ffffff"]);
-  expect(await renderedCalculatorText(dialog)).not.toMatch(/Maintenance|2956|Resting|1643|4000/);
-  await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
   await expect(preview).toHaveAttribute("alt", /Maintenance EER: 2956 kcal\/day/);
-  expect(await pixels(preview, [[200, 577], [500, 577], [700, 645], [625, 713]])).toEqual(
-    ["#64748b", "#e3eaf1", "#2b62b1", "#b46121"]);
+  expect(await pixels(preview, [[450, 577], [700, 645]])).toEqual(["#ffffff", "#ffffff"]);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/2706|Resting|1643|4000/);
+  await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
+  await expect(preview).toHaveAttribute("alt", /Maintenance EER: 2956 kcal\/day.*Resting metabolic rate: 1643/);
+  expect(await pixels(preview, [[200, 606], [500, 606], [700, 675], [930, 675]])).toEqual(
+    ["#64748b", "#e3eaf1", "#2b62b1", "#e3eaf1"]);
   await downloadCalculatorPreview(page, dialog, "nutrisculpt-calories.png");
   await closeCalculatorShare(dialog);
 
   await goal.selectOption("0");
-  await expect(energy.getByText("Goal estimate and maintenance EER")).toBeVisible();
-  await expect(series(energy, "maintenance")).toHaveCount(0);
-  expect(await percentage(series(energy, "goal"), "width")).toBe(maintenance);
+  await expect(energy.getByText("Maintenance EER")).toBeVisible();
+  await expect(series(energy, "goal")).toHaveCount(0);
+  expect(await percentage(series(energy, "maintenance"), "width")).toBe(maintenance);
   dialog = await openCalculatorShare(page);
   const equal = await selectCalculatorResults(dialog);
-  await expect(equal).not.toHaveAttribute("alt", /equals maintenance EER/);
+  await expect(equal).not.toHaveAttribute("alt", /Resting|1643/);
   await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
-  await expect(equal).toHaveAttribute("alt", /equals maintenance EER/);
-  expect(await renderedCalculatorText(dialog)).toContain("Goal estimate and maintenance EER");
+  await expect(equal).toHaveAttribute("alt", /Resting metabolic rate: 1643/);
+  expect(await renderedCalculatorText(dialog)).toContain("Maintenance EER");
   await closeCalculatorShare(dialog);
   await goal.selectOption("250");
-  expect(await percentage(series(energy, "goal"), "width")).toBeCloseTo(3206 / 40, 1);
+  await expect(series(energy, "goal")).toHaveCount(0);
   expect(await percentage(series(energy, "maintenance"), "width")).toBe(maintenance);
   await page.getByRole("button", { name: /^Imperial/ }).click();
-  expect(await percentage(series(energy, "goal"), "width")).toBeCloseTo(3206 / 40, 1);
+  await expect(series(energy, "goal")).toHaveCount(0);
   expect(await percentage(series(energy, "maintenance"), "width")).toBe(maintenance);
 });
 
@@ -193,7 +193,9 @@ test("daily water uses labelled volume, expands for larger estimates and respect
   await page.getByRole("button", { name: /^Imperial/ }).click();
   await expect(vessel.getByText("Volume scale (US fl oz)")).toBeVisible();
   const dialog = await openCalculatorShare(page);
-  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /192\.1 US fl oz\/day/);
+  const water = await selectCalculatorResults(dialog);
+  await expect(water).toHaveAttribute("alt", /125\.1 US fl oz\/day/);
+  expect(await pixels(water, [[759, 432], [759, 600], [759, 728]])).toEqual(["#edf8ff", "#65afe7", "#65afe7"]);
   await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
   await closeCalculatorShare(dialog);
   await page.getByLabel("Heart Disease").check();
@@ -202,40 +204,19 @@ test("daily water uses labelled volume, expands for larger estimates and respect
   await expect(restricted.getByRole("radio", { name: "Include my results" })).toBeDisabled();
 });
 
-test("exercise water draws true zero and leaves the vessel unchanged when recovery is disclosed", async ({ page, isMobile }) => {
+test("daily water vessel follows the unrounded weight comparison and clears on invalid edits", async ({ page }) => {
   await page.goto("/water-intake");
-  await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
+  await fillDailyWater(page);
   const vessel = chart(page, "water");
+  const weight = page.getByLabel("Body weight (kg)");
+  for (const [kg, percent] of [[60, 53.25], [70, 62.125], [80, 71], [90, 79.875]]) {
+    await weight.fill(String(kg));
+    expect(await percentage(series(vessel, "volume"), "height")).toBeCloseTo(percent);
+  }
+  await weight.fill("7.5");
   await expect(vessel).toHaveCount(0);
-  await page.getByLabel("Pre-exercise weight (kg)").fill("75");
-  const post = page.getByLabel("Post-exercise weight (kg)");
-  await post.fill("74");
-  await page.locator('input[name="recoveryWindow"][value="short"]').check();
-  expect(await percentage(series(vessel, "volume"), "height")).toBe(50);
-  let dialog = await openCalculatorShare(page);
-  const selected = await selectCalculatorResults(dialog);
-  const points: [number, number][] = [[759, 550], [759, 600], [759, 728]];
-  const fluidPixels = await pixels(selected, points);
-  expect(fluidPixels).toEqual(["#edf8ff", "#65afe7", "#65afe7"]);
-  expect(await renderedCalculatorText(dialog)).not.toMatch(/1\.25|Short recovery/);
-  await dialog.getByRole("checkbox", { name: /short-window/ }).check();
-  await expect(selected).toHaveAttribute("alt", /1\.25–1\.5 L/);
-  expect(await pixels(selected, points)).toEqual(fluidPixels);
-  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png",
-    capturing && !isMobile ? `${evidence}/exercise-hydration-result.png` : undefined);
-  await closeCalculatorShare(dialog);
-
-  await post.fill("75");
-  await expect(page.getByRole("heading", { name: "No Estimated Fluid Deficit" })).toBeVisible();
-  expect(await percentage(series(vessel, "volume"), "height")).toBe(0);
-  dialog = await openCalculatorShare(page);
-  const zero = await selectCalculatorResults(dialog);
-  await expect(zero).toHaveAttribute("alt", /fluid deficit: 0 L/);
-  expect(await pixels(zero, points)).toEqual(["#edf8ff", "#edf8ff", "#edf8ff"]);
-  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
-  await closeCalculatorShare(dialog);
-  await post.clear();
-  await expect(vessel).toHaveCount(0);
+  await weight.fill("70");
+  expect(await percentage(series(vessel, "volume"), "height")).toBeCloseTo(62.125);
 });
 
 test("heart-rate methods share a reference scale and retain precise gaps, while shared PNGs exclude reserve", async ({ page }) => {
@@ -275,6 +256,8 @@ test("heart-rate methods share a reference scale and retain precise gaps, while 
 test("macro PNG segments cover the actual energy shares without requiring percentage labels", async ({ page }) => {
   await page.goto("/macros");
   await page.getByRole("radio", { name: "Enter manually" }).check();
+  await page.getByLabel("Age", { exact: true }).fill("25");
+  await page.locator("#nutrition-stage").selectOption("neither");
   await page.getByLabel("Daily Calorie Target").fill("2176.54");
   const dialog = await openCalculatorShare(page);
   const preview = await selectCalculatorResults(dialog);
@@ -323,7 +306,7 @@ for (const { route, kind, fill } of layouts) {
       if (capturing && ((!isMobile && !dark) || (isMobile && dark))) {
         await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 900 });
         await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
-        const specimen = kind === "water" ? page.getByRole("region", { name: "Weight-Based Daily Water Reference" }) : visual;
+        const specimen = kind === "water" ? page.getByRole("region", { name: "Weight-based survey comparison" }) : visual;
         await specimen.scrollIntoViewIfNeeded();
         await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         const path = `${evidence}/${route}-${isMobile ? "mobile-dark" : "desktop-light"}.png`;

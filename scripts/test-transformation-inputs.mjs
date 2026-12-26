@@ -9,6 +9,8 @@ import {
   cmToFeetInches,
   feetInchesToCm,
   KG_PER_LB_EXACT,
+  kgToLb, lbToKg, kgToLbHydration, lbToKgHydration, displayFeetInches,
+  calculateBMI, classifyBMI, calculateAdultEER, calculateMacros,
   CM_PER_INCH,
   INCHES_PER_FOOT,
 } from "../lib/calculators.mjs";
@@ -29,7 +31,7 @@ const approx = (actual, expected, tolerance = TOL) => {
 // ---------------------------------------------------------------------------
 
 test("exact conversion constants are defined", () => {
-  assert.equal(KG_PER_LB_EXACT, 2.2046226218);
+  assert.equal(KG_PER_LB_EXACT, 1 / 0.45359237);
   assert.equal(CM_PER_INCH, 2.54);
   assert.equal(INCHES_PER_FOOT, 12);
 });
@@ -199,7 +201,7 @@ test("unit switch preserves waist physical quantity (metric to imperial)", () =>
 // ---------------------------------------------------------------------------
 
 test("kgToLbExact does not use approximate 2.2 factor", () => {
-  assert.equal(kgToLbExact(1), 2.2046226218);
+  assert.equal(kgToLbExact(1), 1 / 0.45359237);
   assert.notEqual(kgToLbExact(1), 2.2);
 });
 
@@ -277,12 +279,29 @@ test("inches component must be 0 <= in < 12", () => {
   assert.ok(!(-1 >= 0 && -1 < 12));
 });
 
-test("negative inches is rejected by validation logic (inches < 0 invalid)", () => {
-  assert.ok(!(-1 >= 0 && -1 < 12));
-  assert.ok(!(12 >= 0 && 12 < 12));
-  // feetInchesToCm is mathematically defined for negatives; the UI validation
-  // layer (inVal >= 0 && inVal < 12) is what rejects out-of-range inches.
-  assert.equal(typeof feetInchesToCm(5, -1), "number");
+test("R1-C3 rejects invalid feet and inches before combining them", () => {
+  for (const [ft, inches] of [[5, -1], [5, 12], [5, 15], [5.5, 1], [-1, 4], [5, null], [null, 4], [5, Infinity]]) {
+    assert.equal(feetInchesToCm(ft, inches), null);
+  }
+  assert.equal(feetInchesToCm(5, 0), 152.4);
+  assert.deepEqual(displayFeetInches(182.8), { ft: 6, inches: 0 });
+  assert.deepEqual(displayFeetInches(182.7), { ft: 5, inches: 11.9 });
+});
+
+test("R1-C3 uses the same canonical imperial measurements in every calculation", () => {
+  const weightKg = 164.4 * 0.45359237;
+  for (const fromLb of [lbToKg, lbToKgExact, lbToKgHydration]) assert.equal(fromLb(164.4), weightKg);
+  for (const toLb of [kgToLb, kgToLbExact, kgToLbHydration]) approx(toLb(weightKg), 164.4, 1e-12);
+  const heightCm = feetInchesToCm(5, 8);
+  assert.equal(heightCm, 172.72);
+  const bmi = calculateBMI(weightKg, heightCm);
+  approx(bmi, 24.99667796, 1e-7);
+  assert.equal(classifyBMI(bmi, true).label, "Healthy Weight");
+  const eer = calculateAdultEER({ weightKg, heightCm, age: 35, sex: "male", palCategory: "active" });
+  approx(eer, 2938.322417, 1e-6);
+  assert.equal(Math.round(eer), 2938);
+  const split = calculateMacros(eer, { protein: 25, carbs: 45, fat: 30 });
+  assert.deepEqual(Object.values(split).map(part => part.grams), [184, 331, 98]);
 });
 
 test("partial imperial height yields null canonical", () => {

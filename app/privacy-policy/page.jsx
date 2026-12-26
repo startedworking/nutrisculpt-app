@@ -1,272 +1,156 @@
 import Link from "next/link";
-import { BRAND } from "@/constants";
+import { LINKS } from "@/constants";
 import { publicMetadata } from "@/lib/public-metadata";
 
 export const metadata = publicMetadata(
   "/privacy-policy",
   "Privacy Notice",
-  "Read NutriSculpt’s draft privacy notice about calculator inputs, Snapshot data, coaching enquiries and privacy requests.",
+  "How NutriSculpt handles coaching enquiries, calculator inputs, Snapshot storage and downloads, and how to contact Ankit Yadav about your information.",
 );
+
+const link = "text-blue-700 underline underline-offset-2 dark:text-blue-300";
+const heading = "mb-3 text-xl font-semibold text-gray-900 dark:text-white";
 
 export default function PrivacyPolicy() {
   return (
-    <article className="mx-auto max-w-3xl px-4 py-10 [overflow-wrap:anywhere]">
+    <article className="mx-auto max-w-3xl px-4 py-10 leading-relaxed text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
       <div className="mb-6">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-blue-600 hover:underline dark:text-blue-400"
-        >
-          <span>&larr;</span> Back to Homepage
-        </Link>
+        <Link href="/" className={link}>← Back to Homepage</Link>
       </div>
-
-      <h1 className="mb-6 text-3xl font-bold text-gray-900 dark:text-white">
-        Privacy Notice
-      </h1>
-
-      <p className="mb-6 text-gray-600 dark:text-gray-400">
-        <strong>Status: Draft &mdash; pending owner review and approval.</strong> This
-        notice describes how NutriSculpt handles information on this website.
-        It will be finalized after the owner confirms the details marked below.
+      <h1 className="mb-6 text-3xl font-bold text-gray-900 dark:text-white">Privacy Notice</h1>
+      <p className="mb-6">
+        I’m Ankit Yadav, an independent fitness professional based in South Mumbai, Maharashtra, India.
+        I run NutriSculpt and handle enquiries and privacy requests. You can reach me at{" "}
+        <a className={link} href={`mailto:${LINKS.email}`}>{LINKS.email}</a>.
       </p>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          1. Information visitors provide
-        </h2>
-        <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li>
-            <strong>Coaching enquiries:</strong> When you submit the &ldquo;Connect to
-            an Expert&rdquo; form, we collect your full name, email address, optional
-            phone number, age group, coaching preference, service category of
-            interest, and your stated fitness goals.
-          </li>
-          <li>
-            <strong>Standalone calculator inputs:</strong> Inputs you enter in
-            standalone calculators (BMI, Calories, Macros, 1RM, Reference
-            Weight, Water Intake, Heart Rate) are held in page state while you
-            use the calculator and are used to generate estimates in your
-            browser. They are not saved to browser storage by the calculator
-            pages and are not transmitted to our servers by the calculator
-            itself.
-          </li>
-          <li>
-            <strong>Transformation Snapshot:</strong> If you complete the
-            Fitness &amp; Health Snapshot, the inputs you provided and the
-            unit selection needed to restore that snapshot are saved in your
-            browser&apos;s <code>sessionStorage</code>. This is used to restore
-            the completed snapshot during the same browser session. It is not
-            transmitted to our servers by the snapshot feature.
-          </li>
-          <li>
-            <strong>Theme preference:</strong> Your light/dark mode choice is
-            stored in <code>localStorage</code> on your device and applied on
-            later visits.
-          </li>
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>When you ask about coaching</h2>
+        <p>
+          You can use the calculators without contacting me. If you send an enquiry, I use the
+          information below to understand what you’re looking for, reply and arrange follow-up.
+        </p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Contact details.</strong> Please give your full name and at least one way to reach you.
+            You can supply an email address, a phone number with its country code, or both.</li>
+          <li><strong>Your interests.</strong> I receive your description of your goals and your service
+            selection, which can be “Not sure”. A goal category may also carry over from the Snapshot.
+            Please leave out diagnoses, medication lists, medical records and other sensitive details.</li>
+          <li><strong>Optional context.</strong> Age group and coaching preference help me tailor my reply.
+            You can add your city for in-person coaching. A time zone helps us discuss convenient times.
+            Your device’s suggested zone is included only if you choose it.</li>
+          <li><strong>How you found me.</strong> You can say how you heard about NutriSculpt.
+            Separately, the site records the entry point for your enquiry, such as a calculator or
+            service page. This helps me understand which pages and referrals lead to enquiries.
+            Neither determines the service you choose.</li>
         </ul>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          2. Purposes of processing
-        </h2>
-        <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li>To respond to coaching enquiries and provide information about
-            our services.</li>
-          <li>To generate fitness-related estimates in your browser.</li>
-          <li>To restore a completed Transformation Snapshot during the same
-            browser session, if you completed it.</li>
-          <li>To remember your theme preference on your device.</li>
-          <li>To operate and understand general website usage (see Analytics
-            below).</li>
-        </ul>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          3. Browser-based calculator processing
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          Standalone calculators (BMI, Calories, Macros, 1RM, Reference
-          Weight, Water Intake, Heart Rate) and the Fitness &amp; Health
-          Snapshot perform calculations in your browser using the information
-          you enter. Standalone calculator inputs are held in page state while
-          you use the page. No personal measurement data is transmitted to our
-          servers by these calculator features unless you choose to submit the
-          separate coaching enquiry form or use a sharing action that sends
-          content to a service you select.
+        <p>
+          The form asks for permission to review and respond. The server checks your answer before
+          saving an enquiry. It records the submission time and a reference number. I may add a status,
+          private notes, contact and follow-up dates, and a consultation date and time.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          4. Transformation session storage
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          If you complete the Fitness &amp; Health Snapshot, the inputs you
-          provided and the selected unit system are saved to your browser&apos;s
-          <code>sessionStorage</code> so the completed snapshot can be restored
-          during the same browser session. This stored data is cleared when you
-          use &ldquo;Adjust Inputs&rdquo;, when invalid or incompatible stored
-          data is detected, or when the browser session ends. It is not sent to
-          our servers by the snapshot feature.
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>Enquiries for someone under 18</h2>
+        <p>
+          A parent or lawful guardian must manage the enquiry and use their own name and contact
+          details. Please choose “Under 18” for the young person and leave out their name, direct
+          contact details and health information. Age group is optional. When “Under 18” is selected,
+          the form requires an adult’s declaration. This check cannot verify age or guardianship.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          5. Theme preference storage
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          Your light/dark mode selection is stored in your browser&apos;s
-          <code>localStorage</code> and applied on later visits from the same
-          browser/device. It is not transmitted to our servers by the theme
-          feature.
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>What stays in your browser</h2>
+        <p>
+          The seven calculators and Fitness &amp; Health Snapshot calculate results on your device.
+          The standalone calculators keep your answers in the open page. The site does not attach
+          your Snapshot or calculator results to a coaching enquiry. Anything you type into the
+          enquiry yourself will be sent when you submit it.
+        </p>
+        <p>
+          To reopen a completed Snapshot in the same tab, the site uses browser session storage for
+          the time saved, units, age, sex, measurements, goal, activity categories, strength frequency
+          and general health considerations. Detailed activity minutes, resting pulse, life-stage and
+          fluid-restriction answers are excluded. Use <strong>Adjust Inputs</strong> to remove the saved
+          copy or <strong>Start Over</strong> to clear the assessment. Browsers can restore tabs, so
+          clear the assessment before leaving a shared device.
+        </p>
+        <p>
+          Your light or dark theme uses local storage across visits. You can clear site data in your
+          browser. Navigation links may include the page you came from, a goal category or a service
+          choice. These can appear in browser history and technical logs.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          6. Hosting and service providers
-        </h2>
-        <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li><strong>Hosting:</strong> Vercel (application hosting and deployment).</li>
-          <li><strong>Database (enquiries):</strong> Neon PostgreSQL (enquiry records and related anti-spam/idempotency records).</li>
-          <li><strong>Analytics:</strong> Vercel Web Analytics (when enabled by the deployed site configuration).</li>
-          <li><strong>Fonts:</strong> Google Fonts delivered through Next.js font optimization (<code>fonts.gstatic.com</code> font assets may be requested by the browser).</li>
-          <li><strong>Icons:</strong> Font Awesome icon packages bundled into the application build (not loaded from a Font Awesome CDN at runtime by the current code).</li>
-          <li><strong>Optional enquiry forwarding:</strong> Google Apps Script webhook forwarding may be used only when the required server-side configuration is present. The Neon database remains the source of truth for enquiry records shown in the admin dashboard.</li>
-        </ul>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          <strong>Owner action required:</strong> Confirm which providers are
-          active for the production deployment, whether enquiry forwarding is
-          enabled, and what agreements/terms apply to each provider.
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>Images, PDFs and sharing</h2>
+        <p>
+          You choose whether to create a calculator image or a Snapshot image or PDF. Files are
+          prepared in your browser. Review each selection before downloading or sharing. Results can
+          reveal personal information even without your name. Your device, the app you choose and
+          recipients may keep copies. Clearing the calculator or deleting an enquiry cannot recall them.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          7. Sharing functionality and external platforms
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          When you use &ldquo;Share Result&rdquo;, the site generates a result
-          image on your device. Depending on the option you choose, the site
-          may download the image, copy a summary link/text to your clipboard,
-          open a sharing URL for a platform you selected (such as Pinterest,
-          Facebook, WhatsApp, Instagram, or Snapchat), or use your device&apos;s
-          native share dialog where available. The shared content can include
-          the result summary and a link to the calculator page, and may reveal
-          personal or fitness-related information you entered. We do not
-          control how third-party platforms handle information you choose to
-          share with them.
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>Who handles your information</h2>
+        <p>
+          The website host processes requests to deliver and protect the site. Enquiries are held
+          in a PostgreSQL database provided by Neon. I use a sign-in protected workspace with
+          time-limited sessions to manage them. Hosting and database providers may process information
+          for operations, security and backups. Processing may take place outside your country.
+        </p>
+        <p>
+          If we communicate by email, phone or WhatsApp, the relevant providers handle contact details
+          and communications under their own terms. My contact email uses Gmail. Links to social
+          platforms and other websites take you to services with their own privacy practices.
+          This site carries no advertising. Optional web analytics and automatic forwarding
+          of enquiries to other systems are off.
+        </p>
+        <p>
+          Technical logs may include IP addresses, requested URLs, browser information, times and errors.
+          To limit abuse and duplicate submissions, the site uses a hidden spam check, temporary
+          request limits where available, retry identifiers and coded fingerprints of submissions.
+          The retry check lasts 24 hours and the rapid duplicate check lasts 10 minutes. Older
+          identifiers and fingerprints are cleaned up in batches on later submissions and can remain longer.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          8. Analytics
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          The site includes Vercel Web Analytics in the application layout. The
-          current implementation excludes admin routes from analytics events and
-          removes query parameters from <code>/expert-connect</code> page/event
-          URLs before sending. Analytics behavior also depends on deployment and
-          provider configuration. Standard technical data handled by analytics
-          or hosting providers may include information such as page URL/path,
-          referrer, device/browser information, and IP address. The exact data
-          processed by the provider should be confirmed against the provider&apos;s
-          official documentation and account settings.
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>How long I keep enquiries</h2>
+        <p>
+          I manually review inactive enquiries and move them to Trash three calendar months after
+          our last meaningful contact. If we never followed up, I count from your submission.
+          An enquiry can be restored during its 30 days in Trash. After that period I manually
+          delete it permanently from the enquiry database, unless the law requires me to keep it.
+        </p>
+        <p>
+          Deletion from the workspace does not erase messages, technical logs or provider backups.
+          These have separate retention periods and may persist until their own deletion or expiry.
         </p>
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          9. Security safeguards
-        </h2>
-        <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5">
-          <li>HTTPS is expected in deployed hosting environments.</li>
-          <li>Enquiry submissions use client-generated idempotency keys and
-            server-side idempotency checks.</li>
-          <li>The enquiry form includes a hidden honeypot field.</li>
-          <li>Referral/source values and goal/category values are validated
-            against allowlists.</li>
-          <li>Safe-return navigation uses an allowlist to reduce open-redirect
-            risk.</li>
-          <li>Duplicate enquiry detection uses HMAC-based fingerprints of
-            normalized contact data; raw contact details are not stored in the
-            fingerprint table.</li>
-          <li>Admin access uses server-side authentication controls.</li>
-        </ul>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          10. Data retention and deletion
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          <strong>Owner action required:</strong> Define and document retention
-          periods and deletion handling for:
+      <section className="mb-8 space-y-3">
+        <h2 className={heading}>Your choices and privacy requests</h2>
+        <p>
+          Email <a className={link} href={`mailto:${LINKS.email}`}>{LINKS.email}</a> to ask for
+          access, correction or deletion, withdraw permission for follow-up or raise a concern.
+          Include the contact method you used and the approximate date. Please don’t send identity
+          documents or medical records with your request.
         </p>
-        <ul className="space-y-2 text-gray-700 dark:text-gray-300 list-disc pl-5 mt-2">
-          <li>Enquiry records stored in Neon PostgreSQL.</li>
-          <li>Closed enquiries, Trash handling, and permanent deletion.</li>
-          <li>Anti-spam/idempotency records (the code applies time windows for
-            duplicate/idempotency checks; retention/cleanup policy should be
-            confirmed).</li>
-          <li>Analytics data held by the analytics provider.</li>
-          <li>Hosting logs, backups, and any externally forwarded enquiry data.</li>
-        </ul>
-        <p className="mt-2 text-gray-700 dark:text-gray-300">
-          Visitors may request access, correction, or deletion by contacting the
-          business using the published privacy contact channel. Requests should
-          be handled according to the owner-approved process. Deleting an
-          enquiry from the primary database does not automatically remove data
-          from backups, logs, analytics systems, or external systems that may
-          have already received it.
+        <p>
+          I may need to confirm your identity or authority before sharing or changing anything.
+          I’ll explain what I can do and any limits on deletion. If you withdraw permission,
+          I may no longer be able to respond to the coaching enquiry.
         </p>
       </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          11. Contact and privacy requests
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          <strong>Owner action required:</strong> Provide a verified privacy
-          contact channel (e.g., <code>privacy@nutrisculpt.com</code> or a
-          contact form link).
-        </p>
-        <p className="mt-2 text-gray-700 dark:text-gray-300">
-          You may request access to, correction of, or deletion of your
-          personal data. We will respond within a reasonable timeframe.
-        </p>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          12. Business identity and jurisdiction
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          <strong>Owner action required:</strong> Confirm legal business name,
-          registered address, company number, and applicable jurisdiction for
-          data protection purposes.
-        </p>
-      </section>
-
-      <section className="mb-8">
-        <h2 className="mb-3 text-xl font-semibold text-gray-900 dark:text-white">
-          13. Changes to this notice
-        </h2>
-        <p className="text-gray-700 dark:text-gray-300">
-          We may update this notice. The &ldquo;Last updated&rdquo; date below will reflect
-          the most recent revision. Material changes will be highlighted on the
-          homepage.
-        </p>
-      </section>
-
-      <p className="text-sm text-gray-600 dark:text-gray-300">
-        Last updated: <time dateTime="2026-11-25">25 November 2026</time>
-        (draft)
+      <p className="mb-6">
+        <Link href="/terms" className={link}>Terms of Use</Link> ·{" "}
+        <Link href="/disclaimer" className={link}>Health &amp; Fitness Disclaimer</Link>
       </p>
+      <p className="text-sm">Last updated <time dateTime="2026-12-25">25 December 2026</time></p>
     </article>
   );
 }

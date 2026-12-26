@@ -361,6 +361,7 @@ test("one repetition and an entered max remain available on screen but neutral-o
   await closeCalculatorShare(strength);
 
   await page.goto("/heart-rate");
+  await page.getByLabel("Age", { exact: true }).fill("40");
   await page.getByLabel("Use known max heart rate").check();
   await page.getByLabel("Known Max Heart Rate (bpm)").fill("195");
   await page.getByLabel(/Resting Heart Rate \(bpm\)/).fill("63");
@@ -370,41 +371,151 @@ test("one repetition and an entered max remain available on screen but neutral-o
   expect(await renderedCalculatorText(heart)).not.toMatch(/195|63|reserve/i);
 });
 
-test("exercise hydration shares short recovery only after opt-in and preserves a true zero deficit", async ({ page, isMobile }) => {
-  await page.goto("/water-intake");
-  await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
-  await page.getByLabel("Pre-exercise weight (kg)").fill("75");
-  await page.getByLabel("Post-exercise weight (kg)").fill("74");
-  await page.getByLabel("Exercise duration (minutes)").fill("60");
-  await page.getByLabel("Fluid consumed during exercise (mL)").fill("500");
-  await page.getByLabel("Urine passed during exercise (mL)").fill("0");
-
+test("daily water sharing ignores a legacy workout link and invalidates pending neutral images", async ({ page }) => {
+  await recordNativeShare(page);
+  await page.goto("/water-intake?mode=exercise#recovery");
+  await page.getByLabel("I am 19 years of age or older.").check();
+  await page.getByRole("radio", { name: "Neither" }).check();
+  const weight = page.getByLabel("Body weight (kg)");
+  await weight.fill("75");
+  // With no sex selected, the survey comparison is visible but private.
+  await expect(page.getByText("Approximately 2.7 L/day", { exact: true })).toBeVisible();
+  const checkNeutral = async (dialog: Locator) => {
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(calculatorImage(dialog)).toHaveAttribute("alt", /Daily Water Reference/);
+    expect(await renderedCalculatorText(dialog)).not.toMatch(/workout|2\.7|2\.6|1\.25|67\.5|84\.38|101\.25|\b75\b|\b74\b|500|\b60\b|sweat|deficit|short recovery|moderate|1\.33%|fl oz/i);
+  };
   let dialog = await openCalculatorShare(page);
-  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Remaining estimated fluid deficit: 1 L/);
-  await expect(dialog.getByRole("checkbox", { name: /short-window/ })).toHaveCount(0);
-  expect(await renderedCalculatorText(dialog)).not.toMatch(/1\.25|\b75\b|\b74\b|500|\b60\b|Sweat/i);
+  await checkNeutral(dialog);
   await closeCalculatorShare(dialog);
-
-  await page.locator('input[name="recoveryWindow"][value="short"]').check();
-  await expect(page.getByRole("heading", { name: /Conditional Rapid-Rehydration Reference/ })).toBeVisible();
+  await weight.fill("0");
   dialog = await openCalculatorShare(page);
-  await selectCalculatorResults(dialog);
-  const recovery = dialog.getByRole("checkbox", { name: /short-window/ });
-  await expect(recovery).not.toBeChecked();
-  expect(await renderedCalculatorText(dialog)).not.toContain("1.25");
-  await recovery.check();
-  await expect.poll(() => renderedCalculatorText(dialog)).toMatch(/Short recovery only[\s\S]*1\.25–1\.5 L/);
-  const path = !isMobile && process.env.NUTRISCULPT_STAGE4B_EVIDENCE === "1"
-    ? "test-results/stage-4b/exercise-hydration-result.png" : undefined;
-  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png", path);
+  await checkNeutral(dialog);
+  const previous = await calculatorImage(dialog).getAttribute("src");
+  await page.evaluate(() => { window.calculatorCanvasEvidence.pauseNext = true; });
+  await updateBackgroundInput(weight, "74");
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.delayed.length)).toBe(1);
+  await expect(calculatorImage(dialog)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Download image" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Share image" })).toHaveCount(0);
+
+  // The decimal error must invalidate even a pending neutral export.
+  await updateBackgroundInput(weight, "7.5");
+  await checkNeutral(dialog);
+  const current = await calculatorImage(dialog).getAttribute("src");
+  expect(current).not.toBe(previous);
+  await page.evaluate(() => { window.calculatorCanvasEvidence.delayed.shift()!(); });
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.completedDelays)).toBe(1);
+  await expect(calculatorImage(dialog)).toHaveAttribute("src", current!);
+  expect(await page.evaluate(old => window.calculatorCanvasEvidence.revoked.includes(old!), previous)).toBe(true);
+  const digest = await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
+  await dialog.getByRole("button", { name: "Share image" }).click();
+  await expect.poll(() => page.evaluate(() => window.calculatorNativeEvidence)).toEqual([
+    { digest, name: "nutrisculpt-water-intake.png", type: "image/png", active: true, keys: ["files"] },
+  ]);
   await closeCalculatorShare(dialog);
+  await expect(page.locator("[data-result-value], [data-chart=water]")).toHaveCount(0);
+  await checkNeutral(await openCalculatorShare(page));
+});
 
-  await page.getByLabel("Post-exercise weight (kg)").fill("75");
-  dialog = await openCalculatorShare(page);
-  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Remaining estimated fluid deficit: 0 L/);
-  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-  expect(await renderedCalculatorText(dialog)).not.toMatch(/Short recovery only|Sweat/);
-  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
+test("R1-C2 heart-rate images identify each prediction without disclosing private inputs", async ({ page }) => {
+  await page.goto("/heart-rate");
+  await page.getByLabel("Age", { exact: true }).fill("32");
+  await page.locator('input[name="sex"][value="female"]').check();
+  await page.getByLabel(/Resting Heart Rate \(bpm\)/).fill("60");
+  for (const [method, name, bpm] of [["tanaka", "Tanaka", "186"], ["standard", "Traditional", "188"], ["gulati", "Gulati", "178"]]) {
+    await page.locator("#prediction-method").selectOption(method);
+    const dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).not.toBeChecked();
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", new RegExp("Predicted maximum heart rate: " + bpm + " bpm.*" + name));
+    await dialog.getByRole("checkbox", { name: "Include percentage-of-maximum zones" }).check();
+    await expect(preview).toHaveAttribute("alt", /Moderate/);
+    const drawn = await renderedCalculatorText(dialog);
+    expect(drawn).toContain(name);
+    expect(drawn).not.toMatch(/resting|HRR|reserve|female|32 years|60 bpm/i);
+    if (method === "tanaka") {
+      await expect(preview).toHaveAttribute("alt", /121–139 bpm.*141–178 bpm/);
+      await downloadCalculatorPreview(page, dialog, "nutrisculpt-heart-rate.png");
+    }
+    await closeCalculatorShare(dialog);
+  }
+});
+
+test("R1-C2 revokes a pending personal energy preview when the measurements become invalid", async ({ page }) => {
+  await page.goto("/calories");
+  await page.getByLabel("Age", { exact: true }).fill("65");
+  await page.getByLabel("Weight (kg)").fill("45");
+  const height = page.getByLabel("Height(cm)");
+  await height.fill("150");
+  await page.locator('input[name="gender"][value="female"]').check();
+  await page.locator("#nutrition-stage").selectOption("neither");
+  await page.locator("#calories-activity").selectOption("inactive");
+  const dialog = await openCalculatorShare(page);
+  const consent = dialog.getByRole("radio", { name: "Include my results" });
+  await expect(calculatorImage(dialog)).toBeVisible();
+  await page.evaluate(() => { window.calculatorCanvasEvidence.pauseNext = true; });
+  await consent.check();
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.delayed.length)).toBe(1);
+  await updateBackgroundInput(height, "1.6");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(calculatorImage(dialog)).toBeVisible();
+  const neutral = await calculatorImage(dialog).getAttribute("src");
+  await page.evaluate(() => { window.calculatorCanvasEvidence.delayed.shift()!(); });
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.completedDelays)).toBe(1);
+  await expect(calculatorImage(dialog)).toHaveAttribute("src", neutral!);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/1514|902|1014/);
+  await updateBackgroundInput(height, "150");
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Maintenance EER: 1514 kcal\/day/);
+});
+
+test("daily water invalidation revokes consent and ignores a pending personal PNG", async ({ page }) => {
+  await recordNativeShare(page);
+  await page.goto("/water-intake");
+  await page.getByLabel("I am 19 years of age or older.").check();
+  await page.getByRole("radio", { name: /^male$/i }).check();
+  const weight = page.getByLabel("Body weight (kg)");
+  await weight.fill("70");
+  await expect(page.getByText(/observed total water intake in an Australian adult survey/)).toBeVisible();
+  const dialog = await openCalculatorShare(page);
+  const personal = await selectCalculatorResults(dialog);
+  await expect(personal).toHaveAttribute("alt", /3\.7 L\/day/);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/2\.5|35\.5|\b70\b|male|survey/i);
+  const oldUrl = await personal.getAttribute("src");
+  const consent = dialog.getByRole("radio", { name: "Include my results" });
+  await updateBackgroundInput(weight, "-1");
+  await expect(consent).not.toBeChecked();
+  await expect(consent).toBeDisabled();
+  await expect(calculatorImage(dialog)).toBeVisible();
+  expect(await page.evaluate(old => window.calculatorCanvasEvidence.revoked.includes(old!), oldUrl)).toBe(true);
+  await updateBackgroundInput(weight, "70");
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(calculatorImage(dialog)).toBeVisible();
+
+  await page.evaluate(() => { window.calculatorCanvasEvidence.pauseNext = true; });
+  await consent.check();
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.delayed.length)).toBe(1);
+  await expect(calculatorImage(dialog)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Download image" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Share image" })).toHaveCount(0);
+  await updateBackgroundInput(weight, "7.5");
+  await expect(consent).toBeDisabled();
+  await expect(consent).not.toBeChecked();
+  const neutral = await calculatorImage(dialog).getAttribute("src");
+  const count = await page.evaluate(() => Object.keys(window.calculatorCanvasEvidence.images).length);
+  await page.evaluate(() => { window.calculatorCanvasEvidence.delayed.shift()!(); });
+  await expect.poll(() => page.evaluate(() => window.calculatorCanvasEvidence.completedDelays)).toBe(1);
+  await expect(calculatorImage(dialog)).toHaveAttribute("src", neutral!);
+  expect(await page.evaluate(() => Object.keys(window.calculatorCanvasEvidence.images).length)).toBe(count);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/2\.485|2\.5|7\.5|70|3\.7|L\/day/);
+  const digest = await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
+  await dialog.getByRole("button", { name: "Share image" }).click();
+  await expect.poll(() => page.evaluate(() => window.calculatorNativeEvidence.map(item => item.digest))).toEqual([digest]);
 });
 
 test("life-stage water exports show only the total-water reference and respect medical restrictions", async ({ page }) => {

@@ -17,27 +17,9 @@ import {
   calculateBMI,
   classifyBMI,
   bmiHealthyRange,
-  parseFiniteNumber,
 } from "@/lib/calculators";
 
-// Utility functions
-const round = (value, digits = 1) => {
-  const p = Math.pow(10, digits);
-  return Math.round(value * p) / p;
-};
-
-// Conversion utilities
-const conversions = {
-  kgToLb: (kg) => round(kg * 2.20462, 1),
-  lbToKg: (lb) => round(lb / 2.20462, 1),
-  cmToFtIn: (cm) => {
-    const totalInches = cm / 2.54;
-    const ft = Math.floor(totalInches / 12);
-    const inches = round(totalInches % 12, 1);
-    return { ft, in: inches };
-  },
-  ftInToCm: (ft, inches) => round((ft * 12 + inches) * 2.54, 1),
-};
+import { displayMeasurement, useBodyMeasurements } from "@/components/atoms/AdultEnergyInputs";
 
 export default function BmiCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
@@ -45,49 +27,7 @@ export default function BmiCalculator() {
   // Age is not part of the BMI formula; adult eligibility is confirmed via
   // an explicit checkbox rather than a numerical age field.
   const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
-  const [weight, setWeight] = useState({ kg: null, lb: null });
-  const [height, setHeight] = useState({ cm: null, ft: null, in: null });
-
-  // Weight handlers — convert only finite values; blank clears the pair.
-  const handleWeightChange = (value, unit) => {
-    const parsed = parseFiniteNumber(value);
-    if (parsed == null) {
-      setWeight({ kg: null, lb: null });
-      return;
-    }
-    if (unit === "kg") {
-      setWeight({ kg: parsed, lb: conversions.kgToLb(parsed) });
-    } else {
-      setWeight({ kg: conversions.lbToKg(parsed), lb: parsed });
-    }
-  };
-
-  // Height handlers — convert only finite values; partial ft/in stays blank.
-  const handleHeightChange = (value, unit) => {
-    const parsed = parseFiniteNumber(value);
-    if (parsed == null) {
-      setHeight({ cm: null, ft: null, in: null });
-      return;
-    }
-    if (unit === "cm") {
-      const ftIn = conversions.cmToFtIn(parsed);
-      setHeight({ cm: parsed, ft: ftIn.ft, in: ftIn.in });
-    } else if (unit === "ft") {
-      if (height.in == null) {
-        setHeight({ cm: null, ft: parsed, in: null });
-        return;
-      }
-      const cm = conversions.ftInToCm(parsed, height.in);
-      setHeight({ cm, ft: parsed, in: height.in });
-    } else if (unit === "in") {
-      if (height.ft == null) {
-        setHeight({ cm: null, ft: null, in: parsed });
-        return;
-      }
-      const cm = conversions.ftInToCm(height.ft, parsed);
-      setHeight({ cm, ft: height.ft, in: parsed });
-    }
-  };
+  const { weight, height, changeWeight: handleWeightChange, changeHeight: handleHeightChange } = useBodyMeasurements();
 
   // Calculate BMI only when both measurements are valid.
   const bmi = useMemo(() => {
@@ -113,8 +53,6 @@ export default function BmiCalculator() {
   const referenceRange = healthyRange ? `${healthyRange.min[weightUnit]}–${healthyRange.max[weightUnit]}` : null;
 
   const imageResult = useMemo(() => bmiImageResult(bmi, isAdult), [bmi, isAdult]);
-
-  const displayValue = (v) => (v == null ? "" : v);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
@@ -143,7 +81,7 @@ export default function BmiCalculator() {
             <>
               <InputField
                 label="Weight (kg)"
-                value={displayValue(weight.kg)}
+                value={displayMeasurement(weight, "kg")}
                 onChange={(value) => handleWeightChange(value, "kg")}
                 type="number"
                 placeholder="70"
@@ -151,7 +89,7 @@ export default function BmiCalculator() {
               />
               <InputField
                 label="Height (cm)"
-                value={displayValue(height.cm)}
+                value={displayMeasurement(height, "cm")}
                 onChange={(value) => handleHeightChange(value, "cm")}
                 type="number"
                 placeholder="170"
@@ -162,7 +100,7 @@ export default function BmiCalculator() {
             <>
               <InputField
                 label="Weight (lb)"
-                value={displayValue(weight.lb)}
+                value={displayMeasurement(weight, "lb")}
                 onChange={(value) => handleWeightChange(value, "lb")}
                 type="number"
                 placeholder="154"
@@ -175,7 +113,9 @@ export default function BmiCalculator() {
                 <div className="grid grid-cols-2 gap-3">
                   <InputField
                     label="Feet"
-                    value={displayValue(height.ft)}
+                    value={height.ft ?? ""}
+                    step="1"
+                    validationMessage={height.ft != null && !Number.isInteger(height.ft) ? "Enter whole feet." : ""}
                     onChange={(value) => handleHeightChange(value, "ft")}
                     type="number"
                     placeholder="Feet"
@@ -183,12 +123,12 @@ export default function BmiCalculator() {
                   />
                   <InputField
                     label="Inches"
-                    value={displayValue(height.in)}
+                    value={height.in ?? ""}
+                    validationMessage={height.in >= 12 ? "Enter inches from 0 to less than 12." : ""}
                     onChange={(value) => handleHeightChange(value, "in")}
                     type="number"
                     placeholder="Inches"
                     min="0"
-                    max="11"
                   />
                 </div>
               </fieldset>
@@ -278,16 +218,9 @@ export default function BmiCalculator() {
                   }
                   whyItMatters={
                     <>
-                      Maintaining a BMI within the{" "}
-                      <span className="font-semibold">
-                        18.5 to under 25
-                      </span>{" "}
-                      range is associated with lower risk of chronic diseases
-                      such as heart disease, type 2 diabetes, and certain
-                      cancers. Your healthy weight range for your height is{" "}
-                      <span className="font-semibold">
-                        {referenceRange} {unitLabel}
-                      </span>.
+                  The CDC adult healthy weight category covers BMI 18.5 to under 25.
+                  The displayed endpoints are rounded. Your measurements determine
+                  the category before rounding. This population reference cannot set a personal weight goal.
                     </>
                   }
                   limitations={

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bmiHealthyRangeKg, calculateHrrRanges, calculateMacros, calculatePercentMaxRanges, classifyBMI, estimateOneRM,
-  kgToLb, literToFlOzHydration, validateCustomExerciseName,
+  dailyWaterDisplay, kgToLb, literToFlOzHydration, validateCustomExerciseName,
 } from "../lib/calculators.mjs";
 import { bmiGaugeAngle, formatAdultBmi, speakBmi } from "../lib/bmi-display.mjs";
 import {
@@ -55,13 +55,14 @@ test("all default and ineligible image models only contain calculator context", 
 });
 
 test("calorie estimates grant only the requested supporting display fields", () => {
-  const input = { estimate: 2706, maintenance: 2956, resting: 1643, eligible: true, age: 25, height: 170, weight: 70, activity: "active" };
+  const input = { maintenance: 2956, resting: 1643, eligible: true, age: 25, height: 170, weight: 70, activity: "active" };
   const result = calorieImageResult(input);
   const lead = calculatorImageModel("calories", result, "results", false);
-  assert.equal(lead.primary[0].value, "2706");
+  assert.equal(lead.primary[0].value, "2956");
   assert.deepEqual(lead.supporting, []);
   const optional = calculatorImageModel("calories", result, "results", true);
-  assert.deepEqual(optional.supporting.map(({ value }) => value), ["2956", "1643"]);
+  assert.deepEqual(optional.supporting.map(({ value }) => value), ["1643"]);
+  assert.equal(calorieImageResult({ ...input, estimate: 2706 }), null);
   assert.doesNotMatch(JSON.stringify(optional), /"age"|"height"|"weight"|"activity"/);
   assert.equal(calorieImageResult({ ...input, eligible: false }), null);
 });
@@ -148,57 +149,80 @@ test("reference weight describes rounded weight endpoints and the exact exclusiv
   assert.equal(referenceWeightImageResult(117.9, 159.3, "imperial", false), null);
 });
 
-test("water modes retain daily total and true zero and restrict recovery support to the supplied short-window range", () => {
-  assert.equal(dailyWaterImageResult("2.485", "metric").primary[0].value, "2.485");
-  assert.equal(dailyWaterImageResult("84.0", "imperial").primary[0].unit, "US fl oz/day");
+test("R1-C2: macro images do not endorse or export an incomplete split", () => {
+  const protein = { percentage: 20, grams: 100 };
+  const carbs = { percentage: 45, grams: 225 };
+  const fat = { percentage: 35, grams: 78 };
+  assert.equal(macroImageResult(protein, carbs, { percentage: 25, grams: 56 }), null);
+  assert.equal(macroImageResult(protein, carbs, { ...fat, grams: Infinity }), null);
+  assert.match(macroImageResult(protein, carbs, fat).note, /illustrative/);
+  const example = calculateMacros(2000, { protein: 25, carbs: 5, fat: 70 });
+  assert.match(macroImageResult(example.protein, example.carbs, example.fat).note, /outside/);
+});
+
+test("daily total water retains population context while personal exercise images are withheld", () => {
+  for (const [system, amount, unit] of [["metric", "3.7", "L/day"], ["imperial", "125.1", "US fl oz/day"]]) {
+    const display = dailyWaterDisplay(3.7, system);
+    const result = dailyWaterImageResult(display.value, system, "population");
+    assert.equal(result.primary[0].value, amount);
+    assert.equal(result.primary[0].unit, unit);
+    assert.equal(result.primary[0].label, "Total water reference");
+    assert.equal(result.visual.volume, system === "metric" ? 3.7 : literToFlOzHydration(3.7));
+    assert.match(result.note, /population Adequate Intake includes food and beverages/);
+    assert.doesNotMatch(JSON.stringify(result), /2\.485|2485|\b70\b|pregnan|lactation/i);
+  }
   assert.equal(dailyWaterImageResult(undefined, "metric"), null);
-  assert.equal(exerciseWaterImageResult(undefined, "metric"), null);
-  const zero = exerciseWaterImageResult("0.0", "imperial", { min: "1.25", max: "1.5" });
-  assert.equal(zero.primary[0].value, "0.0");
-  assert.equal(zero.optional, null);
-  assert.equal(exerciseWaterImageResult("1", "metric", null).optional, null);
-  const short = exerciseWaterImageResult("1", "metric", { min: "1.25", max: "1.5" });
-  assert.deepEqual(calculatorImageModel("exercise-hydration", short, "results", false).supporting, []);
-  assert.match(describeCalculatorImage(calculatorImageModel("exercise-hydration", short, "results", true)), /1\.25–1\.5 L/);
+  assert.equal(dailyWaterImageResult("2.485", "invalid"), null);
+  assert.equal(dailyWaterImageResult("2.5", "metric", "weight"), null);
+  assert.equal(dailyWaterImageResult("2.5", "metric", "population"), null);
+  assert.equal(dailyWaterImageResult("3.7", "metric", "weight"), null);
+  assert.match(dailyWaterImageResult("3.7", "metric", "population").note, /National Academies/);
+  for (const deficit of [undefined, "0.0", "1", "67.5", "-1", Infinity]) {
+    assert.equal(exerciseWaterImageResult(deficit, "metric", { min: "84.38", max: "101.25" }), null);
+  }
 });
 
 test("heart-rate share policy excludes entered max, resting pulse and reserve ranges", () => {
   const ranges = { moderate: { min: 117, max: 135 }, vigorous: { min: 137, max: 173 }, resting: 63, hrr: { min: 108, max: 131 } };
-  assert.equal(heartRateImageResult(180, ranges, true), null);
-  const model = calculatorImageModel("heart-rate", heartRateImageResult(180, ranges, false), "results", true);
+  assert.equal(heartRateImageResult(180, ranges, true, "tanaka"), null);
+  const model = calculatorImageModel("heart-rate", heartRateImageResult(180, ranges, false, "tanaka"), "results", true);
+  assert.match(model.note, /Tanaka/);
+  assert.equal(heartRateImageResult(180, ranges, false, "unknown"), null);
+  assert.equal(heartRateImageResult(185.6, ranges, false, "tanaka"), null);
   assert.deepEqual(model.supporting.map(({ value }) => value), ["117–135", "137–173"]);
   assert.match(describeCalculatorImage(model), /Predicted maximum heart rate: 180 bpm/);
   assert.doesNotMatch(JSON.stringify(model), /108|131|Resting heart rate|Karvonen|Heart Rate Reserve/);
 });
 
-test("energy bars use unrounded values on a common zero scale and combine equal maintenance", () => {
+test("energy bars use raw values, a common zero scale and no goal-adjusted series", () => {
   const energy = { resting: 1642.5, maintenance: 2956.14 };
-  for (const adjustment of [-250, 0, 250]) {
-    const value = energy.maintenance + adjustment;
-    const comparison = energyComparison({ ...energy, estimate: value });
-    assert.deepEqual(comparison.axis.ticks, [0, 1000, 2000, 3000, 4000]);
-    assert.equal(comparison.entries.at(-1).value, value);
-    assert.equal(comparison.entries[0].value, energy.resting);
-    assert.equal(comparison.entries.some(({ id }) => id === "maintenance"), adjustment !== 0);
+  const comparison = energyComparison(energy);
+  assert.deepEqual(comparison.axis.ticks, [0, 1000, 2000, 3000, 4000]);
+  assert.deepEqual(comparison.entries.map(({ id, value }) => [id, value]),
+    [["resting", energy.resting], ["maintenance", energy.maintenance]]);
+  for (const adjustment of [-250, 250]) {
+    assert.equal(energyComparison({ ...energy, estimate: energy.maintenance + adjustment }), null);
   }
   assert.equal(energyComparison({ estimate: 1900 }), null);
-  assert.ok(energyComparison({ estimate: 5800, resting: 2895 }).axis.end >= 5800);
+  assert.ok(energyComparison({ maintenance: 5800, resting: 2895 }).axis.end >= 5800);
 });
 
-test("withheld calorie figures cannot change any portion of the export model", () => {
-  const def = { estimate: 2706.19, eligible: true };
-  const result = (maintenance, resting) => calorieImageResult({ ...def, maintenance, resting });
-  const deficit = result(2956.19, 1642.51);
-  const surplus = result(2456.19, 1791.37);
-  const primary = calculatorImageModel("calories", deficit, "results", false);
-  assert.deepEqual(primary, calculatorImageModel("calories", surplus, "results", false));
+test("withheld resting energy cannot change the primary image or expose raw figures", () => {
+  const result = (resting) => calorieImageResult({ maintenance: 2956.19, resting, eligible: true });
+  const primary = calculatorImageModel("calories", result(1642.51), "results", false);
+  for (const resting of [1791.37, null]) {
+    assert.deepEqual(primary, calculatorImageModel("calories", result(resting), "results", false));
+  }
   assert.equal(primary.visual, undefined);
-  const detailed = calculatorImageModel("calories", deficit, "results", true);
-  assert.deepEqual(detailed.visual.entries.map(({ value }) => value), [1643, 2956, 2706]);
+  const detailed = calculatorImageModel("calories", result(1642.51), "results", true);
+  assert.deepEqual(detailed.visual.entries.map(({ value }) => value), [1643, 2956]);
   assert.doesNotMatch(JSON.stringify(detailed), /2956\.19|1642\.51|2706\.19/);
-  const maintenance = result(def.estimate, 1642.51);
-  assert.doesNotMatch(describeCalculatorImage(calculatorImageModel("calories", maintenance, "results", false)), /maintenance EER/);
-  assert.match(describeCalculatorImage(calculatorImageModel("calories", maintenance, "results", true)), /equals maintenance EER/);
+  assert.match(describeCalculatorImage(primary), /Maintenance EER/);
+  assert.doesNotMatch(describeCalculatorImage(primary), /Resting|1643/);
+  for (const value of [NaN, Infinity, -45, -236, 0]) {
+    assert.equal(calorieImageResult({ maintenance: value, eligible: true }), null);
+    assert.equal(energyComparison({ maintenance: value, resting: 1100 }), null);
+  }
 });
 
 test("macro geometry follows decimal energy shares independently of gram and energy text", () => {
@@ -256,11 +280,16 @@ test("water vessels use labelled volume scales, expand for large valid results, 
   assert.equal(waterVessel(0, "L", false).volume, 0);
   assert.equal(waterVessel(null, "L", false), null);
   assert.equal(waterVessel(-1, "L", false), null);
-  const result = exerciseWaterImageResult("1.01", "metric", { min: "1.26", max: "1.52" });
-  const basic = calculatorImageModel("exercise-hydration", result, "results", false);
-  const recovery = calculatorImageModel("exercise-hydration", result, "results", true);
-  assert.deepEqual(basic.visual, recovery.visual);
-  assert.doesNotMatch(JSON.stringify(basic), /1\.26|1\.52|Short recovery/);
+  // Even an old eligible-looking payload cannot recreate the removed workout image.
+  const stale = {
+    primary: [{ label: "Remaining deficit", value: "67.5", unit: "L" }],
+    optional: { rows: [{ label: "Short recovery", value: "84.38–101.25", unit: "L" }] },
+    visual: waterVessel(67.5, "L", false),
+  };
+  for (const include of [true, false]) {
+    assert.throws(() => calculatorImageModel("exercise-hydration", stale, "results", include), /Unknown calculator image/);
+  }
+  assert.throws(() => calculatorImageModel("exercise-hydration", null, "calculator", false), /Unknown calculator image/);
 });
 
 test("heart-rate spectra preserve each method's exact endpoints and positive gaps", () => {
@@ -273,16 +302,17 @@ test("heart-rate spectra preserve each method's exact endpoints and positive gap
   assert.deepEqual(reserve.bands.map(({ min, max }) => [min, max]), [[108, 131], [132, 167]]);
   assert.ok(heartRateSpectrum(250, calculatePercentMaxRanges(250)).axis.end >= 250);
 
-  const result = heartRateImageResult(maximum, { ...percentMax, resting: 60, reserve }, false);
+  const result = heartRateImageResult(maximum, { ...percentMax, resting: 60, reserve }, false, "tanaka");
   assert.equal(calculatorImageModel("heart-rate", result, "results", false).visual, undefined);
   assert.deepEqual(calculatorImageModel("heart-rate", result, "results", true).visual, percent);
-  assert.equal(heartRateImageResult(250, calculatePercentMaxRanges(250), true), null);
+  assert.equal(heartRateImageResult(250, calculatePercentMaxRanges(250), true, "tanaka"), null);
 });
 
 test("public calculator links only use an explicitly configured HTTPS origin and a known route", () => {
   const origin = "https://fitness.example.org";
   assert.equal(calculatorShareLink(`${origin}/`, "bmi"), `${origin}/bmi`);
-  assert.equal(calculatorShareLink(origin, "exercise-hydration"), `${origin}/water-intake`);
+  assert.equal(calculatorShareLink(origin, "exercise-hydration"), null);
+  assert.equal(calculatorShareLink(origin, "water-intake"), `${origin}/water-intake`);
   assert.equal(calculatorShareLink(origin, "bmi?weight=80"), null);
   for (const bad of [undefined, "", "https://localhost", "https://127.0.0.1", "https://172.16.0.1", "https://[::1]",
     "https://app.internal", "https://build-branch.vercel.app", "https://build.pages.dev", "https://a.dev.local",

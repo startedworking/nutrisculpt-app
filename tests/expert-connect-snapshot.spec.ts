@@ -76,7 +76,7 @@ test("production defaults off, retains the original referral and rejects injecte
   const status = await request.get(api);
   expect(await status.json()).toEqual({ snapshotAttachments: false });
   expect(status.headers()["cache-control"]).toBe("no-store");
-  const rejected = await request.post(api, { data: { snapshotAttachment: validAttachment } });
+  const rejected = await request.post(api, { data: { privacyConsent: true, snapshotAttachment: validAttachment } });
   expect(rejected.status()).toBe(400);
   expect(await rejected.json()).toEqual({ error: "Snapshot attachments are unavailable." });
 

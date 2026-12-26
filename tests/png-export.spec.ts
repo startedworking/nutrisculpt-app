@@ -20,9 +20,9 @@ const cases = [
   },
   {
     route: "calories", mobile: 390, desktop: 1024, darkDesktop: false,
-    result: /Goal-adjusted estimate: 2706 kcal\/day/, drawn: "2706", forbidden: /\b170\b|\b70\b|\b25\b|\bactive\b|Mild Weight Loss/i,
+    result: /Maintenance EER: 2956 kcal\/day/, drawn: "2956", forbidden: /\b170\b|\b70\b|\b25\b|\bactive\b|2706|Mild Weight Loss/i,
     optional: "Include supporting energy estimates", extra: /Resting metabolic rate[\s\S]*1643 kcal\/day[\s\S]*Maintenance EER[\s\S]*2956 kcal\/day/,
-    hidden: /2956|1643/,
+    hidden: /2706|1643/,
     setup: async (page: Page) => {
       await page.getByLabel("Age").fill("25");
       await page.getByLabel("Weight (kg)").fill("70");
@@ -39,6 +39,8 @@ const cases = [
     extra: /25% of energy[\s\S]*45% of energy[\s\S]*30% of energy/, hidden: /25% of energy/,
     setup: async (page: Page) => {
       await page.getByRole("radio", { name: "Enter manually" }).check();
+      await page.getByLabel("Age", { exact: true }).fill("25");
+      await page.locator("#nutrition-stage").selectOption("neither");
       await page.getByLabel("Daily Calorie Target").fill("2176.54");
     },
   },
@@ -62,7 +64,7 @@ const cases = [
   },
   {
     route: "water-intake", mobile: 390, desktop: 768, darkDesktop: true,
-    result: /Total water reference: 2\.485 L\/day/, drawn: "2.485", forbidden: /\b70\b|pregnancy|lactation|restriction/i,
+    result: /Total water reference: 3\.7 L\/day/, drawn: "3.7", forbidden: /2\.5|\b70\b|pregnancy|lactation|restriction/i,
     setup: async (page: Page) => {
       await page.getByLabel("I am 19 years of age or older.").check();
       await page.locator('input[name="gender"][value="male"]').check();
@@ -181,7 +183,7 @@ test("reference weight renders the imperial units and exact adult BMI boundary",
   await page.getByLabel("Age").fill("26");
   const dialog = await openCalculatorShare(page);
   const preview = await selectCalculatorResults(dialog);
-  await expect(preview).toHaveAttribute("alt", /118\.1–159\.7 lb.*BMI 18\.5 to under 25/);
+  await expect(preview).toHaveAttribute("alt", /118\.1–159\.6 lb.*BMI 18\.5 to under 25/);
   expect(await renderedCalculatorText(dialog)).not.toMatch(/lb lb|kg|Ideal Weight|\b26\b/i);
   await downloadCalculatorPreview(page, dialog, "nutrisculpt-ideal-weight.png");
 });

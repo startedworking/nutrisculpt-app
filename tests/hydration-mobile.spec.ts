@@ -1,26 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { closeCalculatorShare, openCalculatorShare, selectCalculatorResults } from "./fixtures/calculator-sharing";
+import { closeCalculatorShare, openCalculatorShare, selectCalculatorResults, waitForCalculatorPreview } from "./fixtures/calculator-sharing";
 
 const fillWaterDaily = async (page, { weightKg = 70, sex = "male" }) => {
   await page.getByLabel("I am 19 years of age or older.").click();
   await page.locator(`input[name="gender"][value="${sex}"]`).click();
   await page.getByLabel(`Body weight (kg)`).fill(String(weightKg));
-};
-
-const fillWaterExercise = async (page, {
-  preWeightKg = 75,
-  postWeightKg = 74,
-  durationMinutes = 60,
-  fluidConsumedMl = 500,
-  urinePassedMl = 0,
-}) => {
-  const preInput = page.getByLabel("Pre-exercise weight (kg)");
-  await preInput.waitFor({ state: "visible" });
-  await preInput.fill(String(preWeightKg));
-  await page.getByLabel("Post-exercise weight (kg)").fill(String(postWeightKg));
-  await page.getByLabel("Exercise duration (minutes)").fill(String(durationMinutes));
-  await page.getByLabel("Fluid consumed during exercise (mL)").fill(String(fluidConsumedMl));
-  await page.getByLabel("Urine passed during exercise (mL)").fill(String(urinePassedMl));
 };
 
 test.describe("Hydration Calculator Mobile Chrome", () => {
@@ -38,53 +22,14 @@ test.describe("Hydration Calculator Mobile Chrome", () => {
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
     // Verify results appear
-    await expect(page.getByRole("heading", { name: /Weight-Based Daily Water Reference/ })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: /Weight-based survey comparison/ })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole("heading", { name: /Population Guideline Comparison/ })).toBeVisible();
 
     const dialog = await openCalculatorShare(page);
-    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /2\.485 L\/day/);
+    await expect(await waitForCalculatorPreview(dialog)).toHaveAttribute("alt", /Daily Water Reference/);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /3\.7 L\/day/);
     await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
     await closeCalculatorShare(dialog);
-  });
-
-  test("Exercise: inputs, results, mode switching, and sharing work on mobile", async ({ page }) => {
-    await page.goto("/water-intake");
-    await page.waitForLoadState("networkidle");
-
-    // Verify no horizontal overflow
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
-
-    // Switch to Exercise mode - use role="button"
-    await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(300);
-
-    // Verify mode switched - check for exercise measurements form
-    await expect(page.getByRole("heading", { name: /Exercise Measurements/ })).toBeVisible({ timeout: 5000 });
-
-    // Fill exercise form
-    await fillWaterExercise(page, {
-      preWeightKg: 75,
-      postWeightKg: 74,
-      durationMinutes: 60,
-      fluidConsumedMl: 500,
-      urinePassedMl: 0,
-    });
-
-    // Verify results appear
-    await expect(page.getByRole("heading", { name: /Body Mass Change/ })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole("heading", { name: /Remaining Estimated Fluid Deficit/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Sweat Loss/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Sweat Rate/ })).toBeVisible();
-
-    const dialog = await openCalculatorShare(page);
-    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Remaining estimated fluid deficit: 1 L/);
-    await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
-
-    // Verify no horizontal overflow after results
-    const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow2).toBeLessThanOrEqual(1);
   });
 
   test("Daily: medical restriction hides estimate on mobile", async ({ page }) => {
@@ -92,14 +37,14 @@ test.describe("Hydration Calculator Mobile Chrome", () => {
     await page.waitForLoadState("networkidle");
 
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
-    await expect(page.getByRole("heading", { name: /Weight-Based Daily Water Reference/ })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: /Weight-based survey comparison/ })).toBeVisible({ timeout: 10000 });
 
     // Select heart disease (medical restriction)
     await page.getByLabel(/Heart Disease/).check();
     await page.waitForTimeout(500);
 
     // Estimate should be hidden
-    await expect(page.getByRole("heading", { name: /Weight-Based Daily Water Reference/ })).not.toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole("heading", { name: /Weight-based survey comparison/ })).not.toBeVisible({ timeout: 5000 });
     await expect(page.getByText(/General estimate not shown/)).toBeVisible();
   });
 });

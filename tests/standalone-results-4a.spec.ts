@@ -5,11 +5,11 @@ const evidenceDir = "test-results/stage-4a";
 
 const views = [
   { route: "bmi", title: "Your BMI Result", values: ["24.98 kg/m²", "74–100 kg"], desktop: 1440, mobile: 375, darkDesktop: false, sample: "01-bmi-desktop-light", setup: fillBmi, invalid: clearBmi },
-  { route: "calories", title: "Daily Calorie Estimates", values: ["2706 kcal/day", "2956 kcal/day", "1643 kcal/day"], desktop: 1440, mobile: 390, darkDesktop: false, sample: "02-calories-desktop-light", setup: fillCalories, invalid: clearCalories },
+  { route: "calories", title: "Daily Calorie Estimates", values: ["2956 kcal/day", "1643 kcal/day"], desktop: 1440, mobile: 390, darkDesktop: false, sample: "02-calories-desktop-light", setup: fillCalories, invalid: clearCalories },
   { route: "macros", title: "Daily Macronutrient Distribution", values: ["125g", "225g", "67g"], desktop: 1024, mobile: 412, darkDesktop: false, sample: "03-macros-mobile-dark", setup: fillMacros, invalid: clearMacros },
   { route: "one-rm", title: "Estimated 1RM Results", values: ["106.7 kg", "106.7 kg", "107 kg", "107 kg", "101 kg", "105 kg", "100 kg", "108 kg"], desktop: 1024, mobile: 320, darkDesktop: true, sample: "04-one-rm-small-mobile-light", setup: fillStrength, invalid: clearStrength },
   { route: "ideal-weight", title: "Weight-for-Height Reference Range", values: ["53.5 - 72.3 kg", "63.6 kg"], desktop: 1024, mobile: 360, darkDesktop: false, setup: fillReference, invalid: underageReference },
-  { route: "water-intake", title: "Weight-Based Daily Water Reference", values: ["2.485 L/day"], desktop: 768, mobile: 390, darkDesktop: false, sample: "05-water-tablet-light", setup: fillWater, invalid: restrictWater },
+  { route: "water-intake", title: "Weight-based survey comparison", values: ["Approximately 2.5 L/day"], desktop: 768, mobile: 390, darkDesktop: false, sample: "05-water-tablet-light", setup: fillWater, invalid: restrictWater },
   { route: "heart-rate", title: "Your Heart Rate Training Zones", values: ["180 bpm", "117 – 135 bpm", "137 – 173 bpm", "108 – 131 bpm", "132 – 167 bpm"], desktop: 1440, mobile: 430, darkDesktop: true, sample: "06-heart-rate-desktop-dark", setup: fillHeart, invalid: underageHeart },
 ];
 
@@ -70,6 +70,8 @@ async function clearCalories(page: Page) {
 
 async function fillMacros(page: Page) {
   await page.getByRole("radio", { name: "Enter manually" }).check();
+  await page.getByLabel("Age", { exact: true }).fill("25");
+  await page.locator("#nutrition-stage").selectOption("neither");
   await page.getByLabel("Daily Calorie Target").fill("2000");
 }
 
@@ -250,21 +252,24 @@ test("heart-rate ranges preserve the planner duration, recovery phases and vigor
   await expect(values(panel)).toHaveText(["180 bpm", "117 – 135 bpm", "137 – 173 bpm", "108 – 131 bpm", "132 – 167 bpm"]);
 });
 
-test("exercise hydration distinguishes recorded zero from a fluid deficit and retains valid sweat estimates", async ({ page }) => {
+test("daily water preserves the R1-D2.1 survey results across unit changes", async ({ page }) => {
   await page.goto("/water-intake");
-  await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
-  await page.getByLabel("Pre-exercise weight (kg)").fill("75");
-  const post = page.getByLabel("Post-exercise weight (kg)");
-  await post.fill("75");
-  await page.getByLabel("Exercise duration (minutes)").fill("60");
-  await page.getByLabel("Fluid consumed during exercise (mL)").fill("500");
-  await page.getByLabel("Urine passed during exercise (mL)").fill("0");
-  const panel = result(page, "Exercise Hydration Results");
-  await expect(values(panel)).toHaveText(["0 L", "0 kg", "0.5 L", "0.5 L/hour"]);
-  await expect(panel.getByRole("heading", { name: "No Estimated Fluid Deficit" })).toBeVisible();
-  await expect(panel.getByRole("heading", { name: "Remaining Estimated Fluid Deficit" })).toHaveCount(0);
-  await post.fill("74");
-  await expect(values(panel)).toHaveText(["1 L", "-1 kg", "1.5 L", "1.5 L/hour"]);
-  await post.clear();
-  await expect(values(panel)).toHaveCount(0);
+  await fillWater(page);
+  const survey = result(page, "Weight-based survey comparison");
+  for (const [kg, lbs, liters, ounces] of [
+    ["60", "132.3", "2.1", "72.0"],
+    ["70", "154.3", "2.5", "84.0"],
+    ["80", "176.4", "2.8", "96.0"],
+    ["90", "198.4", "3.2", "108.0"],
+  ]) {
+    const weight = page.getByLabel("Body weight (kg)");
+    await weight.fill(kg);
+    await expect(values(survey)).toHaveText("Approximately " + liters + " L/day");
+    await page.getByRole("button", { name: /^Imperial/ }).click();
+    await expect(page.getByLabel("Body weight (lbs)")).toHaveValue(lbs);
+    await expect(values(survey)).toHaveText("Approximately " + ounces + " US fl oz/day");
+    await page.getByRole("button", { name: /^Metric/ }).click();
+    await expect(weight).toHaveValue(kg);
+    await expect(values(survey)).toHaveText("Approximately " + liters + " L/day");
+  }
 });

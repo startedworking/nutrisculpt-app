@@ -22,7 +22,7 @@ export const PDF_SECTIONS = [
   ["goal", "Selected fitness goal", ["goal"]],
   ["body", "Body Measurements", ["bmi", "referenceWeight", "waistRatio"]],
   ["activity", "Physical Activity", ["aerobic", "strength"]],
-  ["nutrition", "Energy & Nutrition", ["energy", "macro", "waterEstimate", "waterReference", "applicability"]],
+  ["nutrition", "Energy & Nutrition", ["energy", "macro", "waterReference", "waterEstimate", "applicability"]],
   ["exercise", "Exercise Intensity", ["maximum", "moderate", "vigorous"]],
   ["observations", "Personalized observations", ["observations"]],
   ["services", "Suggested services", ["service", "expert"]],
@@ -33,7 +33,8 @@ export const PNG_SECTIONS = [
   ["bmi", "Body Mass Index", ["bmi"]],
   ["referenceWeight", "Weight-for-Height Reference", ["referenceWeight"]],
   ["waistRatio", "Waist-to-Height Ratio", ["waistRatio"]],
-  ["activity", "Reported physical activity", ["shareActivity"]],
+  ["activity", "Weekly aerobic activity", ["shareAerobic"]],
+  ["strength", "Strength training frequency", ["shareStrength"]],
   ["energy", "Maintenance energy", ["energy"]],
   ["macro", "Macro distribution", ["macro"]],
   ["water", "Hydration reference", ["shareWater"]],
@@ -61,29 +62,38 @@ export function snapshotExportEntries({
   waterEstimate, waterReference, shareWater, nutritionUnavailable, needsNutritionConfirmation, maximum,
   moderate, vigorous, observations, service,
 }) {
-  const bodyNote = limitedBody ? " Consult a clinician for individual interpretation." : "";
+  const bodyNote = limitedBody ? " Ask a clinician about interpretation." : "";
   const aerobicLimit = "General adult guidelines do not establish exercise readiness.";
-  const waterLimit = "Total water includes food and beverages. Individual fluid needs vary.";
+  const waterLimit = "Total water includes food and beverages. Needs vary with activity, weather, sweating and health.";
   const hrLimit = "Estimates can differ from actual heart rates. The ranges do not establish exercise readiness.";
-  const macroValue = macros ? `Protein ${macros.protein} g · Carbs ${macros.carbs} g · Fat ${macros.fat} g` : "";
+  // The current Snapshot supplies whole kcal in en-US display format.
+  // Hydration restrictions are independent of nutrition eligibility.
+  const validEnergy = !needsNutritionConfirmation && /^[1-9]\d{0,2}(?:,\d{3})* kcal\/day$/.test(energy);
+  const macroValue = validEnergy && macros && [macros.protein, macros.carbs, macros.fat]
+    .every((grams) => Number.isSafeInteger(grams) && grams > 0)
+    ? `Protein ${macros.protein} g · Carbs ${macros.carbs} g · Fat ${macros.fat} g` : "";
   const hrNotes = {
     moderate: "Talk test: talking is possible, but singing comfortably may be difficult.",
     vigorous: "Talk test: speaking more than a few words requires pausing for breath.",
   };
   return {
     goal: entry("Selected fitness goal", goal),
-    bmi: entry("Body Mass Index", bmi, [bmiCategory, "BMI is a screening measure and does not directly measure body fat." + bodyNote].filter(Boolean).join(". "), ["bmi"]),
-    referenceWeight: entry("Weight-for-Height Reference", referenceWeight, "Adult BMI 18.5 to under 25. This screening range is not an individual weight target." + bodyNote, ["bmi"]),
-    waistRatio: entry("Waist-to-Height Ratio", waistRatio, waistNote + bodyNote, ["waist"]),
+    bmi: entry("Body Mass Index", bmi, [bmiCategory, "CDC adult screening. BMI does not directly measure body fat. Life stage matters." + bodyNote].filter(Boolean).join(". "), ["bmi"]),
+    referenceWeight: entry("Weight-for-Height Reference", referenceWeight, "Rounded endpoints for adult BMI 18.5 to under 25 cannot set a personal weight target." + bodyNote, ["bmi"]),
+    waistRatio: entry("Waist-to-Height Ratio", waistRatio, (waistNote || "Screening ratio only.") + bodyNote, ["waist"]),
     aerobic: entry("Weekly Aerobic Activity", aerobic, [aerobicNote, aerobicLimit].filter(Boolean).join(" "), ["activity"],
       equivalent == null ? undefined : { kind: "activity", fraction: Math.min(equivalent, 300) / 300 }),
-    strength: entry("Strength Training", strength, `${strengthNote} Frequency alone cannot establish whether all guidelines are met.`, ["activity"]),
-    shareActivity: entry("Reported physical activity", aerobic || strength, aerobic ? `${aerobicNote} ${aerobicLimit}` : aerobicLimit, ["activity"]),
-    energy: entry("Estimated Maintenance Energy", energy, "2023 EER estimated maintenance before any goal adjustment. Individual energy needs vary.", ["energy"]),
+    strength: entry("Strength Training", strength, [strengthNote, "Frequency alone cannot establish whether all guidelines are met."].filter(Boolean).join(" "), ["activity"]),
+    // Separate PNG choices disclose only the activity type explicitly selected.
+    shareAerobic: entry("Weekly aerobic activity", aerobic, equivalent == null
+      ? "Quick estimate. Separate moderate and vigorous minutes are needed for an exact comparison."
+      : "Moderate minutes plus twice vigorous minutes. This does not establish exercise readiness.", ["activity"]),
+    shareStrength: entry("Strength training frequency", strength, "Frequency alone cannot establish whether all strength guidelines are met.", ["activity"]),
+    energy: entry("Estimated Maintenance Energy", validEnergy && energy, "2023 EER estimated maintenance before any goal adjustment. Individual energy needs vary.", ["energy"]),
     macro: entry("Example Macronutrient Distribution", macroValue, "Illustrative 25% protein, 45% carbohydrate and 30% fat. Individual nutrition needs vary.", ["energy"], { kind: "macro" }),
-    waterEstimate: entry("Weight-based observational estimate", waterEstimate, `${waterLimit} The estimate reflects observed population intake.`, ["observedWater"]),
-    waterReference: entry("Population Adequate Intake reference", waterReference, waterLimit, ["water"]),
-    shareWater: entry("Population Adequate Intake reference", shareWater, waterLimit, ["water"]),
+    waterEstimate: entry("Weight-based survey comparison", waterEstimate, "Based on observed Australian adult intake of 35.5 mL/kg/day from food and beverages.", ["observedWater"]),
+    waterReference: entry("Population Adequate Intake reference", waterReference, waterLimit + (waterEstimate ? " Do not add the figures together." : ""), ["water"]),
+    shareWater: entry("Population Adequate Intake reference", shareWater, waterLimit + " National Academies comparison only.", ["water"]),
     applicability: nutritionUnavailable ? entry(
       "Applicability",
       needsNutritionConfirmation ? NUTRITION_CONFIRMATION_GUIDANCE : "Some numerical estimates are unavailable.",
@@ -95,7 +105,7 @@ export function snapshotExportEntries({
     shareExercise: entry("Estimated exercise intensity", [
       moderate && `Moderate: ${moderate.split("\n")[0]}`,
       vigorous && `Vigorous: ${vigorous.split("\n")[0]}`,
-    ].filter(Boolean).join("\n"), hrLimit),
+    ].filter(Boolean).join("\n"), "Tanaka estimate. Ranges cannot establish exercise readiness. Stop and seek urgent care for chest pain or pressure, fainting, severe dizziness or unusual severe breathlessness.", ["hr"]),
     observations: observations?.map(({ title, text }) => entry(title, text)),
     service: entry("Suggested NutriSculpt service", service, "Explore coaching aligned with your goals and individual circumstances."),
     expert: entry("Expert Connect", "Discuss your fitness goals and individual requirements with NutriSculpt."),

@@ -47,6 +47,7 @@ test.beforeAll(async () => {
       DATABASE_URL: "postgresql://fixture:fixture@offline.invalid/enquiries",
       DATABASE_URL_POOLED: "",
       GOOGLE_APPS_SCRIPT_URL: "https://forwarding.invalid/synthetic",
+      GOOGLE_APPS_SCRIPT_FORWARDING_ENABLED: "true",
       ENQUIRY_FINGERPRINT_SECRET: randomBytes(32).toString("hex"),
       SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED: "true",
       ADMIN_EMAIL: admin,
@@ -86,23 +87,29 @@ test("production routes enforce the enabled schema, forwarding boundary and admi
   const publicApi = `${origin}/api/expert-connect`;
   const adminApi = origin + snapshotApi;
   expect(await (await request.get(publicApi)).json()).toEqual({ snapshotAttachments: true });
-  const invalid = await request.post(publicApi, {
-    data: { snapshotAttachment: { ...attachment, sections: { body: { bmi: 22.9, restingHR: 68 } } } },
-  });
-  expect(invalid.status()).toBe(400);
-  expect(await invalid.json()).not.toHaveProperty("snapshotAttachment");
-  expect((await request.post(publicApi, { data: { snapshotAttachment: { ...attachment, extra: "x".repeat(2000) } } })).status()).toBe(400);
-  expect((await request.post(publicApi, { data: { snapshotAttachment: { ...attachment, extra: "x".repeat(20000) } } })).status()).toBe(413);
-  expect((await request.post(publicApi, { data: { snapshotAttachment: attachment, ageGroup: "Under 18" } })).status()).toBe(400);
-  const valid = await request.post(publicApi, { data: {
-    snapshotAttachment: attachment,
+  const enquiry = {
     fullName: "Synthetic Snapshot API Tester",
     email: "api-tester@example.invalid",
     primaryGoal: "Check the forwarding boundary",
     idempotencyKey: "synthetic-key",
-  } });
+    privacyConsent: true,
+  };
+  const invalid = await request.post(publicApi, {
+    data: { ...enquiry, snapshotAttachment: { ...attachment, sections: { body: { bmi: 22.9, restingHR: 68 } } } },
+  });
+  expect(invalid.status()).toBe(400);
+  expect(await invalid.json()).toEqual({ error: "Please review the selected Snapshot results and confirm your permission to share them." });
+  expect((await request.post(publicApi, { data: { ...enquiry, snapshotAttachment: { ...attachment, extra: "x".repeat(2000) } } })).status()).toBe(400);
+  expect((await request.post(publicApi, { data: { ...enquiry, snapshotAttachment: { ...attachment, extra: "x".repeat(20000) } } })).status()).toBe(413);
+  const minor = await request.post(publicApi, {
+    data: { ...enquiry, snapshotAttachment: attachment, ageGroup: "Under 18", under18Guardian: true },
+  });
+  expect(minor.status()).toBe(400);
+  expect(await minor.json()).toEqual({ error: "Submit this enquiry without Snapshot results." });
+  expect(forwarded).toHaveLength(0);
+  const valid = await request.post(publicApi, { data: { ...enquiry, snapshotAttachment: attachment } });
   expect(valid.status()).toBe(200);
-  expect(await valid.json()).toEqual({ success: true, id: expect.any(String), data: "synthetic-forwarded" });
+  expect(await valid.json()).toEqual({ success: true, id: expect.any(String) });
   await expect.poll(() => forwarded.length).toBe(1);
   expect(forwarded[0]).toMatchObject({ fullName: "Synthetic Snapshot API Tester", enquiryStatus: "new" });
   expect(JSON.stringify(forwarded[0])).not.toMatch(/snapshotAttachment|22\.9|maxBand|acknowledged/);

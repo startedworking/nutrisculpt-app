@@ -129,7 +129,7 @@ async function roundTripUnits(page: Page) {
 }
 
 async function checkImperialHeight(feet: Locator, inches: Locator, checkNumber: NumericCheck) {
-  await checkNumber(feet, "5", "1");
+  await checkNumber(feet, "5", "1", "1");
   await checkNumber(inches, "0", "0");
   await feet.fill("5");
   await inches.fill("0.5");
@@ -166,7 +166,7 @@ test("Daily Calories preserves metric and imperial editing, rounding and validat
   await page.goto("/calories");
   await setAdultEnergyInputs(page);
   await page.locator('label:has-text("Goal") + select').selectOption("0");
-  await checkNumber(page.getByLabel("Age"), "25", "19");
+  await checkNumber(page.getByLabel("Age"), "25", "19", "1");
   await checkNumber(page.getByLabel("Weight (kg)"), "70", "1");
   await checkNumber(page.getByLabel("Height(cm)"), "170", "1");
   await expect(page.getByText("2956", { exact: true }).first()).toBeVisible();
@@ -178,13 +178,13 @@ test("Daily Calories preserves metric and imperial editing, rounding and validat
   await unitButton(page, "Imperial").click();
   await checkNumber(page.getByLabel("Weight (lbs)"), "154.3", "1");
   await checkImperialHeight(page.getByLabel("Height (ft)"), page.getByLabel("Height (in)"), checkNumber);
-  await expect(page.getByText("Main planning result", { exact: true })).toBeVisible();
+  await expect(page.getByText("Estimated Maintenance Energy", { exact: true })).toBeVisible();
 });
 
 test("Macros calculates from numeric Metric and Imperial inputs without unit drift", async ({ page, checkNumber }) => {
   await page.goto("/macros");
   await setAdultEnergyInputs(page);
-  await checkNumber(page.getByLabel("Age"), "25", "1");
+  await checkNumber(page.getByLabel("Age"), "25", "19", "1");
   await checkNumber(page.getByLabel("Weight (kg)"), "70", "1");
   await checkNumber(page.getByLabel("Height (cm)"), "170", "1");
   const calculated = page.getByText(/Calculated Daily Calories:\s*2956/);
@@ -203,12 +203,14 @@ test("Macros protects dynamically mounted manual calories and all custom percent
   await page.setViewportSize({ width: 390, height: 680 });
   await page.goto("/macros");
   await page.getByRole("radio", { name: "Enter manually" }).check();
+  await page.getByLabel("Age", { exact: true }).fill("25");
+  await page.locator("#nutrition-stage").selectOption("neither");
   await page.locator('label:has-text("Choose Preset") + select').selectOption("Custom");
   await checkNumber(page.getByLabel("Daily Calorie Target"), "2000", "1");
-  await checkNumber(page.getByLabel("Protein %"), "25", "1");
-  await checkNumber(page.getByLabel("Carbohydrates %"), "45", "1");
+  await checkNumber(page.getByLabel("Protein %"), "25", "0");
+  await checkNumber(page.getByLabel("Carbohydrates %"), "45", "0");
   const fat = page.getByLabel("Fat %");
-  await checkNumber(fat, "30", "1");
+  await checkNumber(fat, "30", "0");
   await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
   await fat.fill("40");
   await expect(page.getByText(/must add up to 100%/)).toBeVisible();
@@ -267,49 +269,27 @@ test("Daily Hydration protects both weight displays and preserves the reference 
   await page.getByLabel("I am 19 years of age or older.").check();
   await page.locator('input[name="gender"][value="male"]').check();
   await checkNumber(page.getByLabel("Body weight (kg)"), "70", "1");
-  const reference = page.getByText("2.485 L/day", { exact: true });
+  const reference = page.getByText("Approximately 2.5 L/day", { exact: true });
   await expect(reference).toBeVisible();
   await roundTripUnits(page);
   await expect(reference).toBeVisible();
 
   await unitButton(page, "Imperial").click();
   await checkNumber(page.getByLabel("Body weight (lbs)"), "154.3", "1");
-  await expect(page.getByRole("heading", { name: "Weight-Based Daily Water Reference" })).toBeVisible();
-});
-
-test("Exercise Hydration protects all mounted fields in both units and accepts a true zero volume", async ({ page, checkNumber }) => {
-  await page.setViewportSize({ width: 390, height: 680 });
-  await page.goto("/water-intake");
-  await page.getByRole("button", { name: /Exercise Hydration & Recovery/ }).click();
-  await checkNumber(page.getByLabel("Pre-exercise weight (kg)"), "75", "1");
-  await checkNumber(page.getByLabel("Post-exercise weight (kg)"), "74", "1");
-  await checkNumber(page.getByLabel("Exercise duration (minutes)"), "60", "1");
-  await checkNumber(page.getByLabel("Fluid consumed during exercise (mL)"), "500", "0");
-  await checkNumber(page.getByLabel("Urine passed during exercise (mL)"), "0", "0");
-  const sweatLoss = page.getByRole("heading", { name: "Estimated Sweat Loss" }).locator("..");
-  await expect(sweatLoss).toContainText("1.5 L");
-  await roundTripUnits(page);
-  await expect(sweatLoss).toContainText("1.5 L");
-
-  await unitButton(page, "Imperial").click();
-  await checkNumber(page.getByLabel("Pre-exercise weight (lbs)"), "165", "1");
-  await checkNumber(page.getByLabel("Post-exercise weight (lbs)"), "163", "1");
-  await checkNumber(page.getByLabel("Fluid consumed during exercise (US fl oz)"), "16.9", "0");
-  await checkNumber(page.getByLabel("Urine passed during exercise (US fl oz)"), "0", "0");
-  await expect(sweatLoss).toContainText(/\d.*US fl oz/);
+  await expect(page.getByRole("heading", { name: "Weight-based survey comparison" })).toBeVisible();
 });
 
 test("Heart Rate preserves optional resting and mounted maximum inputs, estimate and HRR", async ({ page, checkNumber }) => {
   await page.goto("/heart-rate");
-  await checkNumber(page.getByLabel("Age", { exact: true }), "40", "18");
-  await checkNumber(page.getByLabel(/Resting Heart Rate \(bpm\)/), "60", "30");
+  await checkNumber(page.getByLabel("Age", { exact: true }), "40", "18", "1");
+  await checkNumber(page.getByLabel(/Resting Heart Rate \(bpm\)/), "60", "30", "1");
   const zones = page.getByRole("region", { name: "Your Heart Rate Training Zones" });
   const estimated = zones.getByRole("heading", { name: "Estimated Maximum Heart Rate" }).locator("..");
   await expect(estimated.getByText("180 bpm", { exact: true })).toBeVisible();
   const known = page.getByLabel("Known Max Heart Rate (bpm)");
   await expect(known).toHaveCount(0);
   await page.getByLabel("Use known max heart rate").check();
-  await checkNumber(known, "190", "120");
+  await checkNumber(known, "190", "120", "1");
   const entered = zones.getByRole("heading", { name: "Entered Maximum Heart Rate" }).locator("..");
   await expect(entered.getByText("190 bpm", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Heart Rate Reserve (Karvonen)" })).toBeVisible();

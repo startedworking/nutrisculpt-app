@@ -15,14 +15,21 @@ import {
   SERVICE_CATEGORIES,
 } from "@/constants/services";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, isCalculatorEnquirySource } from "@/lib/enquiry-attribution.mjs";
+import { formatAdultBmi, formatWaistRatio, speakBmi } from "@/lib/bmi-display.mjs";
 import {
   kgToLbExact,
   lbToKgExact,
   cmToIn,
   inToCm,
-  cmToFeetInches,
+  displayFeetInches,
+  moderateEquivalentMinutes,
+  quickAerobicComparison,
   feetInchesToCm,
   calculateAdultEER,
+  generalNutritionEligible,
+  validRestingHR,
+  RESTING_HR_MIN,
+  RESTING_HR_MAX,
   calculateBMI,
   classifyBMI,
   bmiHealthyRange,
@@ -34,7 +41,7 @@ import {
   calculatePercentMaxRanges,
   calculateHrrRanges,
   weightBasedDailyLiters,
-  literToFlOzHydration,
+  dailyWaterDisplay,
 } from "@/lib/calculators";
 import {
   createTransformationSessionPayload,
@@ -50,8 +57,6 @@ import { clearSnapshotHandoff, offerSnapshotHandoff, useSnapshotAttachmentAvaila
 import { NUTRITION_CONFIRMATION_GUIDANCE, snapshotExportEntries } from "./snapshot-export-model.mjs";
 
 const round1 = (value) => Math.round(value * 10) / 10;
-const RESTING_HR_MIN = 30;
-const RESTING_HR_MAX = 220;
 const MIN_WEIGHT_KG = 20;
 const MAX_WEIGHT_KG = 300;
 
@@ -109,7 +114,9 @@ function MeasurementCard({ title, icon, children, footer, className = "" }) {
 function MeasurementValue({ value, unit }) {
   return (
     <p className="text-[1.75rem] font-semibold leading-tight tabular-nums text-gray-900 dark:text-gray-100 sm:text-[2rem]">
-      {value}{unit && <> <span className="whitespace-nowrap text-sm font-medium text-gray-600 dark:text-gray-300">{unit}</span></>}
+      {typeof value === "string" && value.startsWith("<")
+        ? <><span className="sr-only">{speakBmi(value)}</span><span aria-hidden="true">{value}</span></>
+        : value}{unit && <> <span>{unit}</span></>}
     </p>
   );
 }
@@ -403,11 +410,9 @@ function TransformationForm() {
 
   useEffect(() => {
     if (unitSystem !== "imperial" || canonical.heightCm == null) return;
-    const { ft, inches } = cmToFeetInches(canonical.heightCm);
-    const displayInches = round1(inches);
-    const carryFoot = displayInches === 12;
-    setHeightFt((prev) => (prev === "" ? String(ft + Number(carryFoot)) : prev));
-    setHeightIn((prev) => (prev === "" ? String(carryFoot ? 0 : displayInches) : prev));
+    const { ft, inches } = displayFeetInches(canonical.heightCm);
+    setHeightFt((prev) => (prev === "" ? String(ft) : prev));
+    setHeightIn((prev) => (prev === "" ? String(inches) : prev));
   }, [unitSystem, canonical.heightCm]);
   const [attempt, setAttempt] = useState(0);
   const [invalidFields, setInvalidFields] = useState([]);
@@ -453,15 +458,20 @@ function TransformationForm() {
       heightCm: inputs.heightCm,
       waistCm: inputs.waistCm,
     });
+    // Detailed submissions omit both quick answers. Ask for fresh minutes
+    // without storing either the breakdown or a new tracking field.
+    if (inputs.aerobicActivity == null && inputs.aerobicIntensity == null) {
+      setActivityReportingMode("detailed");
+    }
     setForm((f) => ({
       ...f,
       age: inputs.age,
       gender: inputs.gender,
       palCategory: inputs.activity,
-      primaryGoal: inputs.primaryGoal,
-      aerobicActivity: inputs.aerobicActivity,
-      aerobicIntensity: inputs.aerobicIntensity,
-      strengthFrequency: inputs.strengthFrequency,
+      primaryGoal: inputs.primaryGoal ?? "",
+      aerobicActivity: inputs.aerobicActivity ?? "",
+      aerobicIntensity: inputs.aerobicIntensity ?? "",
+      strengthFrequency: inputs.strengthFrequency ?? "",
       healthConsiderations: inputs.healthConsiderations ?? "",
     }));
     setSelectedServiceCategory(
@@ -511,22 +521,16 @@ function TransformationForm() {
     setHeightFt(value);
     const ft = parseFloat(value);
     const inVal = parseFloat(heightIn);
-    if (value === "" || heightIn === "" || !Number.isFinite(ft) || !Number.isFinite(inVal) || !Number.isInteger(ft) || ft < 0) {
-      setCanonical((p) => ({ ...p, heightCm: null }));
-      return;
-    }
-    setCanonical((p) => ({ ...p, heightCm: feetInchesToCm(ft, inVal) }));
+    const cm = Number.isInteger(inVal * 10) ? feetInchesToCm(ft, inVal) : null;
+    setCanonical((p) => ({ ...p, heightCm: cm }));
   };
 
   const handleHeightInChange = (value) => {
     setHeightIn(value);
     const ft = parseFloat(heightFt);
     const inVal = parseFloat(value);
-    if (heightFt === "" || value === "" || !Number.isFinite(ft) || !Number.isFinite(inVal) || inVal < 0 || inVal >= 12) {
-      setCanonical((p) => ({ ...p, heightCm: null }));
-      return;
-    }
-    setCanonical((p) => ({ ...p, heightCm: feetInchesToCm(ft, inVal) }));
+    const cm = Number.isInteger(inVal * 10) ? feetInchesToCm(ft, inVal) : null;
+    setCanonical((p) => ({ ...p, heightCm: cm }));
   };
 
   const handleWaistChange = (value) => {
@@ -545,7 +549,7 @@ function TransformationForm() {
   // ---------------------------------------------------------------------------
 
   const saveSnapshot = (displayUnit) => {
-    saveTransformationSession(createTransformationSessionPayload({ unitSystem: displayUnit, canonical, form }));
+    saveTransformationSession(createTransformationSessionPayload({ unitSystem: displayUnit, canonical, form, activityReportingMode }));
   };
 
   const handleUnitChange = (newSystem) => {
@@ -658,9 +662,8 @@ function TransformationForm() {
     }
 
     // Preserve the native number limits even when a disclosure is collapsed.
-    if (incomplete.resting || (restingHR !== "" && (!Number.isInteger(Number(restingHR)) ||
-        Number(restingHR) < RESTING_HR_MIN || Number(restingHR) > RESTING_HR_MAX))) {
-      newErrors.resting = "Enter a whole number from 30 to 220, or leave resting heart rate blank.";
+    if (incomplete.resting || (restingHR !== "" && !validRestingHR(Number(restingHR)))) {
+      newErrors.resting = "Enter a whole number from 30 to 120, or leave resting heart rate blank.";
     }
     if (activityReportingMode === "detailed") {
       for (const [key, value] of [["moderate", detailedModerate], ["vigorous", detailedVigorous]]) {
@@ -827,8 +830,8 @@ function TransformationForm() {
   // Maintenance energy via the shared 2023 DRI adult Estimated Energy
   // Requirement (EER). Life-stage confirmation is in memory, so an applicable
   // restored assessment needs a fresh eligible response before calculation.
-  const eer = hasGender && ageNum && heightCm && weightKg && hasValidPal &&
-    !isPregnantOrBreastfeeding && !needsNutritionConfirmation
+  const eer = hasGender && ageNum >= 20 && hasValidPal &&
+    generalNutritionEligible(ageNum, form.gender, hydrationLifeStage)
     ? calculateAdultEER({
         age: ageNum,
         sex: form.gender,
@@ -849,9 +852,10 @@ function TransformationForm() {
   const carbs = macroBreakdown ? macroBreakdown.carbs.grams : 0;
   const fat = macroBreakdown ? macroBreakdown.fat.grams : 0;
 
-  const predictedMaxHR = hasGender && ageNum
+  const rawMaxHR = hasGender && ageNum >= 20
     ? predictMaxHR({ methodId: "tanaka", age: ageNum, sex: form.gender })
     : null;
+  const predictedMaxHR = rawMaxHR == null ? null : Math.round(rawMaxHR);
   const isHydrationEligibleAdult = (form.gender === "male" || form.gender === "female") && Number.isFinite(ageNum) && ageNum >= 19;
   // The male hydration reference does not use the life-stage question.
   const effectiveLifeStage = showLifeStageQuestion ? hydrationLifeStage : "neither";
@@ -873,30 +877,18 @@ function TransformationForm() {
       hydrationPopulationLiters = ref ? ref.total : null;
     }
   }
-  const waterReferenceUnitPerDay = unitSystem === "metric" ? "L/day" : "US fl oz/day";
-  const waterEstimateValue = hydrationWeightBasedLiters == null ? null : unitSystem === "metric"
-    ? hydrationWeightBasedLiters.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : literToFlOzHydration(hydrationWeightBasedLiters).toFixed(1);
-  const waterPopulationValue = hydrationPopulationLiters == null ? null : unitSystem === "metric"
-    ? hydrationPopulationLiters.toFixed(1)
-    : literToFlOzHydration(hydrationPopulationLiters).toFixed(1);
-  const formatWaterReference = (liters, precision) => unitSystem === "metric"
-    ? `${liters.toFixed(precision)} L`
-    : `${literToFlOzHydration(liters).toFixed(1)} fl oz`;
-  const percentMaxRanges = predictedMaxHR
-    ? calculatePercentMaxRanges(predictedMaxHR)
-    : null;
+  const waterEstimate = dailyWaterDisplay(hydrationWeightBasedLiters, unitSystem);
+  const waterPopulation = dailyWaterDisplay(hydrationPopulationLiters, unitSystem);
+  const waterReference = waterPopulation && `${waterPopulation.value} ${waterPopulation.unit}`;
 
-  const restingHRNum = restingHR === "" ? null : parseFloat(restingHR);
-  const hrrRanges = (predictedMaxHR && Number.isInteger(restingHRNum) && restingHRNum >= RESTING_HR_MIN && restingHRNum <= RESTING_HR_MAX && restingHRNum < predictedMaxHR)
-    ? calculateHrrRanges(predictedMaxHR, restingHRNum)
-    : null;
+  const percentMaxRanges = calculatePercentMaxRanges(rawMaxHR);
+  const restingHRNum = restingHR === "" ? null : Number(restingHR);
+  const hrrRanges = calculateHrrRanges(rawMaxHR, restingHRNum);
 
   const detailedModerateNum = detailedModerate === "" ? null : parseFloat(detailedModerate);
   const detailedVigorousNum = detailedVigorous === "" ? null : parseFloat(detailedVigorous);
-  const moderateEquivalent = (Number.isFinite(detailedModerateNum) && detailedModerateNum >= 0 &&
-    Number.isFinite(detailedVigorousNum) && detailedVigorousNum >= 0)
-    ? detailedModerateNum + 2 * detailedVigorousNum
+  const moderateEquivalent = activityReportingMode === "detailed"
+    ? moderateEquivalentMinutes(detailedModerateNum, detailedVigorousNum)
     : null;
 
   let activityGuidance = null;
@@ -911,9 +903,7 @@ function TransformationForm() {
   }
 
   const waistToHeightRatioRaw = waistCm && heightCm ? waistCm / heightCm : null;
-  const waistToHeightRatio = waistToHeightRatioRaw != null
-    ? waistToHeightRatioRaw.toFixed(2)
-    : null;
+  const waistToHeightRatio = formatWaistRatio(waistToHeightRatioRaw);
 
   const moderateHRRange = percentMaxRanges
     ? {
@@ -927,37 +917,6 @@ function TransformationForm() {
         max: percentMaxRanges.vigorous.max,
       }
     : null;
-
-  const getAerobicComparison = () => {
-    const { aerobicActivity, aerobicIntensity, age } = form;
-    if (!aerobicActivity || aerobicActivity === "unsure" || !age) {
-      return { text: "Your answers don't provide enough detail for a reliable comparison.", type: "neutral" };
-    }
-    if (aerobicActivity === "none") {
-      return { text: "Your reported activity may be below the general adult recommendation.", type: "below" };
-    }
-    if (aerobicIntensity === "moderate" || aerobicIntensity === "vigorous") {
-      if (aerobicActivity === "lt75") {
-        return { text: "Your reported activity may be below the general adult recommendation.", type: "below" };
-      }
-      if (aerobicActivity === "75_149") {
-        if (aerobicIntensity === "vigorous") {
-          return { text: "Your reported activity range meets the minimum general adult vigorous recommendation.", type: "meets" };
-        }
-        return { text: "Your reported activity may be below the general adult recommendation.", type: "below" };
-      }
-      if (aerobicActivity === "150_299") {
-        return { text: "Your reported activity range is consistent with the general adult aerobic activity recommendation.", type: "meets" };
-      }
-      if (aerobicActivity === "gte300") {
-        return { text: "Your reported activity range exceeds the minimum general adult aerobic activity recommendation.", type: "exceeds" };
-      }
-    }
-    if (aerobicIntensity === "mixed" || aerobicIntensity === "unsure") {
-      return { text: "Without knowing the intensity breakdown, a precise comparison isn't possible.", type: "neutral" };
-    }
-    return { text: "Your answers don't provide enough detail for a reliable comparison.", type: "neutral" };
-  };
 
   const getStrengthComparison = () => {
     const { strengthFrequency } = form;
@@ -973,24 +932,27 @@ function TransformationForm() {
     return { text: "Your answers don't provide enough detail for a reliable comparison.", type: "neutral" };
   };
 
-  const aerobicComparison = getAerobicComparison();
-  const needsIntensityBreakdown = form.aerobicIntensity === "mixed" && form.aerobicActivity &&
-    form.aerobicActivity !== "unsure" && aerobicComparison.type === "neutral";
+  const aerobicComparison = quickAerobicComparison(form.aerobicActivity, form.aerobicIntensity);
+  const needsIntensityBreakdown = aerobicComparison.type === "uncertain";
   const strengthComparison = getStrengthComparison();
 
+  const changeActivityMode = (mode) => {
+    if (mode === "detailed") {
+      setForm((current) => ({ ...current, aerobicActivity: "", aerobicIntensity: "" }));
+    }
+    setActivityReportingMode(mode);
+  };
   const refineActivity = () => reopenOptionalCard(
-    () => setActivityReportingMode("detailed"), "transformation-detailed-moderate",
+    () => changeActivityMode("detailed"), "transformation-detailed-moderate",
   );
 
   const incompleteDetailedActivity = activityReportingMode === "detailed" && moderateEquivalent == null;
   const observations = [
     needsIntensityBreakdown && activityReportingMode === "estimate"
-      ? { title: "Aerobic activity breakdown", text: "A detailed breakdown of moderate and vigorous activity would allow a more precise guideline comparison.", icon: "pulse", action: refineActivity, label: "Refine activity information" }
+      ? { title: "Aerobic activity breakdown", text: aerobicComparison.text, icon: "pulse", action: refineActivity, label: "Refine activity information" }
       : { title: "Aerobic activity", text: activityReportingMode === "detailed"
           ? activityGuidance || "Enter both moderate and vigorous minutes to compare your activity with general guidelines."
-          : aerobicComparison.type === "meets"
-            ? "Your reported aerobic activity volume is consistent with the general adult guideline range. This comparison uses your approximate report."
-            : aerobicComparison.text,
+          : aerobicComparison.text,
           icon: "pulse", action: incompleteDetailedActivity ? refineActivity : undefined, label: "Refine activity information" },
     { title: "Strength-training frequency", text: `${strengthComparison.text} Frequency alone cannot establish whether all guideline requirements are met.`, icon: "strength" },
     !waistToHeightRatio && !isPregnantOrBreastfeeding
@@ -1026,10 +988,12 @@ function TransformationForm() {
   const hydrationAnswered =
     medicalRestriction !== "" && (!showLifeStageQuestion || hydrationLifeStage !== "");
   const aerobicDurationLabel = form.aerobicActivity === "none" ? "0" : AEROBIC_DURATION_OPTIONS.find(({ value }) => value === form.aerobicActivity)?.label.replace(" minutes", "");
-  const aerobicIntensityLabel = AEROBIC_INTENSITY_OPTIONS.find(({ value }) => value === form.aerobicIntensity)?.label;
+  const aerobicIntensityLabel = form.aerobicActivity === "none" ? null
+    : AEROBIC_INTENSITY_OPTIONS.find(({ value }) => value === form.aerobicIntensity)?.label;
   const strengthFrequencyLabel = STRENGTH_FREQUENCY_OPTIONS.find(({ value }) => value === form.strengthFrequency)?.label.replace(/ days?/g, "");
+  const strengthUnit = form.strengthFrequency === "1" ? "day/week" : "days/week";
   const maintenanceValue = maintenanceCalories > 0 ? maintenanceCalories.toLocaleString("en-US") : null;
-  const bmiValue = bmi > 0 ? bmi.toFixed(1) : null;
+  const bmiValue = formatAdultBmi(bmi, true);
   const exportRange = (range, percentage, method) => range ? `${range.min}–${range.max} bpm (${percentage} ${method})` : "";
   const exportEntries = submitted ? snapshotExportEntries({
     goal: selectedGoal,
@@ -1040,7 +1004,7 @@ function TransformationForm() {
     waistNote: [
       waistInterpretation?.category && `${waistInterpretation.category}.`,
       waistInterpretation?.note,
-      "NICE classifications apply to adults with a BMI below 35 and are intended for screening.",
+      "NICE screening categories apply to adults with BMI below 35.",
     ].filter(Boolean).join(" "),
     limitedBody: isPregnantOrBreastfeeding,
     aerobic: activityReportingMode === "detailed"
@@ -1050,14 +1014,14 @@ function TransformationForm() {
       ? [activityGuidance, moderateEquivalent > 300 && "The 300-minute marker is a guideline reference, not a safety limit."].filter(Boolean).join(" ")
       : [aerobicIntensityLabel && `Reported intensity: ${aerobicIntensityLabel}.`, aerobicComparison.text].filter(Boolean).join(" "),
     equivalent: activityReportingMode === "detailed" ? moderateEquivalent : null,
-    strength: strengthFrequencyLabel && form.strengthFrequency !== "unsure" && `${strengthFrequencyLabel} days/week`,
+    strength: strengthFrequencyLabel && form.strengthFrequency !== "unsure" && `${strengthFrequencyLabel} ${strengthUnit}`,
     strengthNote: strengthComparison.text,
     energy: maintenanceValue && `${maintenanceValue} kcal/day`,
     macros: macroBreakdown && { protein, carbs, fat },
-    waterEstimate: waterEstimateValue && `${waterEstimateValue} ${waterReferenceUnitPerDay}`,
-    waterReference: waterPopulationValue && `${waterPopulationValue} ${waterReferenceUnitPerDay}`,
-    shareWater: effectiveLifeStage === "neither" && waterPopulationValue && `${waterPopulationValue} ${waterReferenceUnitPerDay}`,
-    nutritionUnavailable: !waterPopulationValue || !maintenanceValue,
+    waterEstimate: waterEstimate && `Approximately ${waterEstimate.value} ${waterEstimate.unit}`,
+    waterReference,
+    shareWater: effectiveLifeStage === "neither" && waterReference,
+    nutritionUnavailable: !waterReference || !maintenanceValue,
     needsNutritionConfirmation,
     maximum: predictedMaxHR && `${predictedMaxHR} bpm`,
     moderate: [exportRange(percentMaxRanges?.moderate, "65–75%", "Max HR"), exportRange(hrrRanges?.moderate, "40–59%", "HRR")].filter(Boolean).join("\n"),
@@ -1065,11 +1029,11 @@ function TransformationForm() {
     observations,
     service: suggestedServiceName,
   }) : null;
-  const imperialHeight = submitted && unitSystem === "imperial" ? cmToFeetInches(heightCm) : null;
+  const imperialHeight = submitted && unitSystem === "imperial" ? displayFeetInches(heightCm) : null;
   const exportRaw = {
     age: `${ageNum} years`,
     sex: form.gender === "female" ? "Female" : "Male",
-    height: imperialHeight ? `${imperialHeight.ft} ft ${round1(imperialHeight.inches)} in` : `${heightMetricDisplay} cm`,
+    height: imperialHeight ? `${imperialHeight.ft} ft ${imperialHeight.inches} in` : `${heightMetricDisplay} cm`,
     weight: `${weightDisplay} ${referenceWeightUnit}`,
     waist: waistValid ? `${waistDisplay} ${unitSystem === "imperial" ? "in" : "cm"}` : null,
     resting: restingHRValid ? `${restingHRNum} bpm` : null,
@@ -1375,13 +1339,13 @@ function TransformationForm() {
                       role="radio"
                       aria-checked={selected}
                       tabIndex={selected ? 0 : -1}
-                      onClick={() => setActivityReportingMode(mode)}
+                      onClick={() => changeActivityMode(mode)}
                       onKeyDown={(event) => {
                         if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
                         event.preventDefault();
                         const button = event.currentTarget;
                         const otherButton = button.nextElementSibling ?? button.previousElementSibling;
-                        setActivityReportingMode(mode === "estimate" ? "detailed" : "estimate");
+                        changeActivityMode(mode === "estimate" ? "detailed" : "estimate");
                         otherButton.focus();
                       }}
                       className={`flex min-h-12 flex-1 basis-[8ch] items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-sm font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-gray-900 sm:px-4 ${
@@ -1580,7 +1544,8 @@ function TransformationForm() {
                     Waist Circumference {unitSystem === "metric" ? "(cm)" : "(in)"}
                   </label>
                   <p id="waist-help" className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-                    Use a flexible tape around your waist, without compressing the skin. Measure after breathing out normally.
+                    Place a flexible tape halfway between your lowest rib and the top of your hip.
+                    Keep it level without compressing the skin. Measure after breathing out normally.
                   </p>
                   <input
                     id="transformation-waist"
@@ -1624,7 +1589,7 @@ function TransformationForm() {
                     Resting heart rate (bpm)
                   </label>
                   <p id="resting-hr-help" className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-                    Measure your pulse at rest (beats per minute). Heart Rate Reserve uses your resting heart rate to personalize moderate and vigorous intensity zones.
+                    Measure your pulse at rest. For Heart Rate Reserve, enter a whole number from 30 to 120 bpm.
                   </p>
                   <input
                     id="transformation-resting-hr"
@@ -1748,7 +1713,9 @@ function TransformationForm() {
             </button>
             <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
               <svg aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-gray-500 dark:text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.077A12 12 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-              <span>Life-stage information, medical restriction responses, resting heart rate and detailed activity minutes are not retained in saved session data.</span>
+                <span>This tab saves measurements, selected categories and the general health considerations answer.
+                  Life-stage information, medical restriction responses, resting heart rate and detailed activity minutes are not retained in saved session data.
+                  Re-enter detailed minutes after a reload.</span>
             </p>
           </div>
         </form>
@@ -1870,6 +1837,7 @@ function TransformationForm() {
                 {bmiCategory && <p className="font-medium text-blue-700 dark:text-blue-300">{bmiCategory}</p>}
                 <p>
                   BMI is a screening measure of weight relative to height. It does not directly measure body fat or overall fitness.
+                  CDC adult categories can be less informative during pregnancy, in later life or with high muscle mass.
                 </p>
                 {isPregnantOrBreastfeeding && (
                   <p className="font-medium text-amber-800 dark:text-amber-200">Not an appropriate weight target during pregnancy or breastfeeding.</p>
@@ -1881,7 +1849,7 @@ function TransformationForm() {
                 footer={<CalculatorLink href="/ideal-weight" label="Explore Reference Weight Calculator" className={measurementActionClass} />}
               >
                 <MeasurementValue value={referenceWeightRange || "—"} unit={referenceWeightRange ? referenceWeightUnit : undefined} />
-                <p className="font-medium text-gray-800 dark:text-gray-200">Adult BMI 18.5 to under 25</p>
+                <p className="font-medium text-gray-800 dark:text-gray-200">Adult BMI 18.5 to under 25 (rounded weight endpoints)</p>
                 <p>This population reference is intended for screening. It is not an individualized weight target.</p>
                 {isPregnantOrBreastfeeding && (
                   <p className="font-medium text-amber-800 dark:text-amber-200">Not an applicable weight target during pregnancy or breastfeeding.</p>
@@ -1941,7 +1909,7 @@ function TransformationForm() {
               <MeasurementCard
                 title="Weekly Aerobic Activity"
                 icon={<SnapshotIcon name="pulse" tone="emerald" />}
-                footer={(activityReportingMode === "estimate" && needsIntensityBreakdown) && (
+                footer={((activityReportingMode === "estimate" && needsIntensityBreakdown) || incompleteDetailedActivity) && (
                   <button type="button" className={measurementActionClass} onClick={refineActivity}>
                     Add detailed activity breakdown
                   </button>
@@ -1970,13 +1938,13 @@ function TransformationForm() {
                     <p>Reported intensity: {aerobicIntensityLabel || "Not provided"}</p>
                     <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/60">
                       <p className="font-semibold">{needsIntensityBreakdown ? "Precise comparison unavailable" : "Guideline comparison"}</p>
-                      <p>{needsIntensityBreakdown ? "The intensity breakdown is needed for a more precise guideline comparison." : aerobicComparison.text}</p>
+                      <p>{aerobicComparison.text}</p>
                     </div>
                   </>
                 )}
               </MeasurementCard>
               <MeasurementCard title="Strength Training" icon={<SnapshotIcon name="strength" tone="emerald" />}>
-                <MeasurementValue value={strengthFrequencyLabel || "Not provided"} unit={form.strengthFrequency && form.strengthFrequency !== "unsure" ? "days/week" : undefined} />
+                <MeasurementValue value={strengthFrequencyLabel || "Not provided"} unit={form.strengthFrequency && form.strengthFrequency !== "unsure" ? strengthUnit : undefined} />
                 <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/60">
                   <p className="font-semibold">{strengthComparison.type === "meets" ? "Consistent with frequency guidance" : "Guideline comparison"}</p>
                   <p>{strengthComparison.text}</p>
@@ -1995,7 +1963,7 @@ function TransformationForm() {
             <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
               <MeasurementCard title="Estimated Maintenance Energy" icon={<SnapshotIcon name="energy" tone="purple" />} footer={needsNutritionConfirmation ? (
                 <button type="button" className={measurementActionClass} onClick={() => reopenOptionalCard(setHydrationGroupOpen, "transformation-life-stage")}>Confirm Nutrition Eligibility</button>
-              ) : <CalculatorLink href="/calories" label="Explore Daily Calorie Calculator" className={measurementActionClass} />}>
+              ) : !isPregnantOrBreastfeeding && maintenanceValue && <CalculatorLink href="/calories" label="Explore Daily Calorie Calculator" className={measurementActionClass} />}>
                 {needsNutritionConfirmation ? (
                   <p>{NUTRITION_CONFIRMATION_GUIDANCE}</p>
                 ) : isPregnantOrBreastfeeding ? (
@@ -2006,7 +1974,7 @@ function TransformationForm() {
                     <p className="font-medium text-purple-700 dark:text-purple-300">2023 EER methodology</p>
                     <p>Estimated daily energy requirement based on your reported measurements and activity category. This is a maintenance estimate before any goal adjustment.</p>
                   </>
-                ) : <p>Please provide your inputs and activity category to calculate maintenance energy.</p>}
+                ) : <p>Please check the measurements, units and activity category. This combination cannot provide a reliable maintenance estimate.</p>}
               </MeasurementCard>
 
               <MeasurementCard title="Daily Total Water Reference" icon={<SnapshotIcon name="water" tone="blue" />} footer={
@@ -2016,7 +1984,7 @@ function TransformationForm() {
               }>
                 {medicalRestriction === "yes" ? <p>Medical fluid restriction: follow clinician advice.</p>
                   : effectiveLifeStage === "both" ? <p>Individualized guidance; no single numerical target.</p>
-                  : hydrationPopulationLiters == null ? (
+                  : !waterPopulation ? (
                     <>
                       <p className="font-semibold">Additional details needed</p>
                       <p>Answer the optional hydration questions to view your water reference.</p>
@@ -2024,29 +1992,29 @@ function TransformationForm() {
                     </>
                   ) : (
                     <>
-                      {hydrationWeightBasedLiters != null && (
-                        <div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950/40">
-                          <p className="font-medium text-blue-800 dark:text-blue-200">Weight-based observational estimate</p>
-                          <MeasurementValue
-                            value={waterEstimateValue}
-                            unit={waterReferenceUnitPerDay}
-                          />
-                        </div>
-                      )}
-                      <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                      <div className="rounded-xl bg-blue-50 p-3 dark:bg-blue-950/40">
                         <p className="font-medium">Population Adequate Intake reference</p>
-                        <p className="text-xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                          {waterPopulationValue} <span className="text-sm font-medium">{waterReferenceUnitPerDay}</span>
-                        </p>
+                        <MeasurementValue value={waterPopulation.value} unit={waterPopulation.unit} />
                         {effectiveLifeStage === "pregnant" && <p>Pregnancy reference</p>}
                         {effectiveLifeStage === "breastfeeding" && <p>Breastfeeding reference</p>}
                       </div>
-                      <p>These references describe total water from food and beverages. They do not prescribe an individual fluid intake.</p>
+                      {waterEstimate && (
+                        <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                          <p className="font-medium text-blue-800 dark:text-blue-200">Weight-based survey comparison</p>
+                          <p className="text-xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">
+                            Approximately {waterEstimate.value} <span className="text-sm font-medium">{waterEstimate.unit}</span>
+                          </p>
+                        </div>
+                      )}
+                      <p>
+                        The National Academies total water reference includes food and beverages. Your needs can vary with activity, heat, humidity, sweating and health.
+                        {waterEstimate && " The survey comparison reflects observed adult intake. Don’t add the figures together."}
+                      </p>
                     </>
                   )}
               </MeasurementCard>
 
-              <MeasurementCard title="Example Macronutrient Distribution" className="lg:col-span-2" footer={!needsNutritionConfirmation && <CalculatorLink href="/macros" label="Explore Macro Calculator" className={measurementActionClass} />}>
+              <MeasurementCard title="Example Macronutrient Distribution" className="lg:col-span-2" footer={macroBreakdown && <CalculatorLink href="/macros" label="Explore Macro Calculator" className={measurementActionClass} />}>
                 {needsNutritionConfirmation ? (
                   <p>Available after life-stage confirmation.</p>
                 ) : isPregnantOrBreastfeeding ? (
@@ -2076,7 +2044,7 @@ function TransformationForm() {
               <IntensityCard title="Vigorous Intensity" ranges={percentMaxRanges?.vigorous} reserve={hrrRanges?.vigorous} maximumPercent="76–96%" reservePercent="60–89%" talkTest="Speaking more than a few words requires pausing for breath." tone="rose" />
             </div>
             <SnapshotNote title="Interpreting the two methods">
-              <p>These are two different heart rate estimation methods. Their ranges may differ, and neither establishes your readiness for vigorous exercise. Heart Rate Reserve estimates incorporate resting heart rate.</p>
+              <p>These are two different heart rate estimation methods. Their ranges may differ, and neither establishes your readiness for vigorous exercise. Heart Rate Reserve estimates incorporate resting heart rate. Both methods use the unrounded maximum. Whole-beat endpoints are inclusive and move inward if rounding would make them overlap.</p>
               {!hrrRanges && restingHR !== "" && <p>Heart Rate Reserve is unavailable for the reported resting heart rate. Check the measurement and the resting heart rate guidance.</p>}
               {!hrrRanges && restingHR === "" && predictedMaxHR && !isPregnantOrBreastfeeding && (
                 <button type="button" className={measurementActionClass} onClick={() => reopenOptionalCard(setRestingHRGroupOpen, "transformation-resting-hr")}>Add resting heart rate</button>
@@ -2127,14 +2095,18 @@ function TransformationForm() {
                     {activityReportingMode === "detailed"
                       ? <p>{moderateEquivalent != null ? `Your reported aerobic activity is ${moderateEquivalent.toLocaleString("en-US")} moderate-equivalent min/week.` : "Both moderate and vigorous minutes are needed for an exact moderate-equivalent comparison."}</p>
                       : <p>Your quick aerobic estimate uses reported duration and intensity ranges. An exact moderate-equivalent total requires a detailed breakdown.</p>}
-                    <p>Your reported strength-training frequency {strengthFrequencyLabel && form.strengthFrequency !== "unsure" ? `(${strengthFrequencyLabel} days/week)` : "(not reported)"} and aerobic activity are compared with <a className="font-medium underline underline-offset-2" href="https://www.who.int/publications/i/item/9789240015128/">general adult activity guidance</a>. Strength frequency alone cannot establish whether effort and major muscle-group guidance are met. The comparison uses general adult guidance across adult ages.</p>
+                    <p>Your reported strength-training frequency {strengthFrequencyLabel && form.strengthFrequency !== "unsure" ? `(${strengthFrequencyLabel} ${strengthUnit})` : "(not reported)"} and aerobic activity are compared with <a className="font-medium underline underline-offset-2" href="https://www.who.int/publications/i/item/9789240015128/">general adult activity guidance</a>. Strength frequency alone cannot establish whether effort and major muscle-group guidance are met. The comparison uses general adult guidance across adult ages.</p>
                   </>
                 },
                 {
                   title: "Energy & Nutrition", icon: "energy", tone: "purple", content: <>
                     <p>{maintenanceValue ? `Estimated maintenance energy is ${maintenanceValue} kcal/day.` : "A general adult maintenance estimate is unavailable."} The <a className="font-medium underline underline-offset-2" href="https://doi.org/10.17226/26818">2023 DRI adult Estimated Energy Requirement</a> uses your selected activity category. The estimate provides a maintenance reference before any weight-change adjustment.</p>
                     <p>{macroBreakdown ? `The illustrative 25% protein, 45% carbohydrate and 30% fat split corresponds to ${protein} g protein, ${carbs} g carbohydrate and ${fat} g fat.` : "The illustrative 25% protein, 45% carbohydrate and 30% fat split requires a valid maintenance estimate."}</p>
-                    <p>{hydrationPopulationLiters != null ? `The population total-water reference is ${formatWaterReference(hydrationPopulationLiters, 1)}/day.` : "A population total-water reference is unavailable."} Total water includes food and beverages. Heart failure, kidney disease or fluid restrictions require individual medical guidance.</p>
+                    <p>
+                      {waterReference ? `The population total-water reference is ${waterReference}.` : "A population total-water reference is unavailable."}{" "}
+                      {waterEstimate && "The weight-based comparison uses the median total water intake observed in an Australian adult survey (35.5 mL/kg/day). "}
+                      Total water includes food and beverages. Heart failure, kidney disease or fluid restrictions require individual medical guidance.
+                    </p>
                   </>
                 },
                 {

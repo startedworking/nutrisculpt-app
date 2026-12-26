@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { snapshotExportEntries } from "../app/transformation/snapshot-export-model.mjs";
+import { formatAdultBmi, formatWaistRatio } from "../lib/bmi-display.mjs";
 import {
   describeSnapshotAttachment, normalizeSnapshotAttachment, readSnapshotAttachment, snapshotAttachmentCandidate,
 } from "../lib/snapshot-attachment.mjs";
@@ -70,6 +71,36 @@ test("only eligible projected entries are carried, with no underlying notes or r
   });
   assert.equal(snapshotAttachmentCandidate(null, "metric"), null);
   assert.equal(snapshotAttachmentCandidate({ applicability: { value: "Unconfirmed" } }, "metric"), null);
+});
+
+test("R1-C3 screening values preserve legacy v1 numbers, extra digits and only known boundary qualifiers", () => {
+  const cases = [
+    [22.9, 0.48, "22.9", "0.48"], [24.98269896, 0.49941176, "24.98", "0.499"],
+    [34.98269896, 0.59941176, "34.98", "0.599"], [24.99667796, 0.49999, "<25", "<0.50"],
+  ];
+  for (const boundary of [18.5, 25, 30, 35, 40]) {
+    for (const limit of [0.4, 0.5, 0.6]) {
+      cases.push([boundary - 0.0001, limit - 0.0001, "<" + boundary, "<" + limit.toFixed(2)]);
+      cases.push([boundary, limit, boundary.toFixed(1), limit.toFixed(2)]);
+      cases.push([boundary + 0.0001, limit + 0.0001, boundary.toFixed(1), limit.toFixed(2)]);
+    }
+  }
+  for (const [bmi, ratio, displayBmi, displayRatio] of cases) {
+    const entries = snapshotExportEntries({ bmi: formatAdultBmi(bmi, true) + " kg/m²", waistRatio: formatWaistRatio(ratio) });
+    assert.equal(entries.bmi.value, displayBmi + " kg/m²");
+    assert.equal(entries.waistRatio.value, displayRatio);
+    const draft = snapshotAttachmentCandidate(entries, "imperial");
+    const supplied = { ...attachment, ...draft };
+    assert.ok(readSnapshotAttachment({ snapshotAttachment: supplied }, false).error);
+    const normalized = normalizeSnapshotAttachment(JSON.parse(JSON.stringify(supplied)));
+    assert.deepEqual(normalized, supplied);
+    assert.deepEqual(describeSnapshotAttachment(normalized)[0].rows.map(row => row.value), [entries.bmi.value, displayRatio]);
+    assert.deepEqual(Object.keys(normalized.sections.body), ["bmi", "waistRatio"]);
+  }
+  for (const body of [{ bmi: "<24" }, { bmi: "<25.0" }, { bmi: "25" }, { bmi: 24.999 }, { bmi: 22.43 },
+    { waistRatio: "<0.51" }, { waistRatio: 0.4999 }, { waistRatio: 0.333 }, { waistRatio: "<script>" }]) {
+    assert.equal(normalizeSnapshotAttachment({ ...attachment, sections: { body } }), null);
+  }
 });
 
 test("request body caps both declared and streamed sizes before JSON parsing", async () => {

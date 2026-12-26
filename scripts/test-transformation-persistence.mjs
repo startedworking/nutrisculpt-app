@@ -164,7 +164,7 @@ test("invalid unit system rejected", () => {
 });
 
 test("missing required categorical field rejected", () => {
-  for (const field of ["age", "gender", "activity", "primaryGoal"]) {
+  for (const field of ["age", "gender", "activity"]) {
     const payload = createTransformationSessionPayload({
       unitSystem: "metric",
       canonical: baseCanonical,
@@ -176,6 +176,29 @@ test("missing required categorical field rejected", () => {
       null,
       `expected ${field} blank to be rejected`
     );
+  }
+});
+
+test("R1-C3 restores optional goals and omits incompatible quick answers in detailed mode", () => {
+  for (const primaryGoal of ["", "strength", "unsure"]) {
+    const form = { ...baseForm, primaryGoal, aerobicActivity: "none", aerobicIntensity: "vigorous",
+      detailedModerate: "60", detailedVigorous: "15", restingHR: "61", hydrationLifeStage: "pregnant" };
+    const payload = createTransformationSessionPayload({
+      unitSystem: "metric", canonical: baseCanonical, form, activityReportingMode: "detailed",
+    });
+    const { inputs } = validateTransformationSessionPayload(JSON.parse(JSON.stringify(payload)));
+    assert.equal(inputs.primaryGoal, primaryGoal);
+    assert.equal(inputs.strengthFrequency, form.strengthFrequency);
+    for (const key of ["aerobicActivity", "aerobicIntensity", "activityReportingMode",
+      "detailedModerate", "detailedVigorous", "restingHR", "hydrationLifeStage"]) {
+      assert.equal(Object.hasOwn(inputs, key), false);
+    }
+    payload.inputs.primaryGoal = "constructor";
+    assert.equal(validateTransformationSessionPayload(payload), null);
+    delete payload.inputs.primaryGoal;
+    assert.ok(validateTransformationSessionPayload(payload));
+    const quick = createTransformationSessionPayload({ unitSystem: "metric", canonical: baseCanonical, form });
+    assert.equal(validateTransformationSessionPayload(quick).inputs.aerobicActivity, "none");
   }
 });
 

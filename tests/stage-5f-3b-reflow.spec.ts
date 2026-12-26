@@ -58,10 +58,11 @@ for (const route of ["bmi", "calories", "macros", "one-rm", "ideal-weight", "wat
     await enlarge(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "60px");
     if (route === "water-intake") {
-      const mode = page.getByRole("button", { name: "Exercise Hydration & Recovery" });
-      await mode.focus();
+      const imperial = page.getByRole("button", { name: /^Imperial/ });
+      await imperial.focus();
       await page.keyboard.press("Space");
-      await expect(mode).toHaveAttribute("aria-pressed", "true");
+      await expect(imperial).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByLabel("Body weight (lbs)")).toBeVisible();
       await expectOutline(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     }
@@ -87,7 +88,12 @@ for (const route of ["calories", "macros"]) {
     }
     if (route === "macros") {
       await page.getByRole("radio", { name: "Enter manually" }).check();
+      await page.getByLabel("Age", { exact: true }).fill("25");
+      await page.locator("#nutrition-stage").selectOption("neither");
       await expect(page.getByRole("combobox", { name: "Physical Activity Level" })).toHaveCount(0);
+      await page.getByRole("radio", { name: "Calculate from body stats" }).check();
+      await page.getByRole("radio", { name: "Enter manually" }).check();
+      await expect(page.locator("#nutrition-stage")).toHaveValue("");
       await page.getByRole("radio", { name: "Calculate from body stats" }).check();
       await expectSelection(page.getByRole("combobox", { name: "Physical Activity Level" }));
     }
@@ -164,10 +170,12 @@ for (const route of ["calories", "macros"]) {
       await page.getByLabel("Goal", { exact: true }).selectOption("-250");
     } else {
       await page.getByRole("radio", { name: "Enter manually" }).check();
+      await page.getByLabel("Age", { exact: true }).fill("25");
+      await page.locator("#nutrition-stage").selectOption("neither");
       await page.getByLabel("Daily Calorie Target").fill("2000");
     }
     const numbers = page.locator("[data-result-value] span:first-child");
-    await expect(numbers).toHaveText(route === "calories" ? ["2706", "2956", "1643"] : ["125", "225", "67"]);
+    await expect(numbers).toHaveText(route === "calories" ? ["2956", "1643"] : ["125", "225", "67"]);
     await enlarge(page);
     for (const number of await numbers.all()) {
       expect(await number.evaluate(el => {

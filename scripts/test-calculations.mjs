@@ -16,6 +16,7 @@ import {
   calculateBMI,
   classifyBMI,
   bmiHealthyRange,
+  quickAerobicComparison, moderateEquivalentMinutes,
   calculateIdealWeight,
   calculateAllIdealWeights,
   idealWeightHealthyRange,
@@ -99,9 +100,27 @@ test("water units are derived from one unrounded litre value", () => {
 // Heart rate
 // ---------------------------------------------------------------------------
 
+test("R1-C3 quick aerobic bins cannot resolve a mixed threshold without separate minutes", () => {
+  for (const intensity of ["moderate", "vigorous", "mixed", "unsure", ""]) {
+    assert.equal(quickAerobicComparison("75_149", intensity).type, "uncertain");
+    assert.equal(quickAerobicComparison("lt75", intensity).type, "below");
+    assert.equal(quickAerobicComparison("none", intensity).type, "below");
+  }
+  assert.equal(quickAerobicComparison("150_299", "moderate").type, "minimum");
+  assert.equal(quickAerobicComparison("gte300", "unsure").type, "uncertain");
+  assert.equal(moderateEquivalentMinutes(15, 60), 135);
+  assert.equal(moderateEquivalentMinutes(0, 75), 150);
+  assert.equal(moderateEquivalentMinutes(100, 30), 160);
+  assert.equal(moderateEquivalentMinutes(0, 0), 0);
+  for (const invalid of [null, undefined, Infinity, NaN, -1, 0.25, Number.MAX_VALUE]) {
+    assert.equal(moderateEquivalentMinutes(10, invalid), null);
+    assert.equal(moderateEquivalentMinutes(invalid, 0), null);
+  }
+});
+
 test("max HR equations match their published constants", () => {
   assert.equal(predictMaxHR({ methodId: "standard", age: 25, sex: "male" }), 195);
-  assert.equal(predictMaxHR({ methodId: "tanaka", age: 25, sex: "male" }), 191);
+  assert.equal(predictMaxHR({ methodId: "tanaka", age: 25, sex: "male" }), 190.5);
   assert.equal(predictMaxHR({ methodId: "tanaka", age: 50, sex: "female" }), 173);
   assert.equal(predictMaxHR({ methodId: "gulati", age: 25, sex: "female" }), 184);
 });
@@ -130,8 +149,11 @@ test("HR validation rejects impossible reserves", () => {
     sex: "male",
   });
   assert.equal(result.valid, false);
-  assert.ok(result.errors.reserve);
-  assert.equal(result.errors.restingHR, undefined);
+  assert.match(result.errors.restingHR, /30 to 120/);
+  assert.equal(result.predicted, 195);
+  const noReserve = validateHeartRateInputs({ age: 25, maxHR: 120, restingHR: 120, useCustomMaxHR: true });
+  assert.ok(noReserve.errors.reserve);
+  assert.equal(noReserve.errors.restingHR, undefined);
 });
 
 test("HR validation rejects missing or out-of-range values", () => {
@@ -172,6 +194,10 @@ test("HR validation rejects missing or out-of-range values", () => {
 
 test("Brzycki returns the entered load at 1 repetition", () => {
   assert.equal(estimateOneRM(100, 1, "brzycki"), 100);
+  for (const method of ["epley", "lander", "lombardi", "mayhew", "oconnor", "wathan"]) {
+    assert.equal(estimateOneRM(100, 1, method), 100);
+  }
+  assert.equal(estimateAllOneRM(100, 1), null);
 });
 
 test("Brzycki at 5 repetitions", () => {
@@ -254,6 +280,10 @@ test("ideal weight formulas return plausible values", () => {
 
 test("invalid ideal weight inputs return null", () => {
   assert.equal(calculateIdealWeight({ heightCm: 0, gender: "male", formulaId: "devine" }), null);
+  assert.equal(calculateIdealWeight({ heightCm: 99, gender: "", formulaId: "bmi" }), 22 * 0.99 * 0.99);
+  assert.deepEqual(idealWeightHealthyRange(99), bmiHealthyRange(99));
+  assert.deepEqual(Object.keys(calculateAllIdealWeights({ heightCm: 99, gender: "male" })), ["bmi"]);
+  assert.equal(calculateIdealWeight({ heightCm: 152.4, gender: "male", formulaId: "devine" }), 50);
   assert.equal(calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "nonexistent" }), null);
   assert.equal(calculateIdealWeight({ heightCm: 90, gender: "male", formulaId: "devine" }), null);
 });
@@ -353,10 +383,10 @@ test("calorie validation rejects invalid inputs", () => {
   assert.equal(calculateRMR(70, 170, 200, "male"), null);
 });
 
-test("target calorie calculation", () => {
-  assert.equal(round(calculateTargetCalories(1672.5, -500), 1), 1172.5);
+test("maintenance stays independent of unsupported weight-change adjustments", () => {
+  assert.equal(calculateTargetCalories(1672.5, -500), null);
   assert.equal(round(calculateTargetCalories(1672.5, 0), 1), 1672.5);
-  assert.equal(round(calculateTargetCalories(1672.5, 500), 1), 2172.5);
+  assert.equal(calculateTargetCalories(1672.5, 500), null);
   assert.equal(calculateTargetCalories(0, -500), null);
 });
 

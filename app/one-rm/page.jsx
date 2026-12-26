@@ -16,10 +16,10 @@ import { ONE_RM_EXERCISE_LABELS, strengthImageResult } from "@/lib/calculator-im
 import { StrengthLadder } from "@/components/atoms/CalculatorVisuals";
 import { strengthLadder, strengthLoad } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
+import { displayMeasurement, useBodyMeasurements } from "@/components/atoms/AdultEnergyInputs";
 import {
   round,
   kgToLb,
-  lbToKg,
   ONE_RM_FORMULAS,
   PRIMARY_ONE_RM_ID,
   estimateOneRM,
@@ -73,24 +73,7 @@ export default function OneRMCalculator() {
   const [weightTouched, setWeightTouched] = useState(false);
   const [repsTouched, setRepsTouched] = useState(false);
 
-  // Store both metric and imperial values; null = blank / not provided.
-  const [weight, setWeight] = useState({ kg: null, lb: null });
-
-  // Weight handlers — convert only finite values; blank clears the pair. The
-  // canonical kilogram value is stored at full precision (no premature
-  // rounding); display rounding happens only at the presentation boundary.
-  const handleWeightChange = (value, unit) => {
-    const parsed = parseFiniteNumber(value);
-    if (parsed == null) {
-      setWeight({ kg: null, lb: null });
-      return;
-    }
-    if (unit === "kg") {
-      setWeight({ kg: parsed, lb: round(kgToLb(parsed), 1) });
-    } else {
-      setWeight({ kg: lbToKg(parsed), lb: parsed });
-    }
-  };
+  const { weight, changeWeight: handleWeightChange } = useBodyMeasurements();
 
   // The native picker is usable while the client bundle loads. Adopt the live
   // DOM values once, before the first React update can replace early input.
@@ -99,9 +82,9 @@ export default function OneRMCalculator() {
     const load = document.getElementById("one-rm-weight");
     const count = document.getElementById("one-rm-reps");
     if (picker.value) setExercise(picker.value);
-    if (load.value) handleWeightChange(load.value, "kg");
+    if (load.value) handleWeightChange(parseFiniteNumber(load.value), "kg");
     if (count.value) setReps(parseFiniteNumber(count.value));
-  }, []);
+  }, [handleWeightChange]);
 
   const exerciseName = exercise === "Other" ? validateCustomExerciseName(customExercise) : exercise;
 
@@ -121,7 +104,7 @@ export default function OneRMCalculator() {
   // same precision as the 100% load. The other six estimates keep their
   // whole-unit educational comparison.
   const oneRMResults = useMemo(() => {
-    if (!inputsValid) return null;
+    if (!inputsValid || reps === 1) return null;
 
     const all = estimateAllOneRM(weightKg, reps);
     const primaryValue = estimateOneRM(weightKg, reps, PRIMARY_ONE_RM_ID);
@@ -186,7 +169,9 @@ export default function OneRMCalculator() {
 
   const loadUnit = unitSystem === "metric" ? "kg" : "lbs";
   const chartUnit = unitSystem === "metric" ? "kg" : "lb";
-  const primaryLoad = oneRMResults?.equations[PRIMARY_ONE_RM_ID][chartUnit] ?? null;
+  const recorded = inputsValid && policy.level === "recorded";
+  const primaryLoad = recorded ? displayMeasurement(weight, chartUnit)
+    : oneRMResults?.equations[PRIMARY_ONE_RM_ID][chartUnit] ?? null;
   const loadLadder = strengthLadder(oneRMResults?.primary.value, chartUnit);
 
   const imageResult = useMemo(
@@ -282,7 +267,7 @@ export default function OneRMCalculator() {
             id="one-rm-weight"
             error={weightTouched && !weightValid ? "Enter a weight greater than 0." : undefined}
             label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-            value={unitSystem === "metric" ? (weight.kg == null ? "" : round(weight.kg, 1)) : (weight.lb == null ? "" : weight.lb)}
+                value={displayMeasurement(weight, chartUnit)}
             onChange={(value) =>
               handleWeightChange(
                 value,
@@ -321,6 +306,7 @@ export default function OneRMCalculator() {
             <li>Machine exercises: the result relates to that machine&apos;s indicated resistance.</li>
             <li>Bodyweight exercises: added weight alone does not necessarily represent total resistance.</li>
             <li>Pull-up/Chin-up: estimating 1RM from bodyweight plus added resistance has clear limitations.</li>
+                <li>Estimates assume a challenging set with consistent technique and few repetitions left. An easier set can underestimate capacity. You do not need to train to failure.</li>
           </ul>
           <p className="mt-1">No bodyweight is added automatically.</p>
         </div>
@@ -329,7 +315,7 @@ export default function OneRMCalculator() {
         <div className="mt-6">
           <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
             <p>
-              <strong>Safety Note:</strong> This is an estimate, not a measurement. Always warm up
+              <strong>Safety Note:</strong> A single lift records the load. Multiple repetitions give an estimate. Always warm up
               properly, use proper form, and consider a spotter for heavy lifts. Beginners may
               benefit more from submaximal training and supervision than from maximal testing. Start
               conservatively and progress gradually.
@@ -338,9 +324,12 @@ export default function OneRMCalculator() {
         </div>
       </motion.div>
 
-      <CalculatorResult title="Estimated 1RM Results" icon={faDumbbell} className="mt-8">
-        <ResultAnnouncement message={primaryLoad !== null ? `Estimated one-repetition maximum ${primaryLoad} ${loadUnit}.` : ""} />
-        {!oneRMResults ? (
+      <CalculatorResult title={recorded ? "Recorded load" : "Estimated 1RM Results"} icon={faDumbbell}>
+        <ResultAnnouncement message={primaryLoad !== null
+          ? recorded ? `Recorded load ${primaryLoad} ${loadUnit} for 1 repetition.`
+            : `Estimated one-repetition maximum ${primaryLoad} ${loadUnit}.`
+          : ""} />
+        {!oneRMResults && !recorded ? (
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Enter a valid weight and repetition count to calculate your 1RM.
           </p>
@@ -348,50 +337,54 @@ export default function OneRMCalculator() {
           <>
             <div className="min-w-0 rounded-xl bg-purple-50 p-4 dark:bg-purple-950/40">
               <h3 dir="auto" className={exerciseName ? "text-2xl font-bold leading-tight text-purple-800 dark:text-purple-200 [overflow-wrap:anywhere] sm:text-3xl" : "sr-only"}>
-                {exerciseName || (reps === 1 ? "Recorded load" : "Estimated one-rep maximum")}
+                {exerciseName || (recorded ? "Recorded load" : "Estimated one-rep maximum")}
               </h3>
               <ResultValue value={primaryLoad} unit={loadUnit} />
             </div>
 
-            <StrengthLadder visual={loadLadder} selectedPercentage={customPct} selectedLoad={customLoad?.[chartUnit]} />
+            {oneRMResults && <StrengthLadder visual={loadLadder} selectedPercentage={customPct} selectedLoad={customLoad?.[chartUnit]} />}
             <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               <p>
-                {reps === 1
+                {recorded
                   ? "Recorded load for 1 repetition (not necessarily a true maximal attempt)"
                   : `Estimated using the Brzycki equation. Based on a set of ${reps} repetitions.`}
               </p>
               {loadLadder && (
                 <p>Loads use the unrounded estimate. Use them for comparison and choose loads appropriate to your abilities.</p>
               )}
-              {reliability && (
+              {oneRMResults && reliability && (
                 <p>
                   <strong>{reliability.label}:</strong> {reliability.note}
                 </p>
               )}
             </div>
 
-            <h3 className="mb-3 mt-5 text-base font-semibold">Equation Comparison</h3>
-            <div className="flex flex-wrap gap-2 sm:gap-3 [&>div]:min-w-min [&>div]:max-w-full [&>div]:grow [&>div]:basis-[45%] sm:[&>div]:basis-[30%]">
-              {Object.entries(oneRMResults.equations).map(([id, result]) => (
-                <ResultMetric
-                  key={id}
-                  as="h4"
-                  title={id === PRIMARY_ONE_RM_ID ? `${result.name} (primary)` : result.name}
-                  className={id === PRIMARY_ONE_RM_ID ? "bg-blue-50 dark:bg-blue-950/40" : ""}
-                >
-                  <ResultValue value={unitSystem === "metric" ? result.kg : result.lb} unit={loadUnit} compact />
-                </ResultMetric>
-              ))}
-            </div>
+            {oneRMResults && (
+              <>
+                <h3 className="mb-3 mt-5 text-base font-semibold">Equation Comparison</h3>
+                <div className="flex flex-wrap gap-2 sm:gap-3 [&>div]:min-w-min [&>div]:max-w-full [&>div]:grow [&>div]:basis-[45%] sm:[&>div]:basis-[30%]">
+                  {Object.entries(oneRMResults.equations).map(([id, result]) => (
+                    <ResultMetric
+                      key={id}
+                      as="h4"
+                      title={id === PRIMARY_ONE_RM_ID ? `${result.name} (primary)` : result.name}
+                      className={id === PRIMARY_ONE_RM_ID ? "bg-blue-50 dark:bg-blue-950/40" : ""}
+                    >
+                      <ResultValue value={unitSystem === "metric" ? result.kg : result.lb} unit={loadUnit} compact />
+                    </ResultMetric>
+                  ))}
+                </div>
 
-            {oneRMResults.spread && (
-              <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-                Equation spread:{" "}
-                {unitSystem === "metric" ? oneRMResults.spread.min.kg : oneRMResults.spread.min.lb}
-                –
-                {unitSystem === "metric" ? oneRMResults.spread.max.kg : oneRMResults.spread.max.lb}{" "}
-                {loadUnit} across the seven equations. This is a descriptive comparison, not a confidence interval.
-              </p>
+                {oneRMResults.spread && (
+                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+                    Equation spread:{" "}
+                    {unitSystem === "metric" ? oneRMResults.spread.min.kg : oneRMResults.spread.min.lb}
+                    –
+                    {unitSystem === "metric" ? oneRMResults.spread.max.kg : oneRMResults.spread.max.lb}{" "}
+                    {loadUnit} across the seven equations. This is a descriptive comparison, not a confidence interval.
+                  </p>
+                )}
+              </>
             )}
           </>
         )}
@@ -447,10 +440,9 @@ export default function OneRMCalculator() {
                 Estimated 1RM values are predictions, not measurements. Accuracy depends on the
                 exercise, testing conditions, technique, fatigue and training experience, and
                 estimates become less reliable above about 10 repetitions. Different equations give
-                different results; the spread is descriptive, not a confidence interval. At 1
-                repetition the value is the load you recorded, not necessarily a true maximal
-                attempt. These estimates are for programming education only — they are not a reason
-                to attempt an unsafe maximum lift. Beginners may benefit more from submaximal
+                  different results. The spread is descriptive and cannot establish a confidence interval.
+                  A precise decimal does not make the prediction more certain.
+                  These estimates are for programming education only. Beginners may benefit more from submaximal
                 training and supervision.
               </>
             }
@@ -596,10 +588,10 @@ export default function OneRMCalculator() {
               For Strength:
             </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Focus on 80-95% 1RM range</li>
-              <li>• 3-6 reps per set</li>
-              <li>• Longer rest periods (3-5 min)</li>
-              <li>• Progressive overload weekly</li>
+              <li>• Compare loads for the same exercise and equipment.</li>
+              <li>• Choose a load you can control throughout the movement.</li>
+              <li>• Allow enough rest to maintain technique.</li>
+              <li>• Base progression on performance and recovery, without a fixed weekly increase.</li>
             </ul>
           </div>
           <div className="space-y-2">
@@ -607,11 +599,9 @@ export default function OneRMCalculator() {
               For Hypertrophy:
             </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Train at 65-80% 1RM</li>
-              <li>• 8-15 reps per set</li>
-              <li>• Hypertrophy also occurs at other loads</li>
-              <li>• Moderate rest (60-90 sec)</li>
-              <li>• Higher training volume</li>
+              <li>• Muscle growth can occur across different loads.</li>
+              <li>• A percentage alone cannot tell you how challenging a set will feel.</li>
+              <li>• Match repetitions, rest and volume to your training experience and recovery.</li>
             </ul>
           </div>
         </div>
@@ -631,8 +621,8 @@ export default function OneRMCalculator() {
         <HealthDisclaimer
           universalDisclaimer={
             <>
-              The results provided are estimates based on general population
-              formulas and the information you have entered. They are
+              A single repetition records the load you entered. Estimates from
+              multiple repetitions use population formulas. These results are
               intended for general educational and fitness guidance, not as a
               substitute for professional medical advice. Individual
               requirements may vary depending on age, body composition,
@@ -650,7 +640,7 @@ export default function OneRMCalculator() {
           }
           specificCaution={
             <>
-              This is an estimated strength value, not a recommendation to attempt a maximum lift.
+            A recorded load or estimate cannot establish readiness for a maximum lift.
               Accuracy depends on the exercise, testing conditions, technique, fatigue and training
               experience, and is reduced above about 10 repetitions. Beginners may benefit more
               from submaximal training and supervision. Do not attempt maximal lifts if you are

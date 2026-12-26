@@ -1,13 +1,19 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Owner review feedback batch 1", () => {
-  test("FEEDBACK 1: Senior Citizens heading appears on homepage Who We Help", async ({
+  test("FEEDBACK 1: Who We Help includes Senior Citizens and their coaching description", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: /Senior Citizens/ }),
-    ).toBeVisible();
+    const audience = page.getByRole("region", { name: "Who We Help", exact: true });
+    await expect(audience.getByRole("heading", { name: "Who We Help", level: 2 })).toBeVisible();
+    const entry = audience.locator("dl > div").filter({
+      has: page.getByRole("term").filter({ hasText: /^Senior Citizens$/ }),
+    });
+    await expect(entry.getByRole("term")).toBeVisible();
+    const detail = entry.getByRole("definition");
+    await expect(detail).toBeVisible();
+    await expect(detail).toHaveText("Work on strength and balance for everyday activities.");
   });
 
   test("FEEDBACK 2: Full Footer appears on homepage only", async ({ page }) => {
@@ -84,7 +90,7 @@ test.describe("Owner review feedback batch 1", () => {
   }) => {
     await page.goto("/expert-connect");
     await expect(
-      page.getByRole("link", { name: /Privacy Notice/i }),
+      page.getByRole("link", { name: /Read the privacy notice/i }),
     ).toBeVisible();
   });
 
@@ -96,25 +102,30 @@ test.describe("Owner review feedback batch 1", () => {
     await expect(page.getByText(/WhatsApp/i)).not.toBeVisible();
   });
 
-  test("FEEDBACK 5: Scrolling over focused number input does not change value", async ({
+  test("FEEDBACK 5: Scrolling over focused BMI measurements preserves values and eligibility", async ({
     page,
   }) => {
     await page.goto("/bmi");
-    const ageInput = page.getByLabel("Age");
-    await ageInput.click();
-    await ageInput.fill("30");
-    await expect(ageInput).toHaveValue("30");
-
-    // Dispatch wheel event directly on the focused input element
-    await ageInput.evaluate((el) => {
-      el.dispatchEvent(
-        new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }),
-      );
-    });
-    await expect(ageInput).toHaveValue("30");
-
-    // Page can still scroll
-    await page.evaluate(() => window.scrollBy(0, 100));
+    const adult = page.getByRole("checkbox", { name: "I am 20 years of age or older.", exact: true });
+    await expect(adult).not.toBeChecked();
+    for (const [name, value] of [["Weight (kg)", "70"], ["Height (cm)", "175"]]) {
+      const field = page.getByRole("spinbutton", { name, exact: true });
+      await field.click();
+      await field.fill(value);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue(value);
+      await field.hover();
+      const before = await page.evaluate(() => window.scrollY);
+      await page.mouse.wheel(0, 100);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue(value);
+      await expect(adult).not.toBeChecked();
+    }
+    const result = page.getByRole("heading", { name: "Your BMI Result" }).locator("..");
+    await expect(result).not.toContainText("22.9");
+    await adult.check();
+    await expect(result).toContainText("22.9");
   });
 
   test("FEEDBACK 5: Calories age input mouse-wheel protection", async ({

@@ -1,4 +1,5 @@
 import { CHART_COLORS, scaleLabel } from "@/lib/calculator-visuals.mjs";
+import { round } from "@/lib/calculators.mjs";
 
 const surface = "min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/40 sm:p-4";
 const track = "relative h-2.5 rounded-full bg-slate-200 dark:bg-slate-700";
@@ -101,9 +102,9 @@ export function ReferenceWeightRuler({ visual }) {
       </div>
       <Ticks axis={axis} />
       <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs leading-relaxed">
-        <span>Lower endpoint <strong>{lower.toFixed(1)} {unit}</strong></span>
+        <span>Lower endpoint <strong>{round(lower, 1).toFixed(1)} {unit}</strong></span>
         {bmi22 != null && <span>Dashed marker <strong>BMI 22</strong></span>}
-        <span>Upper bound <strong>{upper.toFixed(1)} {unit}</strong> (exclusive)</span>
+        <span>Upper bound <strong>{round(upper, 1).toFixed(1)} {unit}</strong> (exclusive)</span>
       </div>
     </figure>
   );

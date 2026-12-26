@@ -81,7 +81,9 @@ function SharingSession({ kind, result, unavailableMessage }) {
       : " You can close this dialog while you wait."
     : "";
   const message = feedback?.request === request ? feedback : null;
-  const publicLink = calculatorShareLink(process.env.NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN, kind);
+  const origin = process.env.NUTRISCULPT_PUBLIC_ORIGIN;
+  const publicLink = typeof window !== "undefined" && window.location.origin === origin
+    ? calculatorShareLink(origin, kind) : null;
 
   useEffect(() => () => { operation.current = null; }, []);
 

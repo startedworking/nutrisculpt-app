@@ -78,7 +78,7 @@ test("empty enquiry links repeated attempts to the fields and retains keyboard c
   await destination(page.locator("#enquiry-success"));
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ primaryGoal: goal, source: "entry:calculator-bmi", selectedServiceCategory: "strength-fitness-performance" });
-  for (const key of ["discoverySource", "clientTimeZone", "snapshotAttachment"]) expect(sent[0]).not.toHaveProperty(key);
+  for (const key of ["under18Guardian", "discoverySource", "clientTimeZone", "snapshotAttachment"]) expect(sent[0]).not.toHaveProperty(key);
 });
 
 test("one missing alternative and invalid formats give linked guidance without losing optional choices", async ({ page }) => {
@@ -111,6 +111,45 @@ test("one missing alternative and invalid formats give linked guidance without l
   await destination(page.locator("#enquiry-success"));
   expect(sent[0]).toMatchObject({ primaryGoal: goal, source: "entry:calculator-bmi", discoverySource: "instagram",
     selectedServiceCategory: "strength-fitness-performance", clientTimeZone: "Australia/Adelaide" });
+  expect(sent[0]).not.toHaveProperty("under18Guardian");
+});
+
+test("Launch 2 opens the privacy notice by keyboard and requires fresh guardian confirmation", async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 412, height: 850 });
+  const sent = await enquiries(page);
+  await complete(page);
+  const consent = page.locator("#privacyConsent");
+  const link = page.getByRole("link", { name: "Read the privacy notice (opens in a new tab)" });
+  await expect(consent).toHaveAccessibleDescription(/Read the privacy notice/);
+  await expect(link).toHaveAttribute("href", "/privacy-policy");
+  await consent.press("Tab");
+  await expect(link).toBeFocused();
+  const [notice] = await Promise.all([page.waitForEvent("popup"), link.press("Enter")]);
+  await expect(notice.getByRole("heading", { level: 1, name: "Privacy Notice" })).toBeVisible();
+  expect(await notice.evaluate(() => window.opener === null)).toBe(true);
+  await notice.close();
+  await expect(consent).toBeChecked();
+  await expect(page.locator("#primaryGoal")).toHaveValue(goal);
+
+  const age = page.locator("#ageGroup");
+  await age.selectOption("Under 18");
+  const guardian = page.locator("#under18Guardian");
+  await expect(page.getByText(/provide their own contact information/)).toBeVisible();
+  await guardian.check();
+  await age.selectOption("Prefer not to say");
+  await expect(guardian).toHaveCount(0);
+  await age.selectOption("Under 18");
+  await expect(guardian).not.toBeChecked();
+  await page.locator("#enquiry-send").click();
+  await destination(guardian);
+  expect(sent).toHaveLength(0);
+  await page.keyboard.press("Space");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator("#enquiry-send").click();
+  await destination(page.locator("#enquiry-success"));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ ageGroup: "Under 18", privacyConsent: true, under18Guardian: true });
+  expect(sent[0]).not.toHaveProperty("snapshotAttachment");
 });
 
 test("progress blocks a second send, and an interrupted response retries the same details and key", async ({ page }) => {
@@ -288,7 +327,7 @@ test("Snapshot targets missing inches, optional detailed minutes and collapsed r
   await toggle.click();
   await send.click();
   await destination(resting);
-  await expect(resting).toHaveAccessibleDescription(/30 to 220/);
+  await expect(resting).toHaveAccessibleDescription(/30 to 120/);
   await resting.fill("");
   await send.click();
   await destination(page.locator("#transformation-snapshot-title"));

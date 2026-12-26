@@ -44,7 +44,6 @@ export async function runSnapshotAttachmentCases({ sql, api, openApi, fixtures, 
     const payload = fixtures.make("attachment submission", { snapshotAttachment: attachment });
     const first = await api.submit(payload);
     const id = assertAccepted(first);
-    assert.deepEqual(Object.keys(first.body).sort(), ["data", "id", "success"]);
     const [stored] = await sql`SELECT attachment FROM enquiry_snapshot_attachments WHERE enquiry_id = ${id}`;
     assert.deepEqual(stored?.attachment, attachment);
     const replay = await api.submit({ ...payload, snapshotAttachment: {
@@ -447,6 +446,7 @@ function assertAccepted(response) {
   assert.equal(response.status, 200);
   assert.equal(response.body?.success, true);
   assert.match(response.body.id, /^[0-9a-f-]{36}$/i);
+  assert.deepEqual(Object.keys(response.body).sort(), ["id", "success"]);
   return response.body.id;
 }
 
@@ -542,9 +542,10 @@ export async function runStage5Cases({ sql, api, fixtures, check, phase }) {
       expectLifecycle("first submission creates exactly one enquiry", beforeRetry.enquiries.length, 1);
       const [{ id }] = beforeRetry.enquiries;
 
+    const callsBeforeRetry = api.webhookCalls();
       const replay = await api.submit(payload);
       expectLifecycle("same-key retry returns the first enquiry ID", assertAccepted(replay) === id, true);
-      expectLifecycle("same-key retry skips forwarding", replay.body.data === "", true);
+    expectLifecycle("same-key retry skips forwarding", api.webhookCalls(), callsBeforeRetry);
       const { enquiries, key, fingerprint } = await assertPersisted(sql, fixtures, payload, id);
       expectLifecycle("retry preserves one enquiry and its protection rows", isDeepStrictEqual({ enquiries, key, fingerprint }, beforeRetry), true);
       expectLifecycle("combined submission forwards once", api.webhookCalls() - webhookBefore, 1);
@@ -637,7 +638,7 @@ export async function runSubmissionTests({ sql, api, fixtures, check }) {
     const webhookCalls = api.webhookCalls();
     const first = await api.submit({ ...original, email: formattedEmail });
     const enquiryId = assertAccepted(first);
-    assert.equal(first.body.data, "fixture-forwarded");
+    assert.equal(api.webhookCalls(), webhookCalls + 1, "The original submission forwards once");
     const after = await clock(sql);
     const saved = await assertPersisted(sql, fixtures, original, enquiryId);
     assert.equal(saved.enquiries.length, 1);
@@ -650,7 +651,6 @@ export async function runSubmissionTests({ sql, api, fixtures, check }) {
 
     const replay = await api.submit(original);
     assert.equal(assertAccepted(replay), enquiryId);
-    assert.equal(replay.body.data, "");
     assert.equal(api.webhookCalls(), webhookCalls + 1, "Only the original submission can forward");
 
     const changed = { ...original, primaryGoal: `${original.primaryGoal} changed` };

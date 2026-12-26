@@ -70,6 +70,7 @@ function createFixtures(fingerprintSecret) {
       selectedServiceCategory: "not-sure",
       primaryGoal: "Synthetic enquiry integration test",
       source: "direct",
+      privacyConsent: true,
       ...overrides,
     });
   }

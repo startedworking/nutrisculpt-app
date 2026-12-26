@@ -50,7 +50,7 @@ test.describe("Water & heart rate refinements", () => {
   // 2. Entered (measured) max HR uses the entered label and is not called an estimate
   test("Heart: entered max HR shows entered label and value", async ({ page }) => {
     await page.goto("/heart-rate");
-    await fillHeart(page, { customMax: 190 });
+    await fillHeart(page, { age: 40, customMax: 190 });
 
     const entered = page.getByRole("heading", { name: "Entered Maximum Heart Rate" }).locator("..");
     await expect(entered.getByText("190 bpm")).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("Water & heart rate refinements", () => {
   // 3. Reserve-only error keeps %HRmax but blocks Heart Rate Reserve
   test("Heart: reserve error blocks HRR only, %HRmax still shown", async ({ page }) => {
     await page.goto("/heart-rate");
-    await fillHeart(page, { customMax: 120, resting: 120 });
+    await fillHeart(page, { age: 40, customMax: 120, resting: 120 });
 
     await expect(page.getByRole("heading", { name: "% of Max HR (Moderate / Vigorous)" })).toBeVisible();
     await expect(
@@ -90,12 +90,13 @@ test.describe("Water & heart rate refinements", () => {
     await page.goto("/water-intake");
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
 
-    await expect(page.getByRole("heading", { name: "Weight-Based Daily Water Reference" })).toBeVisible();
-    await expect(page.getByText("2.485 L/day", { exact: true })).toBeVisible();
-    await expect(page.getByText(/≈ 2485 mL/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Weight-based survey comparison" })).toBeVisible();
+    await expect(page.getByText("Approximately 2.5 L/day", { exact: true })).toBeVisible();
+    await expect(page.getByText(/≈ 84 US fl oz · ≈ 10\.5 US cups/)).toBeVisible();
+    await expect(page.getByText(/Don’t add the figures together/)).toBeVisible();
 
     const dialog = await openCalculatorShare(page);
-    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Total water reference: 2\.485 L\/day.*food and beverages/);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Total water reference: 3\.7 L\/day.*food and beverages/);
     await downloadCalculatorPreview(page, dialog);
   });
 

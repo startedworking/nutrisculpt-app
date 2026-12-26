@@ -15,6 +15,9 @@ import CoachingExample from "@/components/sections/CoachingExample";
 import { APPROACH_PHOTO, HERO_PHOTO, SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
+import { FOUNDER, HOME_DESCRIPTION, publicMetadata } from "@/lib/public-metadata";
+
+export const metadata = publicMetadata("/", `Fitness Coaching by ${FOUNDER}`, HOME_DESCRIPTION);
 
 const container = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 const heading = "text-3xl font-bold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-4xl";

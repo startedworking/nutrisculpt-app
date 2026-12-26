@@ -95,8 +95,9 @@ function ExportCustomization({ mode, entries, raw, unitSystem, close, isOpen }) 
     if (isPdf) return;
     let active = true;
     let url;
-    loadSnapshotLogo().then((logo) => makeSnapshotPng(model, logo)).then((blob) => {
+    loadSnapshotLogo().then((logo) => {
       if (!active) return;
+      const blob = makeSnapshotPng(model, logo);
       url = URL.createObjectURL(blob);
       const file = new File([blob], PNG_NAME, { type: "image/png" });
       let canShare = false;

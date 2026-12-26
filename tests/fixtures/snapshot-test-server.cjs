@@ -67,7 +67,10 @@ globalThis.fetch = async (resource, options) => {
     });
   }
   if (url.href === process.env.GOOGLE_APPS_SCRIPT_URL) {
-    process.send({ forwarded: JSON.parse(options?.body ?? await resource.text()) });
+    const forwarded = JSON.parse(options?.body ?? await resource.text());
+    process.send({ forwarded });
+    if (forwarded.email === "unavailable@example.invalid") throw new Error("synthetic delivery failure");
+    if (forwarded.email === "rejected@example.invalid") return new Response("synthetic rejection", { status: 503 });
     return new Response("synthetic-forwarded");
   }
   if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {

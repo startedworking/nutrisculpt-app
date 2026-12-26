@@ -37,6 +37,39 @@ const fillOneRM = async (page, { exercise, customName, weight, reps }) => {
   if (reps != null) await page.getByLabel("Reps Performed").fill(String(reps));
 };
 
+test("R1-C3 one repetition is a recorded load across results, speech, training tools and sharing", async ({ page }) => {
+  await page.goto("/one-rm");
+  await fillOneRM(page, { exercise: "Other", customName: "Test lift", weight: 100, reps: 1 });
+  const reps = page.getByLabel("Reps Performed");
+  const recorded = page.getByRole("region", { name: "Recorded load", exact: true });
+  const comparison = page.getByRole("heading", { name: "Equation Comparison" });
+  const ladder = page.locator('[data-chart="strength"]');
+  for (const count of ["1", "5", "1"]) {
+    await reps.fill(count);
+    if (count === "1") {
+      await expect(recorded.locator("[data-result-value]")).toHaveText("100 kg");
+      await expect(recorded.getByRole("status")).toHaveText("Recorded load 100 kg for 1 repetition.");
+      await expect(comparison).toHaveCount(0);
+      await expect(ladder).toHaveCount(0);
+      await expect(page.getByText("Training Weight Percentages")).toHaveCount(0);
+      const dialog = await openCalculatorShare(page);
+      await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+      await closeCalculatorShare(dialog);
+    } else {
+      const estimate = page.getByRole("region", { name: "Estimated 1RM Results" });
+      await expect(estimate.locator("[data-result-value]").first()).toHaveText("112.5 kg");
+      await expect(estimate).toContainText("Estimated using the Brzycki equation");
+      await expect(comparison).toBeVisible();
+      await expect(ladder).toBeVisible();
+      const dialog = await openCalculatorShare(page);
+      const preview = await selectCalculatorResults(dialog);
+      await expect(preview).toHaveAttribute("alt", /112\.5 kg.*Brzycki/);
+      await expect(preview).not.toHaveAttribute("alt", /Test lift/);
+      await closeCalculatorShare(dialog);
+    }
+  }
+});
+
 test.describe("Strength & reference refinements", () => {
   test("1RM: an unchecked custom exercise name stays in the local result", async ({ page }) => {
     await page.goto("/one-rm");
@@ -137,7 +170,7 @@ test.describe("Strength & reference refinements", () => {
     expect(weight.bottom).toBeLessThan(bounds["Illustrative load equivalents"].top);
     expect(bounds["67.5 kg"].bottom).toBeLessThan(method.top);
     expect(Math.max(...Object.values(bounds).map(({ bottom }) => bottom))).toBeLessThan(925);
-    expect((await renderedCalculatorText(dialog)).split("\n").slice(-3).join(" ")).toMatch(/A maximal lift is unnecessary\./);
+    expect((await renderedCalculatorText(dialog)).split("\n").slice(-3).join(" ")).toMatch(/No maximal lift is needed\./);
     expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await downloadCalculatorPreview(page, dialog, "nutrisculpt-one-rm.png");
   });
@@ -238,11 +271,22 @@ test.describe("Strength & reference refinements", () => {
     // Below five feet (150 cm) historical formulas are suppressed.
     await page.getByLabel("Height (cm)").fill("150");
     await expect(
-      page.getByText(/Historical formulas are not displayed for this height/)
+      page.getByText(/Historical formulas use height above five feet/)
     ).toBeVisible();
     await expect(page.getByText("Robinson Formula")).not.toBeVisible();
     // BMI-based range still available.
     await expect(page.getByText(/Weight-for-Height Reference Range/)).toBeVisible();
+    await page.getByLabel("Height (cm)").fill("99");
+    await expect(page.getByText("18.1 - 24.5 kg", { exact: true })).toBeVisible();
+    await expect(page.getByText("21.6 kg", { exact: true })).toBeVisible();
+    await expect(page.getByText("Robinson Formula")).toHaveCount(0);
+    const dialog = await openCalculatorShare(page);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /18\.1–24\.5 kg/);
+    await expect(preview).not.toHaveAttribute("alt", /21\.6|99 cm/);
+    await closeCalculatorShare(dialog);
+    await page.getByLabel("Height (cm)").fill("152.4");
+    await expect(page.getByText("Robinson Formula")).toBeVisible();
   });
 
   // 6. Manual Macro mode hides protein g/kg (no hidden body weight)
@@ -258,7 +302,10 @@ test.describe("Strength & reference refinements", () => {
 
     // Switch to manual calorie mode → protein g/kg context must disappear.
     await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
     await page.getByLabel("Daily Calorie Target").fill("2000");
+    await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/g per kg body weight/)).not.toBeVisible();
   });
 

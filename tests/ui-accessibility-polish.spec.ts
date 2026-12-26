@@ -154,19 +154,22 @@ test.describe("UI, copy & accessibility polish", () => {
   test("privacy policy page renders", async ({ page }) => {
     await page.goto("/privacy-policy");
     await expect(page.getByRole("heading", { name: /Privacy Notice/ })).toBeVisible();
-    await expect(page.getByText(/Draft/)).toBeVisible();
+    await expect(page.getByRole("article")).toContainText("three calendar months");
+    await expect(page.getByRole("article")).not.toContainText(/draft|owner action/i);
   });
 
   test("terms page renders", async ({ page }) => {
     await page.goto("/terms");
     await expect(page.getByRole("heading", { name: /Terms of Use/ })).toBeVisible();
-    await expect(page.getByText(/Draft/)).toBeVisible();
+    await expect(page.getByRole("article")).toContainText("initial consultation is free for every service");
+    await expect(page.getByRole("article")).not.toContainText(/draft|owner action/i);
   });
 
   test("disclaimer page renders", async ({ page }) => {
     await page.goto("/disclaimer");
     await expect(page.getByRole("heading", { name: /Health & Fitness Disclaimer/ })).toBeVisible();
-    await expect(page.getByText(/Draft/)).toBeVisible();
+    await expect(page.getByRole("article")).toContainText("medical clearance");
+    await expect(page.getByRole("article")).not.toContainText(/draft|owner action/i);
   });
 
   // 10. Form labels programmatically associated (Expert Connect)

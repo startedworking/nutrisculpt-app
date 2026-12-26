@@ -16,7 +16,8 @@ import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   MAX_HR_METHODS,
   HR_INTENSITY_RANGES,
-  predictMaxHR,
+  RESTING_HR_MIN,
+  RESTING_HR_MAX,
   validateHeartRateInputs,
   calculatePercentMaxRanges,
   calculateHrrRanges,
@@ -173,30 +174,19 @@ export default function HeartRateZoneCalculator() {
     [age, restingHR, maxHR, useCustomMaxHR, methodId, sex]
   );
 
-  // Use either custom or predicted max HR.
+  // Validation suppresses the maximum for core errors only. A bad optional
+  // pulse cannot unlock HRR or remove independently eligible % Max HR.
   const effectiveMaxHR = validation.predicted;
-
-  // A resting-HR reserve error (max ≤ resting) must not remove valid %HRmax
-  // results; only the core inputs (age/method/sex, or a valid custom max HR)
-  // gate %HRmax. The reserve error only blocks Heart Rate Reserve.
-  const onlyReserveError =
-    !validation.valid &&
-    Object.keys(validation.errors).length === 1 &&
-    Boolean(validation.errors.reserve);
-  const coreValid = validation.valid || onlyReserveError;
-
+  const coreValid = effectiveMaxHR != null;
+  const reserveError = validation.errors.reserve || validation.errors.restingHR;
   // Percent-of-max-HR ranges (resting HR not required).
   const percentMaxRanges = useMemo(
     () => (coreValid && Number.isFinite(effectiveMaxHR) ? calculatePercentMaxRanges(effectiveMaxHR) : null),
     [coreValid, effectiveMaxHR]
   );
 
-  // Heart-rate-reserve ranges (resting HR required, must be positive and below max).
   const hrrRanges = useMemo(
-    () =>
-      Number.isFinite(restingHR) && restingHR > 0 && Number.isFinite(effectiveMaxHR) && effectiveMaxHR > restingHR
-        ? calculateHrrRanges(effectiveMaxHR, restingHR)
-        : null,
+    () => calculateHrrRanges(effectiveMaxHR, restingHR),
     [restingHR, effectiveMaxHR]
   );
 
@@ -211,16 +201,13 @@ export default function HeartRateZoneCalculator() {
     methodId: plannerMethod,
     percentMaxRanges,
     hrrRanges,
-    hrrUnavailableReason:
-      !Number.isFinite(restingHR) || restingHR <= 0
-        ? "Heart Rate Reserve requires a valid resting heart rate (30–120 bpm)."
-        : "Heart Rate Reserve is unavailable because your resting heart rate is at or above your maximum heart rate.",
+    hrrUnavailableReason: reserveError || "Heart Rate Reserve requires a valid resting heart rate (30–120 bpm).",
   });
-  const sessionPlan = buildSessionPlan({
+  const sessionPlan = coreValid && referenceRanges.available ? buildSessionPlan({
     duration: sessionDuration,
     approach: sessionApproach,
     vigorousAcknowledged,
-  });
+  }) : null;
   const weeklyContribution = getWeeklyContribution(sessionPlan);
   const plannerGoalGuidance = selectedGoal
     ? PLANNER_GOAL_GUIDANCE[selectedGoal]
@@ -228,8 +215,8 @@ export default function HeartRateZoneCalculator() {
   const formatRange = (range) => (range ? `${range.min}–${range.max} bpm` : "—");
 
   const imageResult = useMemo(
-    () => heartRateImageResult(validation.predicted, percentMaxRanges, useCustomMaxHR),
-    [validation, percentMaxRanges, useCustomMaxHR],
+    () => heartRateImageResult(effectiveMaxHR, percentMaxRanges, useCustomMaxHR, methodId),
+    [effectiveMaxHR, percentMaxRanges, useCustomMaxHR, methodId],
   );
 
   return (<MotionConfig reducedMotion="user">
@@ -296,30 +283,36 @@ export default function HeartRateZoneCalculator() {
             <InputField
               label="Age"
               error={ageTouched && validation.errors.age}
+              aria-describedby="heart-age-help"
               value={age == null ? "" : age}
-              onChange={(value) => setAge(parseFiniteNumber(value))}
+              onChange={(value) => { setAge(parseFiniteNumber(value)); setVigorousAcknowledged(false); }}
               onBlur={() => setAgeTouched(true)}
               type="number"
               placeholder="40"
               min="18"
               max="120"
+              step="1"
             />
+            <p id="heart-age-help" className="text-xs text-gray-600 dark:text-gray-300">
+              Enter whole years from 18 to 120, including when you use a known maximum.
+            </p>
 
             {/* Resting Heart Rate (optional) */}
             <InputField
               label="Resting Heart Rate (bpm) — optional"
               aria-describedby="resting-guide"
-              error={validation.errors.restingHR || validation.errors.reserve}
+              error={reserveError}
               value={restingHR == null ? "" : restingHR}
               onChange={(value) => setRestingHR(parseFiniteNumber(value))}
               type="number"
               placeholder="60"
-              min="30"
-              max="120"
+              min={RESTING_HR_MIN}
+              max={RESTING_HR_MAX}
+              step="1"
             />
             <p id="resting-guide" className="text-xs text-gray-600 dark:text-gray-300">
-              Optional. Required only for Heart Rate Reserve ranges. Measure
-              first thing in the morning before getting out of bed.
+              Optional. For Heart Rate Reserve, enter a whole number from 30 to 120 bpm.
+              Measure first thing in the morning before getting out of bed.
             </p>
           </div>
 
@@ -334,6 +327,7 @@ export default function HeartRateZoneCalculator() {
               </label>
               <ReadableSelect
                 id="prediction-method"
+                disabled={useCustomMaxHR}
                 aria-invalid={validation.errors.method ? true : undefined}
                 aria-describedby={validation.errors.method ? "method-error" : undefined}
                 value={methodId}
@@ -374,7 +368,7 @@ export default function HeartRateZoneCalculator() {
                 <input
                   type="checkbox"
                   checked={useCustomMaxHR}
-                  onChange={(e) => setUseCustomMaxHR(e.target.checked)}
+                  onChange={(e) => { setUseCustomMaxHR(e.target.checked); setVigorousAcknowledged(false); }}
                   className="mr-2 h-4 w-4 text-blue-600"
                 />
                 <span className="text-sm font-medium">Use known max heart rate</span>
@@ -384,14 +378,21 @@ export default function HeartRateZoneCalculator() {
             {useCustomMaxHR && (
               <InputField
                 label="Known Max Heart Rate (bpm)"
-                  error={validation.errors.maxHR}
+                error={validation.errors.maxHR}
+                aria-describedby="heart-max-help"
                 value={maxHR == null ? "" : maxHR}
                 onChange={(value) => setMaxHR(parseFiniteNumber(value))}
                 type="number"
                 placeholder="195"
                 min="120"
                 max="250"
+                step="1"
               />
+            )}
+            {useCustomMaxHR && (
+              <p id="heart-max-help" className="text-xs text-gray-600 dark:text-gray-300">
+                Enter your measured maximum as a whole number from 120 to 250 bpm.
+              </p>
             )}
           </div>
         </div>
@@ -410,13 +411,13 @@ export default function HeartRateZoneCalculator() {
       </motion.div>
 
       <CalculatorResult title="Your Heart Rate Training Zones" icon={faHeartPulse} className="mt-8">
-        <ResultAnnouncement message={percentMaxRanges
-          ? `${useCustomMaxHR ? "Entered" : "Estimated"} maximum heart rate ${effectiveMaxHR} beats per minute. Moderate percent-of-maximum range ${percentMaxRanges.moderate.min} to ${percentMaxRanges.moderate.max} beats per minute.`
+          <ResultAnnouncement key={String(coreValid)} message={percentMaxRanges
+            ? `${useCustomMaxHR ? "Entered" : method.short + " estimated"} maximum heart rate ${Math.round(effectiveMaxHR)} beats per minute. Moderate percent-of-maximum range ${percentMaxRanges.moderate.min} to ${percentMaxRanges.moderate.max} beats per minute.`
           : ""}
         />
         {percentMaxRanges && (
           <ResultMetric title={useCustomMaxHR ? "Entered Maximum Heart Rate" : "Estimated Maximum Heart Rate"} className="mb-5 bg-blue-50 dark:bg-blue-950/40">
-            <ResultValue value={effectiveMaxHR} unit="bpm" className="text-blue-800 dark:text-blue-200" />
+            <ResultValue value={Math.round(effectiveMaxHR)} unit="bpm" className="text-blue-800 dark:text-blue-200" />
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               {useCustomMaxHR
                 ? "Uses your entered value without independent verification."
@@ -466,7 +467,8 @@ export default function HeartRateZoneCalculator() {
             <p className="text-sm text-slate-600 dark:text-slate-300">
               <strong>% of Max HR</strong> uses your maximum heart rate directly.{" "}
               <strong>Heart Rate Reserve (Karvonen)</strong> uses the difference between maximum and resting heart rate.
-              Each method has its own intensity bands.
+                The percentage method uses the ACSM 65–75% and 76–96% bands. Reserve uses 40–59% and 60–89%.
+                Both use the unrounded maximum. Whole-beat endpoints are inclusive and move inward if rounding would make them overlap.
             </p>
 
             {percentMaxRanges && (
@@ -496,11 +498,11 @@ export default function HeartRateZoneCalculator() {
             )}
             {!hrrRanges && Number.isFinite(effectiveMaxHR) && coreValid && (
               <p className="mt-3 text-xs text-gray-600 dark:text-gray-300">
-                {!Number.isFinite(restingHR) || restingHR <= 0
-                  ? "Enter a valid resting heart rate (30–120 bpm) to also calculate Heart Rate Reserve ranges."
-                  : effectiveMaxHR <= restingHR
-                    ? "Heart Rate Reserve is unavailable because your resting heart rate is at or above your maximum heart rate."
-                    : "Enter your resting heart rate to also calculate Heart Rate Reserve ranges."}
+                    {restingHR == null
+                      ? "Enter a valid resting heart rate (30–120 bpm) to also calculate Heart Rate Reserve ranges."
+                      : effectiveMaxHR <= restingHR
+                        ? "Heart Rate Reserve is unavailable because your resting heart rate is at or above your maximum heart rate."
+                        : "Only percentage-of-maximum ranges are available for these measurements."}
               </p>
             )}
 
@@ -523,7 +525,7 @@ export default function HeartRateZoneCalculator() {
       </CalculatorResult>
 
       {/* Example Aerobic Session Planner (04J-2B-6B) */}
-      {coreValid && (
+      {sessionPlan && (
         <motion.div
           initial={{ y: 20 }}
           animate={{ y: 0 }}
@@ -534,8 +536,8 @@ export default function HeartRateZoneCalculator() {
             Example Aerobic Session Planner
           </h2>
           <p className="mb-6 text-center text-sm text-gray-600 dark:text-gray-400">
-            Explore how an aerobic exercise session could be structured using
-            your estimated heart rate ranges.
+                This example uses {useCustomMaxHR ? "your entered maximum" : `the ${method.short} prediction`}
+                {referenceRanges.methodId === "hrr" ? " with Heart Rate Reserve." : " with percentage-of-maximum ranges."}
           </p>
 
           {/* Duration segmented control */}
@@ -613,7 +615,7 @@ export default function HeartRateZoneCalculator() {
             </label>
             <ReadableSelect
               id="planner-method"
-              value={plannerMethod}
+              value={referenceRanges.methodId}
               onChange={(e) => setPlannerMethod(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
             >
@@ -624,7 +626,7 @@ export default function HeartRateZoneCalculator() {
                 Heart Rate Reserve (Karvonen)
               </option>
             </ReadableSelect>
-            {!hrrAvailable && (
+            {!hrrAvailable && !referenceRanges.fellBack && (
               <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
                 Heart Rate Reserve is unavailable without a valid resting heart
                 rate. The planner uses your % Max HR ranges instead.

@@ -56,7 +56,13 @@ for (const [route, title, calculator] of [
     expect(tools).toHaveLength(calculator ? 1 : 0);
     if (calculator) {
       expect(tools[0]).toMatchObject({ description, applicationSubCategory: "Calculator", isAccessibleForFree: true });
-      expect(new URL(tools[0].url).pathname).toBe(route);
+      if (sites[0].url) {
+        expect(tools[0].url).toBe(new URL(route, sites[0].url).href);
+      } else {
+        expect(tools[0]).not.toHaveProperty("url");
+        await expect(page.locator('link[rel="canonical"], meta[property="og:url"]')).toHaveCount(0);
+        await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      }
       await expect(page.locator('main [role="status"][aria-atomic="true"]')).toHaveCount(1);
     }
   });

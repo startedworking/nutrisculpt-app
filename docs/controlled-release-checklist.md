@@ -15,32 +15,54 @@
 
 - Review homepage, services, calculators, Transformation Snapshot, Expert Connect, admin login flow (authorized owner only), and legal pages.
 - Confirm public copy, credentials, contact links, and service claims.
-- Replace the temporary Stage 5A images before the final pre-launch check, then verify the real photos in both themes at desktop and mobile sizes. [Photography checkpoint](development-state.md#stage-5a--coaching-content-and-section-photography)
-- Confirm the pre-launch international consultation and marketing analytics scope. If public self-service booking is required at launch, verify it as a separate implementation. [International consultations](development-roadmap.md#stage-5--international-consultations) · [Pre-launch analytics](development-roadmap.md#pre-launch-analytics-review)
+- Keep current photography. Personal photography and client stories are deferred until after launch.
+- Check the international online enquiry path and complimentary first consultation wording. Keep public paid booking and optional web analytics off. [Owner decisions](owner-release-decisions.md)
 - Record issues/approvals in `docs/owner-release-decisions.md`.
 
 ## 2. Approval and finalization of legal pages
 
-- Confirm business identity, jurisdiction, privacy contact, retention, and service terms.
+- Check the confirmed business identity, privacy contact and service terms against the site. Complete the [India and international legal review](owner-legal-review.md).
+- Confirm responsibility for the [manual deletion and request procedure](privacy-and-data-handling.md#manual-enquiry-retention). Rehearse date calculations, later contact, Trash, restore, permanent deletion and provider copies using synthetic records on a separately authorised target. Resolve consent evidence, guardian verification, correction and applicable retention exceptions.
 - Confirm analytics/forwarding/provider disclosures against actual deployment configuration.
 - Update legal page copy only after owner approval.
 - Run lint/build and relevant checks after legal copy changes.
 
 ## 3. Verification of required environment configuration
 
-Verify in the target Vercel project/environment (values not recorded in repo):
+Hosting and the public origin are pending. Verify the following at the chosen host in each authorised environment. Keep actual values out of evidence.
 
 - [ ] `DATABASE_URL` / `DATABASE_URL_POOLED` (as required by deployment design)
 - [ ] `ADMIN_SESSION_SECRET`
 - [ ] `ADMIN_EMAIL`
 - [ ] `ADMIN_PASSWORD_HASH`
 - [ ] `ENQUIRY_FINGERPRINT_SECRET`
-- [ ] `GOOGLE_APPS_SCRIPT_URL` only if forwarding is explicitly approved/enabled
+- [ ] Leave `GOOGLE_APPS_SCRIPT_FORWARDING_ENABLED` and `GOOGLE_APPS_SCRIPT_URL` unset. Either change in processing or activation requires separate review. Verify no host-injected analytics or tracking.
 - [ ] `ENQUIRY_TRUSTED_IP_HEADER` only where trusted ingress overwrites it
-- [ ] Set `NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN` only for an owner-approved public HTTPS origin. Verify that copied links contain only the expected calculator path and keep the link action unavailable when the origin is absent.
+- [ ] Scope `NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN` to the approved production build only. Use a public HTTPS domain without credentials, port, path, query or fragment. No host fallback. Keep it absent on branches and previews. The build rejects nonproduction Vercel and Netlify contexts when supplied. Verify the actual host exposes the relevant environment markers. Never serve a production build on a preview alias without separate access and indexing controls.
+- [ ] Rebuild on origin changes. Confirm a single self-canonical and matching Open Graph URL for every public page, clean sitemap destinations and a matching robots sitemap declaration. Verify host aliases redirect to the approved domain. Check missing states, admin and APIs for no indexing, with authentication and access controls independent of robots rules. Verify public link copying only on the approved origin. Previews should omit URLs and sitemap destinations, disallow crawling and request no indexing.
+- [ ] Confirm hosting regions, subprocessors, contracts, HTTPS, log redaction, incident handling, retention, backups and restore settings. Recheck database and communication providers. Confirm equivalent controls for `dev` if the provider does not honour `vercel.json`.
 - [ ] No secret values committed to git or shared in logs
 - [ ] `SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED` remains disabled until the separate Snapshot activation gate passes
 - [ ] Distributed admin login throttling is enforced and verified across instances at trusted ingress or through shared enforcement. The current process-local limiter is a secondary control.
+- [ ] Verify public enquiry throttling independently of admin login. Keep both rules and their evidence separate.
+
+### Launch 2 · Proposed Vercel Firewall configuration
+
+**Conditional on host choice, owner authorisation and verification.** If Vercel is selected, its firewall can limit requests before they reach an application instance. Its counters are regional. Traffic across regions can exceed a single region's budget. Confirm two rate-limit slots and pricing first. If two slots are unavailable, the provider changes or a global limit is required, arrange equivalent shared enforcement before release. [Vercel rate limits and plans](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+
+1. In the authorized project open **Firewall → Configure → + New Rule**. Check for overlapping bypass rules and earlier terminating actions. Start in an isolated Preview environment. Use **Environment → Equals → Preview** and **Method → Equals → POST**. Combine these with the path condition below using **AND**. [Rule fields and operators](https://vercel.com/docs/vercel-firewall/vercel-waf/rule-configuration)
+2. For each row choose **Rate Limit → Fixed Window**, counting key **IP** only, time window **300 seconds**, and action **Too Many Requests (429)**. Leave response conditions empty to count every matching POST, including retries and successes. Use independent rules so the two routes have separate budgets.
+
+| Proposed name | Request Path → Is any of | Request limit per IP |
+|---|---|---:|
+| NutriSculpt admin login | `/api/admin/login`, `/api/admin/login/` | 10 |
+| NutriSculpt public enquiries | `/api/expert-connect`, `/api/expert-connect/` | 5 |
+
+3. Use **Save Rule → Review Changes**. Confirm the project, environments, actions and rule order. **Publish** changes live firewall policy and needs separate authorization. Log mode alone cannot demonstrate blocking. After Preview acceptance and separate production approval, apply the same limits to **Production** with the appropriate environment condition. Check all public hostnames. [Dashboard procedure](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+4. In authorized Preview, verify each rule in a fresh window with same-origin synthetic requests from one IP in one region. Use an empty JSON object for login and a filled synthetic honeypot for enquiries so permitted requests stop at application validation (400), before authentication failure counting, enquiry IP counting or storage. Expect the next POST after 10 or 5 respectively to return 429 at the firewall. Check **Firewall → Overview** filtered by rule and confirm blocked requests do not invoke the function. Verify independent budgets for another IP and the other path, unaffected GETs, and recovery in a new window. Confirm the limit persists across different application instances in the same region. If instance distribution cannot be evidenced, record that check as pending.
+5. Verify legitimate sign-in, enquiry submission and same-key retry separately with approved fixtures. Check shared-network false positives. Record only the environment, rule names, region, time, counts, status codes and redacted evidence of instance distribution. Do not capture request bodies, addresses, credentials or cookies. Verify production policy separately after authorization. If a rule blocks legitimate use, obtain approval to restore the previous policy and recheck both routes.
+
+Keep the existing secondary controls. Login counts ten failed attempts in five minutes across each process and clears its history on success. Public enquiries count five submissions per five minutes per valid trusted IP in each process. Leave `ENQUIRY_TRUSTED_IP_HEADER` unset unless the actual ingress overwrites it with a single verified client IP. With no trusted address the application skips that IP check. Keep bounded requests, the honeypot, consent validation, idempotency and duplicate protection in place.
 
 ## 4. Isolated Preview database validation
 
@@ -122,7 +144,7 @@ Verify in the target Vercel project/environment (values not recorded in repo):
 ## 11. Rollback procedure
 
 - If critical issue found: stop further changes, notify owner.
-- Roll back to previous known-good Vercel production deployment.
+- Use the selected provider’s verified rollback procedure to return to the previous approved production deployment.
 - If data issue: preserve evidence, do not run destructive DB fixes without authorization.
 - Document incident, impacted records/users, and required follow-up.
 - Only apply forward fix after owner approval and validation.

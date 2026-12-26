@@ -74,6 +74,7 @@ function workerEnv(directory, connectionString, fingerprintSecret, trustedIpHead
     ENQUIRY_FINGERPRINT_SECRET: fingerprintSecret,
     ENQUIRY_TRUSTED_IP_HEADER: trustedIpHeader ?? "",
     GOOGLE_APPS_SCRIPT_URL: webhookUrl,
+    GOOGLE_APPS_SCRIPT_FORWARDING_ENABLED: webhookUrl ? "true" : "",
     SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED: snapshotAttachments ? "true" : "",
     ADMIN_SESSION_SECRET: fingerprintSecret,
     ADMIN_EMAIL: fixtureAdmin,

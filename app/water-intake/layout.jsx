@@ -4,7 +4,7 @@ import { publicMetadata } from "@/lib/public-metadata";
 export const metadata = publicMetadata(
   "/water-intake",
   "Hydration Calculator",
-  "Explore daily water references and estimate fluid losses during exercise. Learn how activity and individual circumstances affect hydration needs.",
+  "Explore your daily total water intake based on your body weight, including water from food and beverages.",
 );
 
 export default function CalculatorLayout({ children }) {

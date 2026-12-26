@@ -270,9 +270,15 @@ export function makeSnapshotPng(model, logo) {
   }
   fill(INK, 0, 962, 1080, 118);
   paragraph(GENERAL_LIMITATION, left, 1004, 25, 32, "#ffffff");
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("PNG encoding failed")), "image/png");
-  });
+  // For this fixed 1080px card, encode directly. The asynchronous canvas
+  // callback can stall for seconds when the dialog is reopened after resize.
+  const prefix = "data:image/png;base64,";
+  const encoded = canvas.toDataURL("image/png");
+  if (!encoded.startsWith(prefix) || encoded.length === prefix.length) throw new Error("PNG encoding failed");
+  const binary = atob(encoded.slice(prefix.length));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: "image/png" });
 }
 
 export function downloadSnapshotFile(blob, filename) {

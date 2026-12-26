@@ -8,6 +8,7 @@ import {
   parseFiniteNumber,
   calculateRMR,
   calculateAdultEER,
+  generalNutritionEligible,
   ADULT_PAL_CATEGORIES,
   ADULT_AMDR,
   calculateMacros,
@@ -111,12 +112,12 @@ test("macro: calculateMacros rejects invalid percentages (no crash)", () => {
   assert.equal(calculateMacros(2000, { protein: -5, carbs: 45, fat: 30 }), null);
 });
 
-test("macro: null custom macro percentages are treated as zero by helper (page guards null before calling)", () => {
-  const result = calculateMacros(2000, { protein: null, carbs: null, fat: null });
-  assert.ok(result);
+test("macro: omitted percentages are distinct from measured zero", () => {
+  assert.equal(calculateMacros(2000, { protein: null, carbs: null, fat: null }), null);
+  assert.equal(calculateMacros(2000, { protein: null, carbs: 65, fat: 35 }), null);
+  const result = calculateMacros(2000, { protein: 0, carbs: 65, fat: 35 });
   assert.equal(result.protein.percentage, 0);
-  assert.equal(result.carbs.percentage, 0);
-  assert.equal(result.fat.percentage, 0);
+  assert.equal(result.protein.grams, 0);
 });
 
 test("macro: conversions do not produce NaN from blank input", () => {
@@ -146,10 +147,12 @@ test("water: waterUnits rejects blank/invalid litres (no crash)", () => {
 // 04E-2C Scientific applicability tests
 // ---------------------------------------------------------------------------
 
-test("04E-2C: 1RM policy — 1 rep allowed", () => {
+test("04E-2C: 1RM policy — 1 rep allowed as a recorded load without a prediction rating", () => {
   const p = evaluateOneRmInputPolicy(1);
   assert.equal(p.allowed, true);
-  assert.equal(p.level, "recommended");
+  assert.equal(p.level, "recorded");
+  assert.equal(p.label, "Recorded load");
+  assert.equal(oneRmReliability(1), null);
 });
 
 test("04E-2C: 1RM policy — 10 reps recommended", () => {
@@ -749,10 +752,14 @@ test("04E-2B: evaluateAdultAmdr — Keto 25/5/70 outside", () => {
 });
 
 test("04E-2B: AMDR boundaries inclusive — protein 10 & 35, carbs 45 & 65, fat 20 & 35", () => {
-  const r = evaluateAdultAmdr({ protein: 10, carbs: 45, fat: 20 });
-  assert.equal(r.withinRange, true);
-  const r2 = evaluateAdultAmdr({ protein: 35, carbs: 65, fat: 35 });
-  assert.equal(r2.withinRange, true);
+  for (const [protein, carbs, fat] of [[10, 65, 25], [35, 45, 20], [20, 45, 35]]) {
+    assert.equal(evaluateAdultAmdr({ protein, carbs, fat }).withinRange, true);
+  }
+  for (const fat of [25, null, NaN, 35.1]) {
+    const incomplete = { protein: 20, carbs: 45, fat };
+    assert.equal(evaluateAdultAmdr(incomplete).withinRange, false);
+    assert.equal(calculateMacros(2000, incomplete), null);
+  }
 });
 
 test("04E-2B: evaluateFitnessProtein boundaries", () => {
@@ -764,13 +771,9 @@ test("04E-2B: evaluateFitnessProtein boundaries", () => {
   assert.equal(evaluateFitnessProtein(NaN), null);
 });
 
-test("04E-2B: calculateTargetCalories goal adjustments from EER", () => {
-  const eer = 2000;
-  assert.equal(calculateTargetCalories(eer, -500), 1500);
-  assert.equal(calculateTargetCalories(eer, -250), 1750);
-  assert.equal(calculateTargetCalories(eer, 0), 2000);
-  assert.equal(calculateTargetCalories(eer, 250), 2250);
-  assert.equal(calculateTargetCalories(eer, 500), 2500);
+test("R1-C2: preserve EER while withholding unsupported goal adjustments", () => {
+  for (const offset of [-500, -250, 250, 500]) assert.equal(calculateTargetCalories(2000, offset), null);
+  assert.equal(calculateTargetCalories(2000, 0), 2000);
 });
 
 test("04E-2B: calculateTargetCalories rejects non-finite / non-positive", () => {
@@ -806,8 +809,10 @@ test("04E-2D: 220−age age 40 → 180 bpm", () => {
   assert.equal(predictMaxHR({ methodId: "standard", age: 40, sex: "" }), 180);
 });
 
-test("04E-2D: Gulati age 40 female → 171 bpm", () => {
-  assert.equal(predictMaxHR({ methodId: "gulati", age: 40, sex: "female" }), 171);
+test("04E-2D: Gulati age 40 female retains 170.8 and displays 171 bpm", () => {
+  const predicted = predictMaxHR({ methodId: "gulati", age: 40, sex: "female" });
+  assert.equal(predicted, 170.8);
+  assert.equal(Math.round(predicted), 171);
 });
 
 test("04E-2D: Gulati rejected for male or blank sex", () => {
@@ -825,7 +830,7 @@ test("04E-2D: predicted max HR rejected below age 18", () => {
   assert.equal(predictMaxHR({ methodId: "standard", age: 17, sex: "" }), null);
 });
 
-test("04E-2D: custom max HR works with blank age", () => {
+test("04E-2D: custom max HR requires age", () => {
   const v = validateHeartRateInputs({
     age: null,
     restingHR: null,
@@ -834,8 +839,9 @@ test("04E-2D: custom max HR works with blank age", () => {
     methodId: "tanaka",
     sex: "",
   });
-  assert.equal(v.valid, true);
-  assert.equal(v.predicted, 180);
+  assert.equal(v.valid, false);
+  assert.equal(v.predicted, null);
+  assert.ok(v.errors.age);
 });
 
 test("04E-2D: %HRmax ranges maxHR 180 → moderate 117-135, vigorous 137-173", () => {
@@ -877,6 +883,98 @@ test("04E-2D: restingHR >= maxHR → HRR invalid, %HRmax still available", () =>
   });
   assert.equal(v.valid, true);
   assert.equal(v.predicted, 180);
+});
+
+test("R1-C2: reject invalid units, combinations and outputs without setting a universal floor", () => {
+  const base = { age: 65, sex: "female", weightKg: 45, heightCm: 150, palCategory: "inactive" };
+  for (const fields of [
+    { age: 70, weightKg: 30, heightCm: 1.6 }, { age: 120, weightKg: 20, heightCm: 50 },
+    { weightKg: 19.99 }, { heightCm: 250.1 }, { weightKg: 301 }, { heightCm: 49.9 },
+    { age: 18 }, { age: 19.5 }, { age: 121 }, { age: NaN }, { weightKg: Infinity },
+    { heightCm: "150" }, { weightKg: -10 }, { heightCm: 0 }, { sex: "" }, { sex: "other" },
+  ]) {
+    const input = { ...base, ...fields };
+    assert.equal(calculateAdultEER(input), null);
+    assert.equal(calculateRMR(input.weightKg, input.heightCm, input.age, input.sex), null);
+  }
+  assert.equal(calculateAdultEER({ ...base, palCategory: "invalid" }), null);
+  const maintenance = calculateAdultEER(base);
+  assert.equal(maintenance, 1514.2);
+  assert.equal(calculateRMR(45, 150, 65, "female"), 901.5);
+  assert.equal(maintenance - 500, 1014.2);
+  assert.equal(calculateTargetCalories(maintenance, -500), null);
+  const split = { protein: 25, carbs: 45, fat: 30 };
+  for (const bad of [null, 0, -1, NaN, Infinity, Number.MAX_VALUE, 0.1]) {
+    assert.equal(calculateMacros(bad, split), null);
+    assert.equal(calculateTargetCalories(bad, 0), null);
+  }
+  assert.ok(calculateRMR(45, 150, 78, "female") > 0);
+  assert.equal(calculateRMR(45, 150, 79, "female"), null);
+  assert.ok(calculateAdultEER({ ...base, age: 79 }) > 0);
+  assert.ok(calculateAdultEER({ ...base, age: 19, weightKg: 300, heightCm: 250 }) > 0);
+});
+
+test("R1-C2: manual and female nutrition require fresh applicable confirmation", () => {
+  for (const sex of ["female", null]) {
+    for (const answer of ["", undefined, "pregnant", "breastfeeding", "both", "not_sure", "prefer_not"]) {
+      assert.equal(generalNutritionEligible(25, sex, answer), false);
+    }
+    assert.equal(generalNutritionEligible(19, sex, "neither"), true);
+    assert.equal(generalNutritionEligible(18, sex, "neither"), false);
+  }
+  assert.equal(generalNutritionEligible(120, "male"), true);
+  assert.equal(generalNutritionEligible(121, "male"), false);
+});
+
+test("R1-C2: entered maximum cannot bypass age and reserve requires a valid resting pulse", () => {
+  for (const age of [null, 12, 17, 18.5, 121, Infinity]) {
+    const invalid = validateHeartRateInputs({ age, useCustomMaxHR: true, maxHR: 185, restingHR: 60 });
+    assert.equal(invalid.predicted, null);
+    assert.ok(invalid.errors.age);
+    assert.equal(predictMaxHR({ age, methodId: "tanaka" }), null);
+  }
+  for (const maxHR of [119, 185.5, 251, NaN, Infinity]) {
+    assert.equal(validateHeartRateInputs({ age: 18, useCustomMaxHR: true, maxHR }).predicted, null);
+  }
+  for (const restingHR of [20, 150, 60.5, 183, Infinity, NaN]) {
+    const input = validateHeartRateInputs({ age: 35, methodId: "tanaka", restingHR });
+    assert.ok(input.errors.restingHR);
+    assert.equal(input.predicted, 183.5);
+    assert.equal(calculateHrrRanges(input.predicted, restingHR), null);
+    assert.ok(calculatePercentMaxRanges(input.predicted));
+  }
+  for (const restingHR of [119, 120]) {
+    const input = validateHeartRateInputs({ age: 18, useCustomMaxHR: true, maxHR: 120, restingHR });
+    assert.equal(input.predicted, 120);
+    assert.ok(input.errors.reserve);
+    assert.equal(calculateHrrRanges(input.predicted, restingHR), null);
+  }
+});
+
+test("R1-C2: inclusive bands use unrounded predictions and never share or collapse endpoints", () => {
+  const maximum = predictMaxHR({ methodId: "tanaka", age: 32 });
+  assert.equal(maximum, 185.6);
+  assert.deepEqual(calculatePercentMaxRanges(maximum), {
+    moderate: { min: 121, max: 139 }, vigorous: { min: 141, max: 178 },
+  });
+  assert.deepEqual(calculateHrrRanges(166, 116), {
+    moderate: { min: 136, max: 145 }, vigorous: { min: 146, max: 161 },
+  });
+  const verify = ({ moderate: m, vigorous: v }) => {
+    assert.ok([m.min, m.max, v.min, v.max].every(Number.isInteger));
+    assert.ok(m.min < m.max && m.max < v.min && v.min < v.max);
+  };
+  for (const method of MAX_HR_METHODS) {
+    for (let age = 18; age <= 120; age++) {
+      const max = predictMaxHR({ methodId: method.id, age, sex: "female" });
+      verify(calculatePercentMaxRanges(max));
+      for (let resting = 30; resting <= 120; resting++) {
+        const ranges = calculateHrrRanges(max, resting);
+        if (ranges) verify(ranges);
+        else assert.ok(validateHeartRateInputs({ age, methodId: method.id, restingHR: resting, sex: "female" }).errors.reserve);
+      }
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------

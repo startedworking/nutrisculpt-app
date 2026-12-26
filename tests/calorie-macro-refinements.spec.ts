@@ -10,7 +10,7 @@ import { calculatorImage, closeCalculatorShare, downloadCalculatorPreview, openC
  *
  * Expected values (age 25, 70 kg, 170 cm, male, Active PAL):
  *   RMR = 1643, Maintenance EER = 2956
- *   goal -250 → 2706, goal 0 → 2956, goal +500 → 3456
+ *   Only maintenance is available. No deficit or surplus is prescribed.
  *   Balanced macros from raw EER: P185 / C333 / F99 g
  *   Manual 2000 kcal Balanced: P125 / C225 / F67 g
  */
@@ -25,36 +25,37 @@ const fillCaloriesInputs = async (page) => {
 
 test.describe("Calorie & macro refinements", () => {
   // ------------------------------------------------------------------
-  // 1. Calories goal-responsive primary result
+  // 1. Goals leave the primary maintenance result intact.
   // ------------------------------------------------------------------
-  test("Calories: maintenance, deficit and surplus update the primary result", async ({
+  test("Calories: maintenance stays visible for deficit and surplus goals", async ({
     page,
   }) => {
     await page.goto("/calories");
     await fillCaloriesInputs(page);
     const goalSelect = page.locator('label:has-text("Goal") + select');
 
-    // Deficit -250 → 2706 (maintenance 2956, RMR 1643).
+    // A deficit must never become a personalised target.
     await goalSelect.selectOption("-250");
-    await expect(page.getByText("2706", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("2706", { exact: true })).toHaveCount(0);
     await expect(page.getByText("2956", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("1643", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Main planning result")).toBeVisible();
+    await expect(page.getByText(/No deficit, surplus/)).toBeVisible();
 
     // Maintenance 0 → 2956 (no adjustment).
     await goalSelect.selectOption("0");
     await expect(page.getByText("2956", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText(/No adjustment/)).toBeVisible();
+    await expect(page.getByText(/Maintain Weight uses/)).toBeVisible();
 
-    // Surplus +500 → 3456.
+    // The same restriction applies to a surplus.
     await goalSelect.selectOption("500");
-    await expect(page.getByText("3456", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("3456", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("2956", { exact: true }).first()).toBeVisible();
   });
 
   // ------------------------------------------------------------------
-  // 2. Calories share preview + PNG contain goal-adjusted, RMR, maintenance
+  // 2. Resting energy requires additional permission.
   // ------------------------------------------------------------------
-  test("Calories: preview and PNG show goal-adjusted value, RMR and maintenance", async ({
+  test("Calories: preview and PNG share maintenance and optional RMR only", async ({
     page,
   }) => {
     await page.goto("/calories");
@@ -63,8 +64,8 @@ test.describe("Calorie & macro refinements", () => {
 
     const dialog = await openCalculatorShare(page);
     const preview = await selectCalculatorResults(dialog);
-    await expect(preview).toHaveAttribute("alt", /Goal-adjusted estimate: 2706 kcal\/day/);
-    await expect(preview).not.toHaveAttribute("alt", /2956|1643/);
+    await expect(preview).toHaveAttribute("alt", /Maintenance EER: 2956 kcal\/day/);
+    await expect(preview).not.toHaveAttribute("alt", /2706|1643/);
     await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
     await expect(preview).toHaveAttribute("alt", /Maintenance EER: 2956 kcal\/day.*Resting metabolic rate: 1643 kcal\/day/);
     await downloadCalculatorPreview(page, dialog);
@@ -96,6 +97,8 @@ test.describe("Calorie & macro refinements", () => {
   }) => {
     await page.goto("/macros");
     await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
     await page.getByLabel("Daily Calorie Target").fill("2000");
     await page.locator('label:has-text("Choose Preset") + select').selectOption("Custom");
 
@@ -119,6 +122,8 @@ test.describe("Calorie & macro refinements", () => {
   test("Macro: manual calorie mode and share PNG work", async ({ page }) => {
     await page.goto("/macros");
     await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
     await page.getByLabel("Daily Calorie Target").fill("2000");
 
     await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
@@ -139,6 +144,8 @@ test.describe("Calorie & macro refinements", () => {
   }) => {
     await page.goto("/macros");
     await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
     await page.getByLabel("Daily Calorie Target").fill("2000");
 
     // Default 3 meals: Breakfast/Lunch/Dinner present.
@@ -181,6 +188,8 @@ test.describe("Calorie & macro refinements", () => {
 
     await page.goto("/macros");
     await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
     await page.getByLabel("Daily Calorie Target").fill("2000");
     await page.locator('label:has-text("Meals per day") select').selectOption("6");
     await expect(page.getByText("Meal 6", { exact: true })).toBeVisible();

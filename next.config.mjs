@@ -1,8 +1,16 @@
+import { productionOrigin } from "./lib/public-origin.mjs";
+
 /** @type {import('next').NextConfig} */
-const nextConfig = { 
+const nextConfig = {
   reactStrictMode: true,
+  // Inline only the validated public value, including in the sharing dialog.
+  env: { NUTRISCULPT_PUBLIC_ORIGIN: productionOrigin(process.env) ?? "" },
   async headers() {
     return [
+      ...["/admin/:path*", "/api/:path*"].map(source => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
       {
         source: '/(.*)',
         headers: [

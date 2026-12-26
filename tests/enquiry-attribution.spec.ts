@@ -29,8 +29,9 @@ test.beforeAll(async () => {
     env: {
       ...systemEnv, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
       DATABASE_URL: "postgresql://fixture:fixture@offline.invalid/enquiries",
-      DATABASE_URL_POOLED: "", ENQUIRY_TRUSTED_IP_HEADER: "",
+      DATABASE_URL_POOLED: "", ENQUIRY_TRUSTED_IP_HEADER: "x-fixture-client-ip",
       GOOGLE_APPS_SCRIPT_URL: "https://forwarding.invalid/synthetic",
+      GOOGLE_APPS_SCRIPT_FORWARDING_ENABLED: "true",
       ENQUIRY_FINGERPRINT_SECRET: randomBytes(32).toString("hex"),
       SNAPSHOT_ENQUIRY_ATTACHMENTS_ENABLED: "false",
       ADMIN_EMAIL: syntheticAdmin, ADMIN_SESSION_SECRET: sessionSecret,
@@ -102,7 +103,9 @@ async function submit(page: Page, source: string, category = selectedCategory) {
     page.locator('button[type="submit"]').click(),
   ]);
   expect(response.status()).toBe(200);
-  const { id } = await response.json();
+  const result = await response.json();
+  expect(result).toEqual({ success: true, id: expect.any(String) });
+  const { id } = result;
   expect(id).toEqual(expect.any(String));
   await expect.poll(() => saved.get(id)).toEqual({ source, category });
   await expect(page.getByText(/Your enquiry has been received/)).toBeVisible();
@@ -119,7 +122,7 @@ async function loseFirstSubmissionResponse(page: Page) {
     const original = await route.fetch();
     expect(original.status()).toBe(200);
     const body = await original.json();
-    expect(body).toEqual({ success: true, id: expect.any(String), data: "synthetic-forwarded" });
+    expect(body).toEqual({ success: true, id: expect.any(String) });
     savedSubmission.id = body.id;
     await route.fulfill({ status: 503, json: { error: "Synthetic retry required." } });
   });
@@ -282,6 +285,96 @@ test("duplicated or unknown URL attribution stays unknown through submission", a
   }
 });
 
+test("Launch 2 rejects invalid permission, guardian and age data before storage or forwarding", async ({ request }) => {
+  const savedBefore = saved.size;
+  const sentBefore = forwardingCount;
+  const payload = {
+    fullName: "Synthetic Guardian", email: "guardian@example.invalid", primaryGoal: "Ask about coaching",
+    idempotencyKey: randomUUID(), privacyConsent: true,
+  };
+  const minor = { ...payload, ageGroup: "Under 18" };
+  const url = origin + api;
+  const reject = async (data: Record<string, unknown>, message: RegExp) => {
+    const response = await request.post(url, { data });
+    expect(response.status()).toBe(400);
+    expect(await response.json()).toEqual({ error: expect.stringMatching(message) });
+  };
+  for (const value of [undefined, null, false, 0, 1, "true", "false", [true], {}]) {
+    await reject({ ...payload, privacyConsent: value }, /confirm we may use your details/);
+    await reject({ ...minor, under18Guardian: value }, /parent or guardian/);
+  }
+  for (const ageGroup of [["Under 18"], {}, 18, "unknown"]) {
+    await reject({ ...payload, ageGroup }, /age group/);
+  }
+  const guardian = { ...minor, under18Guardian: true };
+  await reject({ ...guardian, privacyConsent: false }, /confirm we may use your details/);
+  await reject({ ...guardian, ageGroup: " Under 18 ", snapshotAttachment: {} }, /without Snapshot results/);
+  expect(saved.size).toBe(savedBefore);
+  expect(forwardingCount).toBe(sentBefore);
+
+  // The rejected attempts must leave the same key available for a corrected submission.
+  const accepted = await request.post(url, { data: guardian });
+  expect(accepted.status()).toBe(200);
+  const result = await accepted.json();
+  expect(result).toEqual({ success: true, id: expect.any(String) });
+  await expect.poll(() => saved.has(result.id)).toBe(true);
+  await expect.poll(() => forwardingCount).toBe(sentBefore + 1);
+  expect(forwarded).toMatchObject({ ageGroup: "Under 18" });
+  for (const key of ["privacyConsent", "under18Guardian", "snapshotAttachment"]) {
+    expect(forwarded).not.toHaveProperty(key);
+  }
+  await reject({ ...guardian, under18Guardian: false }, /parent or guardian/);
+  await reject({ ...guardian, privacyConsent: "true" }, /confirm we may use your details/);
+  const replay = await request.post(url, { data: guardian });
+  expect(replay.status()).toBe(200);
+  expect(await replay.json()).toEqual(result);
+  expect(saved.size).toBe(savedBefore + 1);
+  expect(forwardingCount).toBe(sentBefore + 1);
+});
+
+test("Launch 2 keeps webhook responses and failures private and allows optional ages", async ({ request }) => {
+  const savedBefore = saved.size;
+  const sentBefore = forwardingCount;
+  for (const [ageGroup, email] of [
+    [undefined, "omitted@example.invalid"], ["", "blank@example.invalid"],
+    ["Prefer not to say", "rejected@example.invalid"], ["30–44", "unavailable@example.invalid"],
+  ] as const) {
+    const data = {
+      fullName: "Synthetic Contact", email, ageGroup, primaryGoal: "Ask about coaching",
+      idempotencyKey: randomUUID(), privacyConsent: true,
+    };
+    const response = await request.post(origin + api, { data });
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({ success: true, id: expect.any(String) });
+    const replay = await request.post(origin + api, { data });
+    expect(replay.status()).toBe(200);
+    expect(await replay.json()).toEqual(body);
+  }
+  await expect.poll(() => forwardingCount).toBe(sentBefore + 4);
+  expect(saved.size).toBe(savedBefore + 4);
+});
+
+test("Launch 2 limits a trusted enquiry IP independently of other visitors", async ({ request }) => {
+  const savedBefore = saved.size;
+  const sentBefore = forwardingCount;
+  const post = (ip: string) => request.post(origin + api, {
+    headers: { "x-fixture-client-ip": ip },
+    data: {
+      fullName: "Synthetic Contact", email: randomUUID() + "@example.invalid", primaryGoal: "Ask about coaching",
+      idempotencyKey: randomUUID(), privacyConsent: true,
+    },
+  });
+  for (let i = 0; i < 5; i++) expect((await post("192.0.2.10")).status()).toBe(200);
+  const limited = await post("192.0.2.10");
+  expect(limited.status()).toBe(429);
+  expect(Number(limited.headers()["retry-after"])).toBeGreaterThan(0);
+  expect(Number(limited.headers()["retry-after"])).toBeLessThanOrEqual(300);
+  expect((await post("192.0.2.11")).status()).toBe(200);
+  await expect.poll(() => forwardingCount).toBe(sentBefore + 6);
+  expect(saved.size).toBe(savedBefore + 6);
+});
+
 test("API stores only allowlisted origin codes and keeps detailed attribution out of forwarding", async ({ request }) => {
   const payload = {
     fullName: "Synthetic API Attribution Tester", email: "api-attribution@example.invalid",
@@ -392,7 +485,7 @@ test.describe("Stage 5B client time zone", () => {
     expect(saved.size).toBe(storedBefore);
     const omitted = await request.post(`${origin}${api}`, { data: { ...payload, idempotencyKey: randomUUID() } });
     expect(omitted.status()).toBe(200);
-    expect(await omitted.json()).toEqual({ success: true, data: "synthetic-forwarded", id: expect.any(String) });
+    expect(await omitted.json()).toEqual({ success: true, id: expect.any(String) });
   });
 });
 
@@ -504,7 +597,7 @@ test.describe("Stage 5C discovery source", () => {
     for (const extras of [{}, { discoverySource: ["instagram"] }, { discoverySource: { label: "Instagram" } }]) {
       const replay = await request.post(`${origin}${api}`, { data: { ...payload, ...extras } });
       expect(replay.status()).toBe(200);
-      expect(await replay.json()).toEqual({ success: true, id, data: "" });
+      expect(await replay.json()).toEqual({ success: true, id });
     }
     const detail = await request.post(`${origin}/api/admin/enquiries`, {
       headers: { Cookie: `ns_admin_session=${createSessionToken(syntheticAdmin, sessionSecret)}` }, data: { id },
@@ -524,6 +617,6 @@ test.describe("Stage 5C discovery source", () => {
     expect(await selected.json()).toMatchObject({ error: expect.stringMatching(/clear that answer/i) });
     const cleared = await request.post(`${origin}${api}`, { data: payload });
     expect(cleared.status()).toBe(200);
-    expect(await cleared.json()).toEqual({ success: true, id: expect.any(String), data: "synthetic-forwarded" });
+    expect(await cleared.json()).toEqual({ success: true, id: expect.any(String) });
   });
 });
