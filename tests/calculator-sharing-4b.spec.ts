@@ -323,7 +323,7 @@ test("generation failure hides the previous image and retries the current select
 test("the dialog scrolls internally and restores focus at short height with larger text", async ({ page, isMobile }) => {
   await page.setViewportSize({ width: isMobile ? 320 : 390, height: 480 });
   await page.goto("/bmi");
-  if (isMobile) await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await bmiInputs(page);
   await page.addStyleTag({ content: "html { font-size: 150%; }" });
   const trigger = calculatorShareButton(page);

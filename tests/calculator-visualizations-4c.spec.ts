@@ -287,13 +287,14 @@ const layouts = [
 ];
 
 for (const { route, kind, fill } of layouts) {
-  test(`${route} chart fits at 320–1440px in both themes with large text`, async ({ page, isMobile }) => {
+  test(`${route} chart fits at 320–1440px under both system preferences with large text`, async ({ page, isMobile }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/${route}`);
     await fill(page);
     const visual = chart(page, kind).first();
     for (const dark of [false, true]) {
-      if (dark) await page.getByRole("button", { name: "Switch to dark mode" }).click();
+      await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+      await expect(page.locator("html.dark")).toHaveCount(1);
       for (const width of [1440, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 850 });
         await page.evaluate((larger) => { document.documentElement.style.fontSize = larger ? "150%" : ""; }, width <= 390);
@@ -309,7 +310,7 @@ for (const { route, kind, fill } of layouts) {
         const specimen = kind === "water" ? page.getByRole("region", { name: "Weight-based survey comparison" }) : visual;
         await specimen.scrollIntoViewIfNeeded();
         await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        const path = `${evidence}/${route}-${isMobile ? "mobile-dark" : "desktop-light"}.png`;
+        const path = `${evidence}/${route}-${isMobile ? "mobile-dark" : "desktop-dark"}.png`;
         if (isMobile && kind === "water") {
           await specimen.evaluate((node) => window.scrollTo(0, window.scrollY + node.getBoundingClientRect().top - 85));
           await expect.poll(() => specimen.evaluate((node) => {

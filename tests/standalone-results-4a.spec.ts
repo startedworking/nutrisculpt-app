@@ -4,12 +4,12 @@ import { calculatorShareButton, closeCalculatorShare, openCalculatorShare, selec
 const evidenceDir = "test-results/stage-4a";
 
 const views = [
-  { route: "bmi", title: "Your BMI Result", values: ["24.98 kg/m²", "74–100 kg"], desktop: 1440, mobile: 375, darkDesktop: false, sample: "01-bmi-desktop-light", setup: fillBmi, invalid: clearBmi },
-  { route: "calories", title: "Daily Calorie Estimates", values: ["2956 kcal/day", "1643 kcal/day"], desktop: 1440, mobile: 390, darkDesktop: false, sample: "02-calories-desktop-light", setup: fillCalories, invalid: clearCalories },
+  { route: "bmi", title: "Your BMI Result", values: ["24.98 kg/m²", "74–100 kg"], desktop: 1440, mobile: 375, darkDesktop: false, sample: "01-bmi-desktop-dark", setup: fillBmi, invalid: clearBmi },
+  { route: "calories", title: "Daily Calorie Estimates", values: ["2956 kcal/day", "1643 kcal/day"], desktop: 1440, mobile: 390, darkDesktop: false, sample: "02-calories-desktop-dark", setup: fillCalories, invalid: clearCalories },
   { route: "macros", title: "Daily Macronutrient Distribution", values: ["125g", "225g", "67g"], desktop: 1024, mobile: 412, darkDesktop: false, sample: "03-macros-mobile-dark", setup: fillMacros, invalid: clearMacros },
-  { route: "one-rm", title: "Estimated 1RM Results", values: ["106.7 kg", "106.7 kg", "107 kg", "107 kg", "101 kg", "105 kg", "100 kg", "108 kg"], desktop: 1024, mobile: 320, darkDesktop: true, sample: "04-one-rm-small-mobile-light", setup: fillStrength, invalid: clearStrength },
+  { route: "one-rm", title: "Estimated 1RM Results", values: ["106.7 kg", "106.7 kg", "107 kg", "107 kg", "101 kg", "105 kg", "100 kg", "108 kg"], desktop: 1024, mobile: 320, darkDesktop: true, sample: "04-one-rm-small-mobile-dark", setup: fillStrength, invalid: clearStrength },
   { route: "ideal-weight", title: "Weight-for-Height Reference Range", values: ["53.5 - 72.3 kg", "63.6 kg"], desktop: 1024, mobile: 360, darkDesktop: false, setup: fillReference, invalid: underageReference },
-  { route: "water-intake", title: "Weight-based survey comparison", values: ["Approximately 2.5 L/day"], desktop: 768, mobile: 390, darkDesktop: false, sample: "05-water-tablet-light", setup: fillWater, invalid: restrictWater },
+  { route: "water-intake", title: "Weight-based survey comparison", values: ["Approximately 2.5 L/day"], desktop: 768, mobile: 390, darkDesktop: false, sample: "05-water-tablet-dark", setup: fillWater, invalid: restrictWater },
   { route: "heart-rate", title: "Your Heart Rate Training Zones", values: ["180 bpm", "117 – 135 bpm", "137 – 173 bpm", "108 – 131 bpm", "132 – 167 bpm"], desktop: 1440, mobile: 430, darkDesktop: true, sample: "06-heart-rate-desktop-dark", setup: fillHeart, invalid: underageHeart },
 ];
 
@@ -39,10 +39,9 @@ async function expectNoOverflow(page: Page, panel: Locator) {
   )).toBe(true);
 }
 
-async function changeTheme(page: Page, dark: boolean) {
-  if (dark) await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expect(page.getByRole("button", { name: dark ? "Switch to light mode" : "Switch to dark mode" })).toBeVisible();
-  await expect(page.locator(dark ? ".dark main" : "main:not(.dark main)")).toBeVisible();
+async function checkDarkMode(page: Page, prefersDark: boolean) {
+  await page.emulateMedia({ colorScheme: prefersDark ? "dark" : "light" });
+  await expect(page.locator("html.dark main")).toBeVisible();
 }
 
 async function fillBmi(page: Page) {
@@ -121,7 +120,7 @@ for (const view of views) {
   test(`${view.route} shows current results and units without overflow or stale exports`, async ({ page, isMobile }, testInfo) => {
     await page.setViewportSize({ width: isMobile ? view.mobile : view.desktop, height: isMobile ? 844 : 920 });
     await page.goto(`/${view.route}`);
-    await changeTheme(page, isMobile ? !view.darkDesktop : view.darkDesktop);
+    await checkDarkMode(page, isMobile ? !view.darkDesktop : view.darkDesktop);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     const panel = result(page, view.title);
     await expect(values(panel)).toHaveCount(0);
@@ -201,7 +200,7 @@ test("BMI uses the unrounded input for the marker and share preview category acr
 test("keyboard users can expand explanations and dismiss the existing share menu at increased text size", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 });
   await page.goto("/bmi");
-  await changeTheme(page, true);
+  await checkDarkMode(page, true);
   await fillBmi(page);
   const panel = result(page, "Your BMI Result");
   await expect(panel.getByRole("status")).toContainText("BMI 24.98 kilograms per square metre. Healthy Weight.");

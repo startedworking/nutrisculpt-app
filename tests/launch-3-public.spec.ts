@@ -77,7 +77,7 @@ test("Launch 3 readable legal pages and guardian guidance have no optional analy
   });
   for (const path of [...legal, "/expert-connect"]) {
     await page.goto(path);
-    await expect(page.getByLabel(isMobile ? "Switch to light mode" : "Switch to dark mode")).toBeVisible();
+    await expect(page.locator("html.dark")).toHaveCount(1);
     if (path === "/expert-connect") {
       await expect(page.locator("#ageGroup")).toHaveValue("");
       await expect(page.getByText(/A parent or lawful guardian must submit/)).toBeVisible();

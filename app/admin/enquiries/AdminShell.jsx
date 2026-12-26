@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowRightFromBracket, faArrowUpRightFromSquare, faCalendarCheck,
-  faCircleCheck, faClock, faHouse, faInbox, faMoon, faSun, faTrashCan,
+  faCircleCheck, faClock, faHouse, faInbox, faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import { ADMIN_VIEWS, adminViewHref, EXPIRED_ADMIN_LOGIN, formatEnquiryCount, isEnquirySummary } from "@/lib/admin-enquiry-workspace.mjs";
 
@@ -20,7 +20,6 @@ export function useAdminSummary() {
 
 export default function AdminShell({ view, email, children }) {
   const router = useRouter();
-  const [dark, setDark] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState({ state: "loading" });
@@ -29,7 +28,6 @@ export default function AdminShell({ view, email, children }) {
   const signingOut = useRef(false);
   const includeRecent = view === "overview";
   const sessionExpired = summary.state === "expired";
-  useEffect(() => { setDark(localStorage.getItem("darkMode") === "true"); }, []);
 
   const expireSession = useCallback(() => {
     setSummary({ state: "expired" });
@@ -91,7 +89,7 @@ export default function AdminShell({ view, email, children }) {
   }
 
   return (
-    <div className={dark ? "dark" : ""}>
+    <div>
       <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
         <a href="#admin-content" className="sr-only z-50 focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:rounded focus:bg-white focus:p-3 focus:text-slate-950">Skip to admin content</a>
         <aside className="border-b border-slate-800 bg-slate-900 px-4 py-4 text-white dark:bg-slate-950 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-4 lg:py-6">
@@ -124,13 +122,6 @@ export default function AdminShell({ view, email, children }) {
               <Link href="/" className={control} prefetch={false}>
                 <FontAwesomeIcon icon={faArrowUpRightFromSquare} aria-hidden="true" className="h-4 w-4" />View Website
               </Link>
-              <button type="button" className={control} onClick={() => {
-                localStorage.setItem("darkMode", String(!dark));
-                setDark(!dark);
-              }}>
-                <FontAwesomeIcon icon={dark ? faSun : faMoon} aria-hidden="true" className="h-4 w-4" />
-                {dark ? "Switch to light mode" : "Switch to dark mode"}
-              </button>
               <button type="button" disabled={pending} onClick={signOut} className={control}>
                 <FontAwesomeIcon icon={faArrowRightFromBracket} aria-hidden="true" className="h-4 w-4" />
                 {pending ? "Signing out…" : "Sign Out"}

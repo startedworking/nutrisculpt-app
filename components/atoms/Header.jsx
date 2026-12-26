@@ -3,8 +3,6 @@
 import { BRAND } from "@/constants";
 import {
   faBars,
-  faMoon,
-  faSun,
   faXmark,
   faCalculator,
   faChevronDown,
@@ -35,7 +33,7 @@ const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:
 const navigationLink = `flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-blue-50 hover:text-blue-800 dark:hover:bg-slate-700 dark:hover:text-blue-200 ${focusClass}`;
 const expertClass = `flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 text-center text-sm font-semibold text-white hover:bg-blue-800 ${focusClass}`;
 
-export default function Header({ darkMode, toggleDarkMode }) {
+export default function Header() {
   const header = useRef(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [calculatorsOpen, setCalculatorsOpen] = useState(false);
@@ -203,20 +201,6 @@ export default function Header({ darkMode, toggleDarkMode }) {
               <li className="ml-2"><Link href={expertHref} className={expertClass}>Connect to an Expert</Link></li>
             </ul>
           </nav>
-
-          <button
-            type="button"
-            onClick={toggleDarkMode}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-blue-50 dark:border-slate-700 dark:text-amber-300 dark:hover:bg-slate-800 ${focusClass}`}
-            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            <span className="grid dark:hidden" aria-hidden="true">
-              <FontAwesomeIcon icon={faMoon} className="h-4 w-4" />
-            </span>
-            <span className="hidden dark:grid" aria-hidden="true">
-              <FontAwesomeIcon icon={faSun} className="h-4 w-4" />
-            </span>
-          </button>
 
           <button
             ref={mobileTrigger}

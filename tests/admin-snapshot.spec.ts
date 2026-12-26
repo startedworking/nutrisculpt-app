@@ -257,7 +257,7 @@ test("admin list distinguishes loading, failure, empty results and expired sessi
   await expect(empty).toHaveCount(0);
 });
 
-test("admin workspace is protected and uses its own responsive navigation and theme", async ({ page, context }) => {
+test("admin workspace is protected and uses responsive navigation in dark mode", async ({ page, context }) => {
   await page.goto(`${origin}/admin/enquiries?view=overview`);
   await expect(page).toHaveURL(/\/admin\/login/);
   await adminSession(context);
@@ -320,7 +320,7 @@ test("admin workspace is protected and uses its own responsive navigation and th
   await expect(recent).toBeFocused();
   await expect(page.getByRole("link", { name: "View Website" })).toHaveAttribute("href", "/");
   await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible();
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
   await expect(page.locator(".dark").getByRole("navigation", { name: "Admin navigation" })).toBeVisible();
   for (const [label, view, status] of [
     ["Total Enquiries", "Enquiries", "all"], ["Open Enquiries", "Enquiries", "open"], ["New", "Enquiries", "new"],
@@ -732,7 +732,7 @@ test("consultation workflow saves status, notes and a date-only reminder across 
     const rect = await open.boundingBox();
     expect(rect && rect.x + rect.width).toBeLessThanOrEqual(width);
   }
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
   await open.click();
   await expect(page.locator(".dark").getByRole("dialog", { name: "Enquiry details" })).toBeVisible();
   await expect(drawer.getByRole("link", { name: "Email", exact: true })).toBeVisible();
@@ -962,8 +962,8 @@ test("closed enquiries filter and paginate, then reopen or move to Trash with th
   expect(new URL(page.url()).search).toBe("");
 });
 
-for (const theme of ["light", "dark"]) {
-  test(`enquiry drawer types, selects and clears dates with background scrolling locked in ${theme}`, async ({ page, context }, testInfo) => {
+for (const theme of ["light", "dark"] as const) {
+  test(`enquiry drawer types, selects and clears dates with background scrolling locked with ${theme} system preference`, async ({ page, context }, testInfo) => {
     await adminSession(context);
     const mobile = testInfo.project.name === "mobile-chrome";
     await page.setViewportSize(mobile ? { width: 360, height: 640 } : { width: 1366, height: 680 });
@@ -984,13 +984,13 @@ for (const theme of ["light", "dark"]) {
       return route.fulfill({ json: { success: true, enquiry: item } });
     });
     await page.goto(`${origin}/admin/enquiries`);
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.emulateMedia({ colorScheme: theme });
     const open = page.getByRole("row").filter({ hasText: item.fullName }).getByRole("button", { name: "View Details" });
     await open.click();
     const drawer = page.getByRole("dialog", { name: "Enquiry details" });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-    expect(await drawer.evaluate((node) => getComputedStyle(node).colorScheme)).toBe(theme);
+    expect(await drawer.evaluate((node) => getComputedStyle(node).colorScheme)).toBe("dark");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
     const backgroundScroll = await page.evaluate(() => window.scrollY);
     if (!mobile) {
@@ -1051,8 +1051,8 @@ for (const theme of ["light", "dark"]) {
 
 type Appointment = { date: string | null; time: string | null };
 
-for (const theme of ["light", "dark"]) {
-  test(`Stage 5B drawer shows DST, half-hour offsets and date rollover in ${theme} mode`, async ({ page, context, isMobile }, testInfo) => {
+for (const theme of ["light", "dark"] as const) {
+  test(`Stage 5B drawer shows DST, half-hour offsets and date rollover with ${theme} system preference`, async ({ page, context, isMobile }, testInfo) => {
     await adminSession(context);
     await page.setViewportSize({ width: isMobile ? 360 : 1366, height: 715 });
     const baseline = {
@@ -1067,7 +1067,7 @@ for (const theme of ["light", "dark"]) {
       return route.fulfill({ json: result([client, older]) });
     });
     await page.goto(`${origin}/admin/enquiries`);
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.emulateMedia({ colorScheme: theme });
     const open = page.getByRole("row").filter({ hasText: client.fullName }).getByRole("button", { name: "View Details" });
     await open.focus();
     await page.keyboard.press("Enter");
@@ -1113,8 +1113,8 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-for (const theme of ["light", "dark"]) {
-  test(`appointment drawer uses keyboard, native calendar and independent clearing in ${theme}`, async ({ page, context }, testInfo) => {
+for (const theme of ["light", "dark"] as const) {
+  test(`appointment drawer uses keyboard, native calendar and independent clearing with ${theme} system preference`, async ({ page, context }, testInfo) => {
     await adminSession(context);
     const mobile = testInfo.project.name === "mobile-chrome";
     const width = mobile ? 360 : 1366;
@@ -1137,11 +1137,11 @@ for (const theme of ["light", "dark"]) {
       return route.fulfill({ json: { success: true, enquiry: item } });
     });
     await page.goto(`${origin}/admin/enquiries`);
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.emulateMedia({ colorScheme: theme });
     await page.getByRole("button", { name: "View Details" }).click();
     const drawer = page.getByRole("dialog", { name: "Enquiry details" });
     await expect(drawer.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-    expect(await drawer.evaluate((node) => getComputedStyle(node).colorScheme)).toBe(theme);
+    expect(await drawer.evaluate((node) => getComputedStyle(node).colorScheme)).toBe("dark");
     expect(await drawer.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(width);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
 

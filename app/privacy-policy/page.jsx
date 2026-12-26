@@ -78,9 +78,8 @@ export default function PrivacyPolicy() {
           clear the assessment before leaving a shared device.
         </p>
         <p>
-          Your light or dark theme uses local storage across visits. You can clear site data in your
-          browser. Navigation links may include the page you came from, a goal category or a service
-          choice. These can appear in browser history and technical logs.
+          Navigation links may include the page you came from, a goal category or a service choice.
+          These can appear in browser history and technical logs.
         </p>
       </section>
 

@@ -93,15 +93,11 @@ test.describe("UI, copy & accessibility polish", () => {
     }
   });
 
-  // 5. Theme toggle works without breaking navigation
-  test("theme toggle works without breaking navigation", async ({ page }) => {
+  test("the homepage stays dark without a theme control", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    const toggle = page.getByLabel(/Switch to (light|dark) mode/);
-    await expect(toggle).toBeVisible();
-    await toggle.click();
-    await expect(page.getByRole("heading", { name: /Nourishing Bodies/ })).toBeVisible();
-    // Toggle back
-    await toggle.click();
+    await expect(page.locator("html.dark")).toHaveCSS("color-scheme", "dark");
+    await expect(page.getByLabel(/Switch to (light|dark) mode/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /Nourishing Bodies/ })).toBeVisible();
   });
 

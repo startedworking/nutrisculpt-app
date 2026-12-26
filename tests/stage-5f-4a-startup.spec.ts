@@ -24,24 +24,23 @@ async function holdStartup(page: Page, path: string, inspect: () => Promise<void
 }
 
 for (const path of ["/expert-connect", "/transformation"]) {
-  test(`${path} starts in the saved theme and keeps the footer below the loading view`, async ({ page }) => {
+  test(`${path} starts dark despite a saved light preference and keeps the footer below the loading view`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.name));
     page.on("console", message => {
       if (/hydration|hydrating|#418|#423/i.test(message.text())) errors.push("hydration");
     });
     await page.route("**/api/expert-connect*", route => route.fulfill({ json: { snapshotAttachments: false } }));
-    await page.addInitScript(() => localStorage.setItem("darkMode", "true"));
+    await page.addInitScript(() => localStorage.setItem("darkMode", "false"));
     const footer = page.locator("footer").first();
     await holdStartup(page, path, async () => {
       await expect(page.locator(".dark main")).toBeVisible();
-      await expect(page.locator('header [data-icon="sun"]')).toBeVisible();
-      await expect(page.locator('header [data-icon="moon"]')).toBeHidden();
+      await expect(page.locator('header [data-icon="sun"], header [data-icon="moon"]')).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("status")).toContainText("Loading");
       await expect(footer).not.toBeInViewport();
     });
     await expect(page.locator("main form")).toBeVisible();
-    await expect(page.getByLabel("Switch to light mode")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
     await expect(footer).not.toBeInViewport();
     expect(errors).toEqual([]);
   });
@@ -78,32 +77,27 @@ for (const path of ["/calories", "/macros", "/ideal-weight"]) {
   });
 }
 
-test("storage denied still permits theme changes during the visit", async ({ page }) => {
+test("dark rendering works with storage blocked", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.name));
   await page.addInitScript(() => Object.defineProperty(window, "localStorage", {
     get() { throw new DOMException("Storage blocked", "SecurityError"); },
   }));
   await page.goto("/");
-  await page.getByLabel("Switch to dark mode").click();
+  await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
   await expect(page.locator(".dark main")).toBeVisible();
-  await page.getByLabel("Switch to light mode").click();
-  await expect(page.locator(".dark main")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("an explicit theme choice survives refresh and a direct visit", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/");
-  await page.getByLabel("Switch to dark mode").click();
-  await expect(page.getByLabel("Switch to light mode")).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel("Switch to light mode")).toBeVisible();
-  await page.goto("/bmi");
-  await page.getByLabel("Switch to light mode").click();
-  await expect(page.getByLabel("Switch to dark mode")).toBeVisible();
-  await page.reload();
-  await expect(page.locator(".dark main")).toHaveCount(0);
+test("a light system preference cannot change the palette across visits", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const path of ["/", "/bmi", "/admin/login"]) {
+    await page.goto(path);
+    await page.reload();
+    await expect(page.locator("html.dark")).toHaveCSS("color-scheme", "dark");
+    await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("darkMode"))).toBeNull();
+  }
 });
 
 test("a neutral-only wait offers a close action without suggesting unavailable choices", async ({ page }) => {

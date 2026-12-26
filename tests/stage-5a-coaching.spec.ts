@@ -22,15 +22,14 @@ const enquiryLink = { name: "Connect to an Expert", exact: true };
 
 test.use({ screenshot: "off" });
 
-async function setTheme(page: Page, theme: "light" | "dark") {
-  if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expectTheme(page, theme);
+async function setSystemTheme(page: Page, theme: "light" | "dark") {
+  await page.emulateMedia({ colorScheme: theme });
+  await expectDark(page);
 }
 
-async function expectTheme(page: Page, theme: "light" | "dark") {
-  const header = page.locator("header");
-  await expect(header.getByRole("button", { name: `Switch to ${theme === "dark" ? "light" : "dark"} mode` })).toBeVisible();
-  expect(await header.evaluate((element) => Boolean(element.closest(".dark")))).toBe(theme === "dark");
+async function expectDark(page: Page) {
+  await expect(page.locator("html.dark header")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
 }
 
 async function expectNoOverflow(page: Page) {
@@ -92,7 +91,7 @@ async function inspectPhoto(page: Page, image: Locator) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Stage 5A homepage coaching and photography in ${theme} mode`, async ({ page }, testInfo) => {
+  test(`Stage 5A homepage coaching and photography with ${theme} system preference`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     let releaseImages!: () => void;
     const allowImages = new Promise<void>((resolve) => { releaseImages = resolve; });
@@ -109,7 +108,7 @@ for (const theme of ["light", "dark"] as const) {
     const reservedFrames = [];
     try {
       await page.goto("/", { waitUntil: "domcontentloaded" });
-      await setTheme(page, theme);
+      await setSystemTheme(page, theme);
       await expect(cards).toHaveCount(categories.length);
       for (const photo of photos) {
         await expect(photo).toHaveCount(1);
@@ -181,21 +180,21 @@ for (const theme of ["light", "dark"] as const) {
     await expectNoOverflow(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
-      path: testInfo.outputPath(`homepage-${theme}.png`), fullPage: true, scale: "css",
+      path: testInfo.outputPath(`homepage-system-${theme}.png`), fullPage: true, scale: "css",
       mask: [email], maskColor: "#334155",
     });
     await writeFile(testInfo.outputPath("homepage-photos.json"), JSON.stringify(measurements, null, 2));
   });
 
-  test(`Stage 5A five service pages and photo crops in ${theme} mode`, async ({ page }, testInfo) => {
+  test(`Stage 5A five service pages and photo crops with ${theme} system preference`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     await page.goto(`/services/category/${categories[0][0]}`);
-    await setTheme(page, theme);
+    await setSystemTheme(page, theme);
     const records = [];
     for (const [slug, title] of categories) {
       await test.step(title, async () => {
         await page.goto(`/services/category/${slug}`);
-        await expectTheme(page, theme);
+        await expectDark(page);
         const detail = page.getByRole("main");
         await expect(detail).toHaveCount(1);
         await expect(detail.getByRole("heading", { level: 1 })).toHaveText(title);
@@ -222,17 +221,17 @@ for (const theme of ["light", "dark"] as const) {
         records.push({ slug, ...measurement });
         await expectNoOverflow(page);
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: testInfo.outputPath(`${slug}-${theme}.png`), fullPage: true, scale: "css" });
+        await page.screenshot({ path: testInfo.outputPath(`${slug}-system-${theme}.png`), fullPage: true, scale: "css" });
       });
     }
     expect(new Set(records.map(({ source }) => source)).size).toBe(categories.length);
     await writeFile(testInfo.outputPath("service-photos.json"), JSON.stringify(records, null, 2));
   });
 
-  test(`Stage 5A keyboard service enquiry journey in ${theme} mode`, async ({ page }, testInfo) => {
+  test(`Stage 5A keyboard service enquiry journey with ${theme} system preference`, async ({ page }, testInfo) => {
     const slug = categories[0][0];
     await page.goto(`/services/category/${slug}?source=entry%3Acalculator-one-rm&back=%2Fone-rm`);
-    await setTheme(page, theme);
+    await setSystemTheme(page, theme);
     const cta = page.locator("main").first().getByRole("link", enquiryLink);
     await cta.focus();
     await page.keyboard.press("Shift+Tab");
@@ -242,7 +241,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await cta.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`^.*?/expert-connect\\?category=${slug}&source=entry%3Acalculator-one-rm(?:&|$)`));
-    await expectTheme(page, theme);
+    await expectDark(page);
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Let's Talk About Your Goals", level: 1 })).toBeVisible();
     await expect(page.getByLabel("Interested Service Category")).toHaveValue(slug);
@@ -257,17 +256,17 @@ for (const theme of ["light", "dark"] as const) {
     expect(submitBounds!.y - (noticeBounds!.y + noticeBounds!.height)).toBeGreaterThanOrEqual(0);
     expect(submitBounds!.y - (noticeBounds!.y + noticeBounds!.height)).toBeLessThan(48);
     await expectNoOverflow(page);
-    await page.screenshot({ path: testInfo.outputPath(`expert-connect-${theme}.png`), fullPage: true, scale: "css" });
+    await page.screenshot({ path: testInfo.outputPath(`expert-connect-system-${theme}.png`), fullPage: true, scale: "css" });
   });
 
   for (const width of [320, 412]) {
     for (const textScale of [1, 2]) {
-      test(`Expert Connect mobile readability at ${width}px with ${textScale * 100}% text in ${theme} mode`, async ({ page }, testInfo) => {
+      test(`Expert Connect mobile readability at ${width}px with ${textScale * 100}% text with ${theme} system preference`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 915 });
         const [longestValue, longestName] = categories[1];
         const [nextValue, nextName] = categories[2];
         await page.goto(`/expert-connect?category=${longestValue}`);
-        await setTheme(page, theme);
+        await setSystemTheme(page, theme);
 
         const form = page.locator("main form");
         const service = form.getByLabel("Interested Service Category");
@@ -323,7 +322,7 @@ for (const theme of ["light", "dark"] as const) {
             const bottom = Math.ceil(document.getElementById("primaryGoal")!.parentElement!.getBoundingClientRect().bottom) + 10;
             return { x: 0, y: top, width: innerWidth, height: bottom - top };
           });
-          await page.screenshot({ path: testInfo.outputPath("after-412-light.png"), clip, scale: "css", animations: "disabled" });
+          await page.screenshot({ path: testInfo.outputPath("after-412-dark.png"), clip, scale: "css", animations: "disabled" });
         }
 
         await form.locator("#phoneNumber").focus();

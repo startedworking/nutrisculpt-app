@@ -24,17 +24,9 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="dark">
       <head>
-        {/* Set the public palette before the first paint, even while the client bundle loads. */}
-        <script dangerouslySetInnerHTML={{ __html: `
-          try {
-            if (location.pathname.split("/")[1] !== "admin" && localStorage.getItem("darkMode") === "true") {
-              document.documentElement.classList.add("dark");
-            }
-          } catch {}
-        ` }} />
-        <meta name="theme-color" content="#2563eb" />
+        <meta name="theme-color" content="#0f172a" />
         {SITE_URL && process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION && (
           <meta name="google-site-verification" content={process.env.NEXT_PUBLIC_GOOGLE_VERIFICATION} />
         )}

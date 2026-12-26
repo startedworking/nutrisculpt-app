@@ -57,7 +57,7 @@ test("R1-D2.2 legacy workout links and restored state only open Daily Hydration"
 test("Daily water references and announcements stay clear at narrow widths", async ({ page, isMobile }) => {
   await page.setViewportSize({ width: isMobile ? 320 : 412, height: 850 });
   await page.goto("/water-intake");
-  if (isMobile) await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const status = page.locator('p[role="status"][aria-atomic="true"]');

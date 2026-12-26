@@ -722,7 +722,7 @@ function TransformationForm() {
   };
 
   // Start Over clears the Transformation assessment only. It preserves the
-  // user's theme and measurement-system preference, and never touches
+  // user's measurement-system preference, and never touches
   // unrelated sessionStorage / localStorage keys or external records.
   const handleStartOver = () => {
     clearSnapshotHandoff();

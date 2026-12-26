@@ -5,7 +5,7 @@ async function narrow(page: Page, route: string, dark: boolean) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(value => localStorage.setItem("darkMode", String(value)), dark);
   await page.goto(route);
-  await expect(page.getByLabel(dark ? "Switch to light mode" : "Switch to dark mode")).toBeVisible();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
 }
 

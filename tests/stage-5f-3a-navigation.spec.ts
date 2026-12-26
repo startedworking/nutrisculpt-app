@@ -15,12 +15,12 @@ async function home(page: Page, width: number, height: number, dark = false) {
   await page.setViewportSize({ width, height });
   await page.addInitScript(value => localStorage.setItem("darkMode", String(value)), dark);
   await page.goto("/?source=entry%3Ahome-services");
-  await expect(page.getByLabel(dark ? "Switch to light mode" : "Switch to dark mode")).toBeVisible();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await page.waitForFunction(() => !!document.documentElement.style.getPropertyValue("--site-header-height"));
 }
 
 for (const dark of [false, true]) {
-  test(`skip link bypasses navigation and preserves attribution in ${dark ? "dark" : "light"} mode`, async ({ page }) => {
+  test(`skip link bypasses navigation and preserves attribution with saved ${dark ? "dark" : "light"} preference`, async ({ page }) => {
     await home(page, dark ? 320 : 1366, 860, dark);
     const skip = page.getByRole("link", { name: "Skip to main content" });
     await page.keyboard.press("Tab");
@@ -37,7 +37,7 @@ for (const dark of [false, true]) {
 }
 
 for (const [width, height] of [[412, 915], [844, 390]]) {
-  test(`mobile disclosure releases focus to the page and theme control at ${width}px`, async ({ page }) => {
+  test(`mobile disclosure releases focus to the page and home link at ${width}px`, async ({ page }) => {
     await home(page, width, height, width === 412);
     const toggle = page.getByRole("button", { name: "Toggle menu" });
     const panel = page.getByRole("navigation", { name: "Mobile navigation" });
@@ -72,7 +72,7 @@ for (const [width, height] of [[412, 915], [844, 390]]) {
     await expectExposed(toggle);
     await expect(panel).toBeVisible();
     await page.keyboard.press("Shift+Tab");
-    await expectExposed(page.getByRole("button", { name: /Switch to/ }));
+    await expectExposed(page.locator("header").getByRole("link", { name: "NutriSculpt", exact: true }));
     await expect(panel).toHaveCount(0);
     await toggle.click();
     await page.mouse.click(4, 15);

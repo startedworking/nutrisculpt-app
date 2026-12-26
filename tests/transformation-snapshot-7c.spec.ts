@@ -887,7 +887,7 @@ test("start over preserves measurement system preference", async ({ page }) => {
   await page.locator('input[name="weight"]').fill("154.324");
   await submitSnapshot(page);
 
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await measurementButtons(page).metric.click();
   await measurementButtons(page).imperial.click();
 
@@ -896,7 +896,7 @@ test("start over preserves measurement system preference", async ({ page }) => {
   await page.getByRole("heading", { name: "Start Your Transformation" }).waitFor({ state: "visible", timeout: 10000 });
 
   await expect(measurementButtons(page).imperial).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Switch to (light|dark) mode/ })).toHaveCount(0);
   await expect(page.locator('input[name="heightFt"]')).toHaveValue("");
 });
 
@@ -1295,7 +1295,7 @@ test("missing-information actions reopen the correct optional card", async ({ pa
   expect(errors).toEqual([]);
 });
 
-test("light and dark themes render without exceptions", async ({ page }) => {
+test("dark controls retain their colours when the system preference changes", async ({ page }) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
 
@@ -1305,18 +1305,15 @@ test("light and dark themes render without exceptions", async ({ page }) => {
   const quick = page.getByRole("radio", { name: "Quick estimate" });
   const detailed = page.getByRole("radio", { name: "Detailed breakdown" });
 
-  await expect(waist).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  const lightInactive = await detailed.evaluate((button) => getComputedStyle(button).backgroundColor);
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
   await expect(waist).toHaveCSS("background-color", "rgb(17, 24, 39)");
-  await expect(detailed).not.toHaveCSS("background-color", lightInactive);
-  await expect(quick).toHaveCSS("background-color", "rgb(37, 99, 235)");
-  await expect(quick).toHaveCSS("color", "rgb(255, 255, 255)");
-
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
-  await expect(waist).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(detailed).toHaveCSS("background-color", lightInactive);
+  const inactive = await detailed.evaluate((button) => getComputedStyle(button).backgroundColor);
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(waist).toHaveCSS("background-color", "rgb(17, 24, 39)");
+    await expect(detailed).toHaveCSS("background-color", inactive);
+    await expect(quick).toHaveCSS("background-color", "rgb(37, 99, 235)");
+    await expect(quick).toHaveCSS("color", "rgb(255, 255, 255)");
+  }
   await expect(cardHeader(page, "Waist Measurement")).toHaveAttribute("aria-expanded", "true");
   expect(errors).toEqual([]);
 });
@@ -1445,7 +1442,7 @@ for (const unit of ["metric", "imperial"] as const) {
   const isImperial = unit === "imperial";
   const theme = isImperial ? "dark" : "light";
 
-  test(`mouse-wheel scrolling preserves every ${unit} numeric field in ${theme} mode`, async ({ page }) => {
+  test(`mouse-wheel scrolling preserves every ${unit} numeric field with ${theme} system preference`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 650 });
     await page.goto("/transformation");
     await fillBase(page);
@@ -1456,9 +1453,9 @@ for (const unit of ["metric", "imperial"] as const) {
     const units = measurementButtons(page);
     if (isImperial) {
       await units.imperial.click();
-      await page.getByRole("button", { name: "Switch to dark mode" }).click();
     }
-    await expect(page.getByRole("button", { name: `Switch to ${isImperial ? "light" : "dark"} mode` })).toBeVisible();
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html.dark")).toHaveCount(1);
 
     const fields = [
       { id: "age", initial: "39", edited: "40", inputMode: "numeric" },
@@ -1584,11 +1581,9 @@ test("Snapshot header and Body Measurements align at desktop, tablet and mobile 
   await expect(actions[2]).toHaveCSS("border-top-width", "1px");
 
   for (const theme of ["light", "dark"] as const) {
-    if (theme === "dark") {
-      await page.getByRole("button", { name: "Switch to dark mode" }).click();
-    }
-    await expect(header).toHaveCSS("background-color", theme === "light" ? "rgb(255, 255, 255)" : "rgb(31, 41, 55)");
-    await expect(actions[2]).toHaveCSS("background-color", theme === "light" ? "rgb(255, 255, 255)" : "rgb(31, 41, 55)");
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(header).toHaveCSS("background-color", "rgb(31, 41, 55)");
+    await expect(actions[2]).toHaveCSS("background-color", "rgb(31, 41, 55)");
     for (const width of [1920, 1366, 768, 390, 375]) {
       await page.setViewportSize({ width, height: 900 });
       const [outer, headerBox, sectionBox, physicalActivityBox, goalBox, ...actionBoxes] = await Promise.all([
@@ -1845,7 +1840,7 @@ test("mixed activity action opens a blank detailed breakdown and preserves the a
   await expect(activity).toContainText("400 moderate-equivalent min/week");
 });
 
-test("activity and nutrition cards fit both themes and keep the actual macro chart proportions", async ({ page }) => {
+test("activity and nutrition cards fit both system preferences and keep the actual macro chart proportions", async ({ page }) => {
   const errors: Error[] = [];
   page.on("pageerror", error => errors.push(error));
   await page.goto("/transformation");
@@ -1859,8 +1854,8 @@ test("activity and nutrition cards fit both themes and keep the actual macro cha
   const chart = nutrition.getByRole("img", { name: /Illustrative macronutrient proportions/ });
   const cards = nutrition.getByRole("article");
   await expect(cards).toHaveCount(3);
-  for (const theme of ["light", "dark"]) {
-    if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
     for (const width of [1920, 1366, 768, 390, 375]) {
       await page.setViewportSize({ width, height: 900 });
       const [energy, water, macros] = await Promise.all((await cards.all()).map(boxOf));
@@ -2268,7 +2263,7 @@ test("above-range detailed activity preserves the actual result and unsure goals
   await expect(page.getByRole("heading", { name: "Our Services", exact: true })).toBeVisible();
 });
 
-test("7D-4D disclosures and next-step cards use the available width in both themes", async ({ page }) => {
+test("7D-4D disclosures and next-step cards use the available width with both system preferences", async ({ page }) => {
   await distinctiveSnapshot(page);
   const evidence = "test-results/7D-5A/layout";
   await mkdir(evidence, { recursive: true });
@@ -2307,11 +2302,8 @@ test("7D-4D disclosures and next-step cards use the available width in both them
   }
 
   const rows = [];
-  for (const theme of ["light", "dark"]) {
-    if (theme === "dark") {
-      await page.getByRole("button", { name: "Switch to dark mode" }).click();
-      await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
-    }
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
     for (const width of [1920, 1366, 768, 390, 375]) {
       await page.setViewportSize({ width, height: 900 });
       const geometry = await page.evaluate(() => {
@@ -2340,7 +2332,7 @@ test("7D-4D disclosures and next-step cards use the available width in both them
           }),
         };
       });
-      expect(geometry.dark).toBe(theme === "dark");
+      expect(geometry.dark).toBe(true);
       expect(geometry.zoom).toBe(1);
       expect(geometry.overflow).toBe(0);
       const desktop = width >= 1024;
@@ -2362,9 +2354,9 @@ test("7D-4D disclosures and next-step cards use the available width in both them
       if (desktop) expect(geometry.actions[0].bottom).toBeCloseTo(geometry.actions[1].bottom, 0);
       rows.push({ theme, width, ...geometry });
       if (width === 1366 || width === 390) {
-        await captureSection(educationPanel.locator(".."), `Education-${theme}-${width}.png`);
-        await captureSection(disclaimerPanel.locator(".."), `Disclaimer-${theme}-${width}.png`);
-        await captureSection(next, `Next-steps-${theme}-${width}.png`);
+        await captureSection(educationPanel.locator(".."), `Education-system-${theme}-${width}.png`);
+        await captureSection(disclaimerPanel.locator(".."), `Disclaimer-system-${theme}-${width}.png`);
+        await captureSection(next, `Next-steps-system-${theme}-${width}.png`);
       }
     }
   }
@@ -2633,10 +2625,10 @@ test("export cancel, adjust, unit changes, restoration and reset discard previou
   await expect(page.getByRole("button", { name: "Download My Snapshot" })).toHaveCount(0);
 });
 
-test("export responsive dialogs fit and stay scrollable in both themes at five widths", async ({ page }) => {
+test("export responsive dialogs fit and stay scrollable with both system preferences at five widths", async ({ page }) => {
   await distinctiveSnapshot(page);
-  for (const theme of ["light", "dark"]) {
-    await page.evaluate((mode) => document.documentElement.classList.toggle("dark", mode === "dark"), theme);
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
     for (const width of [1920, 1366, 768, 390, 375]) {
       await page.setViewportSize({ width, height: 800 });
       for (const name of ["Download My Snapshot", "Share My Snapshot"] as const) {
@@ -2659,7 +2651,7 @@ test("export responsive dialogs fit and stay scrollable in both themes at five w
           })).toEqual([1080, 1080]);
           await expect(dialog.getByRole("button", { name: "Download Image" })).toBeEnabled();
         }
-        if (width === 375) await dialog.screenshot({ path: await artifactPath(`${name.startsWith("Download") ? "PDF" : "PNG"}-mobile-${theme}.png`) });
+        if (width === 375) await dialog.screenshot({ path: await artifactPath(`${name.startsWith("Download") ? "PDF" : "PNG"}-mobile-system-${theme}.png`) });
         await page.keyboard.press("Escape");
         await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
       }

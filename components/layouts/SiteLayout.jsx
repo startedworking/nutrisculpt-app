@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState, useEffect, useLayoutEffect } from "react";
+import { useEffect } from "react";
 import Header from "@/components/atoms/Header";
 import Footer from "@/components/atoms/Footer";
 import { clearSnapshotHandoff } from "@/lib/snapshot-attachment-handoff";
@@ -13,7 +13,6 @@ const LEGAL_LINKS = [
 ];
 
 const SiteLayout = ({ children, publicContent }) => {
-  const [darkMode, setDarkMode] = useState(false);
   const pathname = usePathname();
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
@@ -22,29 +21,6 @@ const SiteLayout = ({ children, publicContent }) => {
     window.addEventListener("pagehide", clearSnapshotHandoff);
     return () => window.removeEventListener("pagehide", clearSnapshotHandoff);
   }, [pathname]);
-
-  useLayoutEffect(() => {
-    // Admin manages its own theme. Keep the public toggle in sync on client navigation.
-    const root = document.documentElement;
-    let dark = root.classList.contains("dark");
-    try {
-      if (!isAdmin) dark = localStorage.getItem("darkMode") === "true";
-    } catch {
-      // A blocked storage API should leave the current palette usable.
-    }
-    root.classList.toggle("dark", !isAdmin && dark);
-    setDarkMode(!isAdmin && dark);
-  }, [isAdmin]);
-
-  const toggleDarkMode = () => {
-    const dark = document.documentElement.classList.toggle("dark");
-    setDarkMode(dark);
-    try {
-      localStorage.setItem("darkMode", String(dark));
-    } catch {
-      // The choice still applies for this visit.
-    }
-  };
 
   const isHomepage = pathname === "/";
   if (isAdmin) return children;
@@ -58,7 +34,7 @@ const SiteLayout = ({ children, publicContent }) => {
         >
           Skip to main content
         </a>
-        <Header key={pathname} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
+        <Header key={pathname} />
         <main id="main-content" tabIndex={-1} className={isHomepage ? "[overflow-wrap:anywhere]" : undefined}>
           {children}
           {publicContent}

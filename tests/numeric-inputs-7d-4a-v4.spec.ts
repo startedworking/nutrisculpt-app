@@ -220,7 +220,7 @@ test("Macros protects dynamically mounted manual calories and all custom percent
 
 test("One-Rep Max protects the mounted custom number field and keeps the slider and load calculation", async ({ page, checkNumber }) => {
   await page.goto("/one-rm");
-  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html.dark")).toHaveCount(1);
   await checkNumber(page.getByLabel("Weight (kg)"), "80", "1");
   const percentage = page.getByRole("spinbutton", { name: "Custom training percentage value" });
   await expect(percentage).toHaveCount(0);

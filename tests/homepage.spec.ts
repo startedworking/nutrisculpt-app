@@ -113,11 +113,11 @@ test.describe("NutriSculpt homepage", () => {
     await expect(page.getByText(/WhatsApp/i)).not.toBeVisible();
   });
 
-  test("theme toggle works without breaking navigation", async ({ page }) => {
+  test("the homepage stays dark without a theme control", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
-    const toggle = page.getByLabel(/Switch to (light|dark) mode/);
-    await expect(toggle).toBeVisible();
-    await toggle.click();
+    await expect(page.locator("html.dark")).toHaveCSS("color-scheme", "dark");
+    await expect(page.getByLabel(/Switch to (light|dark) mode/)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /Nourishing Bodies/ })).toBeVisible();
   });
 
@@ -228,7 +228,7 @@ test.describe("NutriSculpt homepage", () => {
     await expect(compact).toBeHidden();
   });
 
-  test("Stage 2 layout and assets work in both themes at all six requested widths", async ({ page }, testInfo) => {
+  test("Stage 2 layout and assets work with either system preference at all six requested widths", async ({ page }, testInfo) => {
     test.setTimeout(120000);
     const errors: string[] = [];
     const broken: string[] = [];
@@ -241,8 +241,8 @@ test.describe("NutriSculpt homepage", () => {
     const folder = testInfo.outputPath("homepage-geometry");
     await mkdir(folder, { recursive: true });
     const rows = [];
-    for (const theme of ["light", "dark"]) {
-      if (theme === "dark") await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
       for (const width of [1920, 1366, 1024, 768, 390, 375]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(page.locator("header img")).toBeVisible();
@@ -275,7 +275,7 @@ test.describe("NutriSculpt homepage", () => {
           };
         });
         expect(measurements.width).toBe(width);
-        expect(measurements.dark).toBe(theme === "dark");
+        expect(measurements.dark).toBe(true);
         expect(measurements.overflow).toBe(0);
         expect(measurements.desktop).toBe(width >= 1024);
         expect(measurements.headerHeight).toBeLessThanOrEqual(66);
@@ -287,7 +287,7 @@ test.describe("NutriSculpt homepage", () => {
           expect(action.bottom).toBe(peer.bottom);
         }
         rows.push({ theme, ...measurements });
-        const name = `homepage-${theme}-${width}.png`;
+        const name = `homepage-system-${theme}-${width}.png`;
         await page.screenshot({
           path: join(folder, name), fullPage: true, mask: [page.locator('footer a[href^="mailto:"]')],
         });

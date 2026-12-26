@@ -114,7 +114,8 @@ for (const scenario of cases) {
     await page.setViewportSize({ width: isMobile ? scenario.mobile : scenario.desktop, height: isMobile ? 844 : 920 });
     await page.goto(`/${scenario.route}`);
     const dark = isMobile ? !scenario.darkDesktop : scenario.darkDesktop;
-    if (dark) await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+    await expect(page.locator("html.dark")).toHaveCount(1);
 
     await scenario.setup(page);
     const storageBefore = await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } }));
@@ -147,9 +148,9 @@ for (const scenario of cases) {
     const selected = await downloadCalculatorPreview(page, dialog, filename, resultPath);
     expect(selected).not.toBe(neutral);
 
-    const screenshot = !isMobile && scenario.route === "bmi" ? "dialog-desktop-light"
+    const screenshot = !isMobile && scenario.route === "bmi" ? "dialog-bmi-desktop-dark"
       : !isMobile && scenario.route === "macros" ? "dialog-desktop-dark"
-      : isMobile && scenario.route === "water-intake" ? "dialog-mobile-light"
+      : isMobile && scenario.route === "water-intake" ? "dialog-water-mobile-dark"
       : isMobile && scenario.route === "heart-rate" ? "dialog-mobile-dark"
       : null;
     if (capture && screenshot) await page.screenshot({ path: `${evidence}/${screenshot}.png`, scale: "css" });

@@ -11,7 +11,6 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import ContactSection from "@/components/atoms/ContactUs";
 import HomepageMedia from "@/components/atoms/HomepageMedia";
-import CoachingExample from "@/components/sections/CoachingExample";
 import { APPROACH_PHOTO, HERO_PHOTO, SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { CATEGORY_ICONS, QUALIFICATIONS, SERVICE_CATEGORIES } from "@/constants/services";
 import { ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
@@ -269,7 +268,6 @@ export default async function Home({ searchParams }) {
               </li>
             ))}
           </ol>
-          <CoachingExample />
         </div>
       </section>
 
