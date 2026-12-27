@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import InputField from "@/components/atoms/InputField";
@@ -208,15 +209,15 @@ export default function HydrationCalculator() {
   if (survey && dailyDisplay) announcement += "Do not add the figures together.";
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+    <div className="ns-calculator calc-water-intake">
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Hydration Calculator
+        <h1>
+          Hydration <span>Calculator</span>
         </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Explore your daily total water intake based on your body weight, including water from food and beverages.
@@ -233,7 +234,7 @@ export default function HydrationCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
         onInput={(event) => {
           setDailyRevision((previous) => previous + 1);
           if (event.target.type === "number") setIncompleteWeight(event.target.validity.badInput);
@@ -380,7 +381,7 @@ export default function HydrationCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.4 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="mt-8 calc-panel"
         >
           <div className="text-center">
             <h2 className="mb-3 text-lg font-semibold">
@@ -512,7 +513,7 @@ export default function HydrationCalculator() {
                 </div>
               </CalculatorResult>
 
-              <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+              <section className="calc-panel">
                 <h2 className="mb-3 text-lg font-semibold">Population Guideline Comparison</h2>
                 <table aria-label="National Academies adequate intakes for total water" className="w-full text-left text-sm">
                   <thead>
@@ -543,7 +544,7 @@ export default function HydrationCalculator() {
                 initial={{ y: 20 }}
                 animate={{ y: 0 }}
                 transition={{ duration: 0.6, delay: 0.4 }}
-                className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+                className="calc-panel"
               >
                 <div className="text-center">
                   <h2 className="mb-4 text-lg font-semibold flex items-center justify-center gap-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
@@ -58,15 +59,15 @@ export default function CalorieCalculator() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+      <div className="ns-calculator calc-calories">
         <motion.div
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6 }}
-          className="mb-8 text-center"
+          className="calc-intro"
         >
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-            Daily Calorie Calculator
+          <h1>
+            Daily Calorie <span>Calculator</span>
           </h1>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
           Compare estimated maintenance energy with energy used at rest.
@@ -81,7 +82,7 @@ export default function CalorieCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
-          className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="calc-panel"
         >
           {/* Unit System Selector */}
           <div className="mb-6 flex justify-center">
@@ -281,7 +282,7 @@ export default function CalorieCalculator() {
             initial={{ y: 20 }}
             animate={{ y: 0 }}
             transition={{ duration: 0.6, delay: 0.7 }}
-            className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+            className="mt-8 calc-panel"
           >
             <h2 className="mb-2 text-center text-lg font-semibold">
               Example Macronutrient Distribution

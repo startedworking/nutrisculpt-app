@@ -1,0 +1,295 @@
+/* Keep the shared shell in the homepage palette only while a service is open. */
+.ns-detail,
+header:has(+ main > .ns-detail),
+main:has(> .ns-detail) + footer {
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  background-color: #080f1d;
+}
+
+header:has(+ main > .ns-detail) {
+  background-color: #080f1deb;
+  border-color: #ffffff15;
+  backdrop-filter: blur(18px);
+}
+
+header:has(+ main > .ns-detail) a[href="/"] span {
+  font-size: 1.25rem;
+  letter-spacing: -.045em;
+  font-weight: 690;
+}
+
+.ns-detail {
+  --accent: #a3ceff;
+  --line: #293f5b;
+  --space: clamp(3rem, 5.5vw, 5rem);
+  overflow-wrap: anywhere;
+  background-image: radial-gradient(ellipse 55% 32rem at 81% 18rem, #16376599, transparent);
+  color: #c6d4e8;
+}
+
+.ns-detail :is(h1, h2, h3) {
+  color: #f6f9ff;
+  text-wrap: balance;
+}
+
+.ns-detail h1 {
+  font-size: clamp(2rem, 1.25rem + 2.65vw, 3.6rem);
+  letter-spacing: -.053em;
+  line-height: 1.08;
+  font-weight: 660;
+}
+
+.ns-detail h1 span {
+  color: var(--accent);
+}
+
+.ns-detail h2 {
+  font-size: clamp(1.85rem, 1.3rem + 1.5vw, 2.6rem);
+  letter-spacing: -.044em;
+  line-height: 1.14;
+  font-weight: 630;
+}
+
+.ns-detail p {
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+
+.ns-detail a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+.ns-detail-intro {
+  padding-block: clamp(.75rem, 1.75vw, 1.5rem) var(--space);
+}
+
+.ns-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.75rem;
+  margin-bottom: clamp(1.25rem, 2.8vw, 2.5rem);
+  color: var(--accent);
+  font-size: .93rem;
+  font-weight: 550;
+  text-underline-offset: .3em;
+  border-radius: .25rem;
+}
+
+.ns-detail-back:is(:hover, :focus-visible) {
+  color: white;
+  text-decoration: underline;
+}
+
+.ns-detail-story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: clamp(1.35rem, 2vw, 1.75rem);
+}
+
+.ns-detail-symbol {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  color: var(--accent);
+  margin-bottom: 1.25rem;
+}
+
+.ns-detail-symbol::after {
+  content: "";
+  height: 1px;
+  width: 3.75rem;
+  background: #78ace3;
+}
+
+.ns-detail-lead {
+  max-width: 52ch;
+  margin-top: 1.25rem;
+  font-size: clamp(1.08rem, 1.45vw, 1.24rem);
+  color: #dfebfb;
+}
+
+.ns-detail-photo {
+  aspect-ratio: 16 / 9;
+  background: #12233c;
+  border-radius: clamp(1rem, 2vw, 1.5rem);
+  box-shadow: 0 0 0 1px #dbeafe29, 0 24px 70px #0003;
+}
+
+.ns-detail .ns-detail-voice {
+  max-width: 57ch;
+  border-left: 2px solid var(--accent);
+  padding-left: clamp(1rem, 1.5vw, 1.35rem);
+  color: #e6f2ff;
+  font: italic clamp(1.15rem, 1.5vw, 1.32rem)/1.52 Georgia, "Times New Roman", serif;
+}
+
+.ns-detail .ns-detail-disclaimer {
+  margin-top: 2rem;
+}
+
+.ns-detail-support {
+  padding-block: var(--space);
+  background: #0d182a;
+  border-top: 1px solid #b9d7ff12;
+}
+
+.ns-detail-areas {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(2rem, 3vw, 2.75rem);
+}
+
+.ns-detail-areas > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .875rem 1rem;
+  align-items: center;
+}
+
+.ns-detail-areas > div + div {
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}
+
+.ns-detail-areas span {
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border: 1px solid #416395;
+  border-radius: 50%;
+  background: #102342;
+  color: var(--accent);
+}
+
+.ns-detail-areas h3 {
+  font-size: clamp(1.14rem, 1.55vw, 1.32rem);
+  letter-spacing: -.022em;
+  line-height: 1.3;
+  font-weight: 620;
+}
+
+.ns-detail-areas p {
+  grid-column: 1 / -1;
+  max-width: 66ch;
+}
+
+.ns-detail-note,
+.ns-detail-education {
+  margin-top: 2rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.ns-detail-note {
+  max-width: 78ch;
+}
+
+.ns-detail-education {
+  display: grid;
+  gap: 1rem;
+}
+
+.ns-detail-education h2 {
+  font-size: 1.5rem;
+  letter-spacing: -.03em;
+}
+
+.ns-detail-enquiry {
+  padding-block: var(--space);
+  background: linear-gradient(105deg, #153977, #11244a);
+  color: #dfebfb;
+}
+
+.ns-detail-enquiry h2::before {
+  content: "";
+  display: block;
+  width: 1.5rem;
+  height: .74rem;
+  margin: 0 0 1.25rem .25rem;
+  transform: skewX(33deg);
+  background: linear-gradient(90deg, #799fff 0 18%, transparent 18% 38%, #9bc8ff 38% 56%, transparent 56% 76%, #ade5ee 76% 94%, transparent 94%);
+}
+
+.ns-detail-enquiry a {
+  background: linear-gradient(115deg, #245fdd, #214ec0);
+  box-shadow: 0 4px 15px #06153330, inset 0 1px 0 #ffffff35;
+}
+
+.ns-detail-enquiry a:is(:hover, :focus-visible) {
+  box-shadow: 0 6px 24px #06153366, inset 0 0 0 1px #a3ceff;
+}
+
+@media (min-width: 1024px) {
+  .ns-detail-story {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 5.5%;
+  }
+
+  .ns-detail-photo {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+    aspect-ratio: 1.37;
+  }
+
+  .ns-detail-areas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .875rem 0;
+  }
+
+  .ns-detail-areas > div {
+    grid-template-columns: minmax(0, 1fr);
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-items: start;
+    padding-right: 2.5rem;
+  }
+
+  .ns-detail-areas > div + div {
+    padding: 0 2.5rem;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .ns-detail-areas > div:last-child {
+    padding-right: 0;
+  }
+
+  .ns-detail-areas h3 {
+    text-wrap: pretty;
+  }
+
+  .ns-detail-education {
+    grid-template-columns: 1fr 2fr;
+    gap: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ns-detail a,
+  .ns-detail a svg {
+    transition: transform .18s, color .18s, box-shadow .18s;
+  }
+
+  .ns-detail-back:is(:hover, :focus-visible) svg {
+    transform: translateX(-3px);
+  }
+
+  .ns-detail-enquiry a:is(:hover, :focus-visible) svg {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The shared disclosure animates height and opacity with inline styles. */
+  .ns-detail-disclaimer button[aria-expanded="false"] + div {
+    display: none;
+  }
+
+  .ns-detail-disclaimer button[aria-expanded="true"] + div {
+    height: auto !important;
+    opacity: 1 !important;
+  }
+}

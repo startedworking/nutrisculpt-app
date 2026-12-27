@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
@@ -199,15 +200,15 @@ export default function MacroCalculator() {
       : Array.from({ length: mealCount }, (_, i) => `Meal ${i + 1}`);
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+    <div className="ns-calculator calc-macros">
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Macro Calculator
+        <h1>
+          Macro <span>Calculator</span>
         </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your daily macronutrient distribution
@@ -222,7 +223,7 @@ export default function MacroCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.1 }}
-        className="mb-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="mb-6 calc-panel"
       >
         <h2 className="mb-4 text-lg font-semibold text-center">Calorie Source</h2>
         <div className="flex flex-wrap justify-center gap-4">
@@ -254,7 +255,7 @@ export default function MacroCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         {useCalculatedCalories ? (
           <div className="w-full">
@@ -572,7 +573,7 @@ export default function MacroCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.7 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="mt-8 calc-panel"
         >
           <h2 className="mb-2 text-center text-lg font-semibold">
             Daily Meal Distribution (Example)

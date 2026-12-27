@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
@@ -220,15 +221,15 @@ export default function HeartRateZoneCalculator() {
   );
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+    <div className="ns-calculator calc-heart-rate">
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Heart Rate Zone Calculator
+        <h1>
+          Heart Rate Zone <span>Calculator</span>
         </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Estimate your maximum heart rate and training-intensity zones
@@ -240,7 +241,7 @@ export default function HeartRateZoneCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
           {/* Basic Information */}
@@ -256,7 +257,7 @@ export default function HeartRateZoneCalculator() {
                 The Gulati equation was derived in women; Tanaka and 220−age do
                 not require a sex selection.
               </p>
-              <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={validation.errors.sex ? true : undefined} className="flex gap-4">
+              <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={validation.errors.sex ? true : undefined} className="mt-2 flex flex-wrap gap-4">
                 {["male", "female"].map((g) => (
                   <label key={g} className="flex items-center">
                     <input
@@ -530,7 +531,7 @@ export default function HeartRateZoneCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.5 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="mt-8 calc-panel"
         >
           <h2 className="mb-2 text-center text-lg font-semibold">
             Example Aerobic Session Planner
@@ -779,7 +780,7 @@ export default function HeartRateZoneCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.55 }}
-          className="mt-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="mt-6 calc-panel"
         >
           <h2 className="mb-4 text-center text-lg font-semibold">
             Weekly Physical Activity Guidance
@@ -890,7 +891,7 @@ export default function HeartRateZoneCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.5 }}
-        className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="mt-8 calc-panel"
       >
         <h2 className="mb-4 text-center text-lg font-semibold">Talk Test</h2>
         <p className="mb-4 text-center text-sm text-gray-600 dark:text-gray-400">

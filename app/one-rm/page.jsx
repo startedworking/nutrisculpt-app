@@ -1,6 +1,7 @@
 
 "use client";
 
+import "../calculators.css";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo, useLayoutEffect } from "react";
 import { motion, MotionConfig } from "framer-motion";
@@ -180,15 +181,15 @@ export default function OneRMCalculator() {
   );
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+    <div className="ns-calculator calc-one-rm">
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          One Rep Max Calculator
+        <h1>
+          One Rep Max <span>Calculator</span>
         </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your 1RM and training percentages for strength programming
@@ -200,7 +201,7 @@ export default function OneRMCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         {/* Unit System Selector */}
         <div className="mb-6 flex justify-center">
@@ -324,7 +325,7 @@ export default function OneRMCalculator() {
         </div>
       </motion.div>
 
-      <CalculatorResult title={recorded ? "Recorded load" : "Estimated 1RM Results"} icon={faDumbbell}>
+      <CalculatorResult title={recorded ? "Recorded load" : "Estimated 1RM Results"} icon={faDumbbell} className="mt-8">
         <ResultAnnouncement message={primaryLoad !== null
           ? recorded ? `Recorded load ${primaryLoad} ${loadUnit} for 1 repetition.`
             : `Estimated one-repetition maximum ${primaryLoad} ${loadUnit}.`
@@ -456,7 +457,7 @@ export default function OneRMCalculator() {
           initial={{ y: 20 }}
           animate={{ y: 0 }}
           transition={{ duration: 0.6, delay: 0.6 }}
-          className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+          className="mt-8 calc-panel"
         >
           <h2 className="mb-2 text-center text-lg font-semibold">
             Training Weight Percentages

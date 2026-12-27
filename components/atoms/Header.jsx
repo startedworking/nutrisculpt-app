@@ -33,7 +33,7 @@ const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:
 const navigationLink = `flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-blue-50 hover:text-blue-800 dark:hover:bg-slate-700 dark:hover:text-blue-200 ${focusClass}`;
 const expertClass = `flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 text-center text-sm font-semibold text-white hover:bg-blue-800 ${focusClass}`;
 
-export default function Header() {
+export default function Header({ isHomepage }) {
   const header = useRef(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [calculatorsOpen, setCalculatorsOpen] = useState(false);
@@ -43,6 +43,35 @@ export default function Header() {
   const calculatorTrigger = useRef(null);
   const calculatorMenu = useRef(null);
   const openAtEnd = useRef(false);
+  const [currentSection, setCurrentSection] = useState(null);
+
+  useEffect(() => {
+    if (!isHomepage || !window.IntersectionObserver) return;
+    const sections = mainLinks.map(({ href }) => document.getElementById(href.slice(2))).filter(Boolean);
+    let observer;
+    // Watch a single reading line so adjacent sections never both appear active.
+    const observeSections = () => {
+      observer?.disconnect();
+      const top = Math.round(window.innerHeight / 3);
+      const bottom = window.innerHeight - top - 1;
+      observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const href = `/#${target.id}`;
+          setCurrentSection((last) => {
+            if (isIntersecting) return href;
+            return last === href ? null : last;
+          });
+        }
+      }, { rootMargin: `-${top}px 0px -${bottom}px` });
+      sections.forEach((section) => observer.observe(section));
+    };
+    observeSections();
+    window.addEventListener("resize", observeSections);
+    return () => {
+      window.removeEventListener("resize", observeSections);
+      observer.disconnect();
+    };
+  }, [isHomepage]);
 
   useLayoutEffect(() => {
     const bar = header.current;
@@ -154,7 +183,7 @@ export default function Header() {
           <nav id="desktop-navigation" aria-label="Primary navigation" className="hidden min-w-0 lg:block">
             <ul className="flex flex-wrap items-center justify-end gap-1">
               {mainLinks.map(({ label, href }) => (
-                <li key={href}><Link href={href} className={navigationLink}>{label}</Link></li>
+                <li key={href}><Link href={href} aria-current={currentSection === href ? "location" : undefined} className={navigationLink}>{label}</Link></li>
               ))}
               <li className="relative" ref={calculatorDisclosure}>
                 <button
@@ -226,7 +255,7 @@ export default function Header() {
         <div className="mx-auto max-w-2xl">
           <ul className="flex flex-wrap gap-1 [&>li]:max-w-full [&>li]:grow [&>li]:basis-[49%]">
             {mainLinks.map(({ label, href }) => (
-              <li key={href}><Link href={href} onClick={() => setMobileOpen(false)} className={navigationLink}>{label}</Link></li>
+              <li key={href}><Link href={href} aria-current={currentSection === href ? "location" : undefined} onClick={() => setMobileOpen(false)} className={navigationLink}>{label}</Link></li>
             ))}
           </ul>
           <Link href={expertHref} onClick={() => setMobileOpen(false)} className={`mt-2 ${expertClass}`}>Connect to an Expert</Link>

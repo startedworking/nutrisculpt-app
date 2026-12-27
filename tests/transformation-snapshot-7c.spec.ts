@@ -1305,11 +1305,11 @@ test("dark controls retain their colours when the system preference changes", as
   const quick = page.getByRole("radio", { name: "Quick estimate" });
   const detailed = page.getByRole("radio", { name: "Detailed breakdown" });
 
-  await expect(waist).toHaveCSS("background-color", "rgb(17, 24, 39)");
+  await expect(waist).toHaveCSS("background-color", "rgb(9, 20, 38)");
   const inactive = await detailed.evaluate((button) => getComputedStyle(button).backgroundColor);
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
-    await expect(waist).toHaveCSS("background-color", "rgb(17, 24, 39)");
+    await expect(waist).toHaveCSS("background-color", "rgb(9, 20, 38)");
     await expect(detailed).toHaveCSS("background-color", inactive);
     await expect(quick).toHaveCSS("background-color", "rgb(37, 99, 235)");
     await expect(quick).toHaveCSS("color", "rgb(255, 255, 255)");
@@ -1577,13 +1577,14 @@ test("Snapshot header and Body Measurements align at desktop, tablet and mobile 
   await expect(cards).toHaveCount(3);
   await expect(page.getByText("These measurements are screening references and do not independently establish body composition, overall health or fitness.")).toBeVisible();
   await expect(actions[1]).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(actions[1]).toHaveCSS("background-image", "linear-gradient(115deg, rgb(36, 95, 221), rgb(33, 78, 192))");
   await expect(actions[1]).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(actions[2]).toHaveCSS("border-top-width", "1px");
 
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await expect(header).toHaveCSS("background-color", "rgb(31, 41, 55)");
-    await expect(actions[2]).toHaveCSS("background-color", "rgb(31, 41, 55)");
+    await expect(header).toHaveCSS("background-color", "rgb(16, 30, 51)");
+    await expect(actions[2]).toHaveCSS("background-color", "rgb(16, 30, 51)");
     for (const width of [1920, 1366, 768, 390, 375]) {
       await page.setViewportSize({ width, height: 900 });
       const [outer, headerBox, sectionBox, physicalActivityBox, goalBox, ...actionBoxes] = await Promise.all([

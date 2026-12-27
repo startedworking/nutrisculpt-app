@@ -3,6 +3,7 @@
 import FormErrors, { focusFormTarget } from "@/components/atoms/FormErrors";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useEffect, useRef, useState, Suspense } from "react";
+import "./enquiry.css";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FIRST_CALL_MESSAGE } from "@/constants/coaching";
@@ -392,10 +393,9 @@ function ExpertConnectForm() {
     }
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-gray-600 dark:bg-gray-900 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-900";
-  const labelClass = "mb-1 block text-sm font-medium text-gray-800 dark:text-gray-200";
-  const errorClass = "mt-1 text-sm text-red-700 dark:text-red-300";
+  const inputClass = "enquiry-control";
+  const labelClass = "enquiry-label";
+  const errorClass = "enquiry-error";
   const timeZoneField = {
     id: "clientTimeZone",
     name: "clientTimeZone",
@@ -407,29 +407,20 @@ function ExpertConnectForm() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
-        <div className="mx-auto max-w-2xl rounded-xl border border-gray-200 bg-white p-8 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-          <h1 id="enquiry-success" tabIndex={-1} className="text-3xl font-bold text-gray-900 dark:text-white">
+      <div className="ns-enquiry enquiry-complete">
+        <div className="enquiry-panel mx-auto max-w-2xl">
+          <svg className="enquiry-tick" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M6 16.5 13 23 26 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+          </svg>
+          <h1 id="enquiry-success" tabIndex={-1}>
             Your enquiry has been received.
           </h1>
-          <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-5 dark:border-green-800 dark:bg-green-900/20">
-            <p className="font-medium text-green-800 dark:text-green-300">
-              Thank you for reaching out. I’m looking forward to learning more about you and what you’d like to achieve.
-            </p>
-          </div>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/#services"
-              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700"
-            >
-              Back to Services
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-6 py-3 font-semibold text-gray-800 transition hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
-            >
-              Back to Homepage
-            </Link>
+          <p className="mx-auto mt-5 max-w-md">
+            Thank you for reaching out. I’m looking forward to learning more about you and what you’d like to achieve.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/#services" className="enquiry-action">Back to Services</Link>
+            <Link href="/" className="enquiry-action enquiry-secondary">Back to Homepage</Link>
           </div>
         </div>
       </div>
@@ -437,33 +428,25 @@ function ExpertConnectForm() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-6">
-          <Link
-            href={backTarget}
-            onNavigate={removeSnapshot}
-            className="text-blue-600 hover:underline dark:text-blue-400"
-          >
+    <div className="ns-enquiry">
+      <div className="enquiry-layout">
+        <div className="enquiry-intro">
+          <Link href={backTarget} onNavigate={removeSnapshot} className="enquiry-back">
             ← Back
           </Link>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Let&apos;s Talk About Your Goals
-          </h1>
-          <p className="mt-3 text-gray-600 dark:text-gray-300">
+          <h1>Let&apos;s Talk About <span>Your Goals</span></h1>
+          <p className="enquiry-lead">
             Tell us a little about yourself and what you&apos;re working toward. We&apos;ll use this information to understand how NutriSculpt may be able to help.
           </p>
-
-          <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">An asterisk (*) marks a required field. You’ll also need to provide an email address or phone number.</p>
-          <p className="mt-3 text-sm text-gray-700 dark:text-gray-300">
+          <p className="enquiry-required">An asterisk (*) marks a required field. You’ll also need to provide an email address or phone number.</p>
+          <p className="mt-3">
             Enquiring for someone under 18? A parent or lawful guardian must submit the form
             with their own name and contact details. Please choose “Under 18” for the young person.
           </p>
+        </div>
+        <div className="enquiry-panel">
           <p className="sr-only" role="status">{loading ? "Sending your enquiry…" : ""}</p>
-          <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <FormErrors id="enquiry-errors" attempt={attempt} errors={fieldErrors} fields={ENQUIRY_FIELDS} />
             <fieldset className="min-w-0 space-y-5" disabled={loading} aria-label="Enquiry details">
             <div className="hidden" aria-hidden="true">
@@ -471,13 +454,12 @@ function ExpertConnectForm() {
               <input id="website" name="website" value={form.website} onChange={handleChange} tabIndex={-1} autoComplete="new-password" />
             </div>
 
-            <div>
-              <label htmlFor="fullName" className={labelClass}>Full Name <span className="text-red-700 dark:text-red-300">*</span></label>
-              <input id="fullName" name="fullName" {...fieldProps("fullName")} value={form.fullName} onChange={handleChange} className={inputClass} required autoComplete="name" />
-              {fieldErrors.fullName && <p id="fullName-error" className={errorClass}>{fieldErrors.fullName}</p>}
-            </div>
-
-            <div className="grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12em),1fr))]">
+            <div className="enquiry-pairs">
+              <div>
+                <label htmlFor="fullName" className={labelClass}>Full Name <span className="text-red-700 dark:text-red-300">*</span></label>
+                <input id="fullName" name="fullName" {...fieldProps("fullName")} value={form.fullName} onChange={handleChange} className={inputClass} required autoComplete="name" />
+                {fieldErrors.fullName && <p id="fullName-error" className={errorClass}>{fieldErrors.fullName}</p>}
+              </div>
               <div>
                 <label htmlFor="email" className={labelClass}>Email address</label>
                 <input id="email" type="email" name="email" {...fieldProps("email", "contact-help")} value={form.email} onChange={handleChange} className={inputClass} autoComplete="email" />
@@ -499,9 +481,9 @@ function ExpertConnectForm() {
                 {fieldErrors.phoneNumber && <p id="phoneNumber-error" className={errorClass}>{fieldErrors.phoneNumber}</p>}
               </div>
             </div>
-            <p id="contact-help" className="text-sm text-gray-600 dark:text-gray-300">Use an email address or a phone number. For phone, choose the country code and enter the number without it.</p>
+            <p id="contact-help" className="enquiry-help">Use an email address or a phone number. For phone, choose the country code and enter the number without it.</p>
 
-            <div>
+            <div className="enquiry-group">
               <label htmlFor="selectedServiceCategory" className={labelClass}>Interested Service Category <span className="text-red-700 dark:text-red-300">*</span></label>
               <ReadableSelect summaryId="selected-service-summary" id="selectedServiceCategory" name="selectedServiceCategory" {...fieldProps("selectedServiceCategory")} value={form.selectedServiceCategory} onChange={handleChange} className={inputClass} required>
                 {ENQUIRY_SERVICE_OPTIONS.map((option) => (
@@ -522,7 +504,7 @@ function ExpertConnectForm() {
 
             <div>
               <label htmlFor="primaryGoal" className={labelClass}>What would you like to achieve? <span className="text-red-700 dark:text-red-300">*</span></label>
-              <p id="primary-goal-help" className="mb-2 break-words text-sm text-gray-700 dark:text-gray-300">
+              <p id="primary-goal-help" className="enquiry-help mb-3">
                 Write one or two sentences about what you want to improve, achieve or learn. You might want to build strength, move more easily, work toward a pull-up or learn which exercises suit your goals.
               </p>
               <textarea
@@ -537,10 +519,10 @@ function ExpertConnectForm() {
                 {...fieldProps("primaryGoal", "primary-goal-help")}
               />
               {fieldErrors.primaryGoal && <p id="primaryGoal-error" className={errorClass}>{fieldErrors.primaryGoal}</p>}
-              <p className="mt-1 text-right text-sm text-gray-500 dark:text-gray-400">{form.primaryGoal.length}/500</p>
+              <p className="mt-1 text-right text-sm tabular-nums">{form.primaryGoal.length}/500</p>
             </div>
 
-            <div>
+            <div className="enquiry-group">
               <label htmlFor="coachingPreference" className={labelClass}>How would you prefer to work with us? (optional)</label>
               <ReadableSelect id="coachingPreference" name="coachingPreference" value={form.coachingPreference} onChange={handleChange} className={inputClass}>
                 <option value="">Select an option (optional)</option>
@@ -559,7 +541,7 @@ function ExpertConnectForm() {
 
             <div>
               <label htmlFor="clientTimeZone" className={labelClass}>Time zone (optional)</label>
-              <p id="client-time-zone-help" className="mb-2 text-sm text-gray-700 dark:text-gray-300">
+              <p id="client-time-zone-help" className="enquiry-help mb-3">
                 Share your time zone so we can discuss consultation times in your local time.
               </p>
               {timeZoneOptions ? (
@@ -582,7 +564,7 @@ function ExpertConnectForm() {
               {fieldErrors.clientTimeZone && <p id="clientTimeZone-error" className={errorClass}>{fieldErrors.clientTimeZone}</p>}
             </div>
 
-            <div className="grid items-end gap-5 sm:grid-cols-2">
+            <div className="enquiry-pairs items-end">
               <div className="min-w-0">
                 <label htmlFor="ageGroup" className={labelClass}>Age Group (optional)</label>
                 {fieldErrors.ageGroup && <p id="ageGroup-error" className={errorClass}>{fieldErrors.ageGroup}</p>}
@@ -616,7 +598,7 @@ function ExpertConnectForm() {
               </div>
             )}
 
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300">
+            <div className="enquiry-group enquiry-privacy">
               <p>
                 This is an initial coaching enquiry. For health-focused coaching, additional screening or medical guidance may be needed before beginning exercise.
               </p>
@@ -694,7 +676,7 @@ function ExpertConnectForm() {
               <p className="text-sm">Continue without a Snapshot, or <Link href={backTarget} className="text-blue-700 underline dark:text-blue-300">return to the assessment</Link> to choose results.</p>
             )}
 
-            <p id="enquiry-first-call" className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm leading-relaxed text-slate-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-slate-100">
+            <p id="enquiry-first-call">
               {FIRST_CALL_MESSAGE}
             </p>
             </fieldset>
@@ -708,7 +690,7 @@ function ExpertConnectForm() {
               type="submit"
               disabled={loading}
               aria-describedby="enquiry-first-call"
-              className="w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white shadow transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-gray-800 sm:w-auto"
+              className="enquiry-action"
             >
               {loading ? "Sending your enquiry…" : "Send My Enquiry"}
             </button>
@@ -722,8 +704,8 @@ function ExpertConnectForm() {
 export default function ExpertConnect() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-gray-50 px-4 py-10 dark:bg-gray-900">
-        <p role="status" className="mx-auto max-w-2xl">Loading enquiry form…</p>
+      <div className="ns-enquiry min-h-screen">
+        <p role="status" className="mx-auto max-w-2xl py-10">Loading enquiry form…</p>
       </div>
     }>
       <ExpertConnectForm />

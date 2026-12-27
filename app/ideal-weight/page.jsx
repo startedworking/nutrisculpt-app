@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import React, { useState, useMemo } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { faRuler } from "@fortawesome/free-solid-svg-icons";
@@ -112,15 +113,15 @@ export default function IdealWeightCalculator() {
   }, [healthyRange, referenceWeight, unitSystem]);
 
   return (<MotionConfig reducedMotion="user">
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
+    <div className="ns-calculator calc-ideal-weight">
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Reference Weight Estimates
+        <h1>
+          Reference Weight <span>Estimates</span>
         </h1>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             Historical population-level reference formulas, not a personal target weight
@@ -135,7 +136,7 @@ export default function IdealWeightCalculator() {
         initial={{ y: 20 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         {/* Unit System Selector */}
         <div className="mb-6 flex justify-center">
@@ -314,7 +315,7 @@ export default function IdealWeightCalculator() {
               initial={{ y: 20 }}
               animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.6 }}
-              className="mt-8 rounded-xl bg-white p-6 text-center shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+              className="mt-8 calc-panel text-center"
             >
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 Historical formulas use height above five feet, so we only show
@@ -330,7 +331,7 @@ export default function IdealWeightCalculator() {
               initial={{ y: 20 }}
               animate={{ y: 0 }}
               transition={{ duration: 0.6, delay: 0.6 }}
-              className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+              className="mt-8 calc-panel"
             >
               <h2 className="mb-6 text-center text-lg font-semibold">
                 Historical Estimation Formulas (Educational Context)

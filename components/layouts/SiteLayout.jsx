@@ -26,7 +26,7 @@ const SiteLayout = ({ children, publicContent }) => {
   if (isAdmin) return children;
 
   return (
-    <div>
+    <div className={isHomepage ? "ns-home" : undefined}>
       <div className="min-h-screen bg-gray-100 text-gray-800 transition-colors dark:bg-gray-900 dark:text-gray-200">
         <a
           href="#main-content"
@@ -34,7 +34,7 @@ const SiteLayout = ({ children, publicContent }) => {
         >
           Skip to main content
         </a>
-        <Header key={pathname} />
+        <Header key={pathname} isHomepage={isHomepage} />
         <main id="main-content" tabIndex={-1} className={isHomepage ? "[overflow-wrap:anywhere]" : undefined}>
           {children}
           {publicContent}

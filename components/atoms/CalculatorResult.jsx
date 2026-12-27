@@ -11,7 +11,7 @@ export function CalculatorResult({ title, icon, children, className = "", delay 
   return (
     <motion.section
       aria-labelledby={headingId}
-      className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6 ${className}`}
+      className={`calc-panel calc-result ${className}`}
       initial={reduceMotion || delay === null ? false : { y: 20 }}
       animate={{ y: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.6, delay: reduceMotion ? 0 : delay ?? 0 }}
@@ -29,7 +29,7 @@ export function CalculatorResult({ title, icon, children, className = "", delay 
 
 export function ResultMetric({ title, children, as: Heading = "h3", className = "" }) {
   return (
-    <div className={`min-w-0 rounded-xl p-4 ${className || "bg-slate-50 dark:bg-slate-900/50"}`}>
+    <div className={`calc-metric min-w-0 rounded-xl p-4 ${className || "bg-slate-50 dark:bg-slate-900/50"}`}>
       <Heading className="break-words text-sm font-semibold text-slate-900 dark:text-slate-100 sm:text-base">{title}</Heading>
       {children}
     </div>
@@ -44,7 +44,7 @@ export function ResultValue({ value, unit, accessibleValue, compact = false, cla
       {unit && (
         <>
           {unit === "g" ? "" : " "}
-          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300 sm:text-base">{unit}</span>
+          <span className="calc-unit text-sm font-semibold sm:text-base">{unit}</span>
         </>
       )}
     </p>

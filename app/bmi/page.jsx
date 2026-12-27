@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import Gauge from "@/components/pages/bmi/Gauge";
 import InputField from "@/components/atoms/InputField";
 import React, { useMemo, useState } from "react";
@@ -55,10 +56,10 @@ export default function BmiCalculator() {
   const imageResult = useMemo(() => bmiImageResult(bmi, isAdult), [bmi, isAdult]);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere] sm:px-6 lg:px-8">
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Body Mass Index Calculator
+    <div className="ns-calculator calc-bmi">
+      <div className="calc-intro">
+        <h1>
+          Body Mass Index <span>Calculator</span>
         </h1>
           <p className="mt-3 text-gray-600 dark:text-gray-300">
             Calculate your BMI and see the adult screening category.
@@ -69,7 +70,7 @@ export default function BmiCalculator() {
       </div>
 
       {/* Input Form */}
-      <div className="rounded-xl bg-white p-4 sm:p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700">
+      <div className="calc-panel">
         {/* Unit System Selector */}
         <div className="mb-6 flex justify-center">
           <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
@@ -136,7 +137,7 @@ export default function BmiCalculator() {
           )}
 
           {/* Adult eligibility confirmation */}
-          <div className="flex items-start gap-3 mt-4">
+          <div className="grid grid-cols-[auto_1fr] items-start gap-x-3 md:col-span-2">
             <input
               id="bmi-eligibility"
               type="checkbox"
@@ -151,7 +152,7 @@ export default function BmiCalculator() {
             >
               I am 20 years of age or older.
             </label>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <p className="col-start-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
               This calculator uses adult BMI reference categories and is intended
               for people aged 20 years and above.
             </p>
@@ -250,7 +251,7 @@ export default function BmiCalculator() {
         </CalculatorResult>
 
         {/* BMI Categories */}
-        <section aria-labelledby="bmi-category-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6">
+        <section aria-labelledby="bmi-category-heading" className="calc-panel">
           <h2 id="bmi-category-heading" className="mb-4 text-lg font-semibold">Adult BMI Categories</h2>
           {hasAdultResult && <div className="mb-4"><Gauge value={bmi} accessibleBmi={speakBmi(displayedBmi)} /></div>}
           <BMICategories />

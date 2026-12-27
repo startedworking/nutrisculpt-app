@@ -1,5 +1,6 @@
 "use client";
 
+import "../calculators.css";
 import FormErrors, { focusFormTarget } from "@/components/atoms/FormErrors";
 import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, Suspense, useEffect, useRef } from "react";
@@ -103,7 +104,7 @@ const measurementActionClass = "inline-flex min-h-10 items-center gap-1.5 rounde
 
 function MeasurementCard({ title, icon, children, footer, className = "" }) {
   return (
-    <article className={`flex min-w-0 flex-col rounded-2xl border border-gray-200 bg-white p-4 text-sm leading-relaxed text-gray-700 shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 sm:p-5 xl:p-6 ${className}`}>
+    <article className={`calc-panel flex flex-col text-sm leading-relaxed ${className}`}>
       <h3 className="flex items-center gap-2.5 text-base font-medium leading-snug text-gray-900 dark:text-white">{icon}{title}</h3>
       <div className="mt-2 space-y-2.5">{children}</div>
       {footer && <div className="mt-auto pt-4">{footer}</div>}
@@ -113,10 +114,10 @@ function MeasurementCard({ title, icon, children, footer, className = "" }) {
 
 function MeasurementValue({ value, unit }) {
   return (
-    <p className="text-[1.75rem] font-semibold leading-tight tabular-nums text-gray-900 dark:text-gray-100 sm:text-[2rem]">
+    <p className="calc-reading text-[1.75rem] font-semibold leading-tight tabular-nums sm:text-[2rem]">
       {typeof value === "string" && value.startsWith("<")
         ? <><span className="sr-only">{speakBmi(value)}</span><span aria-hidden="true">{value}</span></>
-        : value}{unit && <> <span>{unit}</span></>}
+        : value}{unit && <> <span className="calc-unit">{unit}</span></>}
     </p>
   );
 }
@@ -1055,8 +1056,8 @@ function TransformationForm() {
       )}
 
       {!submitted ? (
-        <div className="mx-auto max-w-4xl px-4 py-10 [overflow-wrap:anywhere]">
-          <div className="mb-6 text-center">
+        <div className="ns-calculator">
+          <div className="calc-intro">
             {hasCalculatorReferral && (
               <button
                 onClick={handleBack}
@@ -1067,14 +1068,14 @@ function TransformationForm() {
               </button>
             )}
             <h1 id="transformation-form-title" tabIndex={-1} className="text-3xl font-bold text-gray-900 dark:text-white mb-2 focus:outline-none">
-              Start Your Transformation
+              Start Your <span>Transformation</span>
             </h1>
             <p className="mb-4 text-sm leading-relaxed text-gray-700 dark:text-gray-300">
               Discover your fitness-related measurements and explore your next steps.
             </p>
             <MeasurementSystemToggle unitSystem={unitSystem} onChange={handleUnitChange} />
           </div>
-          <form noValidate onInput={checkOptionalNumber} onSubmit={handleSubmit} className={`${numericInputs.scope} space-y-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700`}>
+          <form noValidate onInput={checkOptionalNumber} onSubmit={handleSubmit} className={`${numericInputs.scope} calc-panel calc-assessment space-y-6`}>
             <FormErrors id="assessment-errors" attempt={attempt} errors={errors} fields={errorFields} onReveal={revealField} />
           <div className="space-y-4">
             <div className="border-b border-gray-200 pb-3 dark:border-gray-700">
@@ -1721,8 +1722,8 @@ function TransformationForm() {
         </form>
       </div>
     ) : (
-      <div className="mx-auto max-w-6xl px-4 py-8 [overflow-wrap:anywhere] sm:py-10">
-        <header aria-labelledby="transformation-snapshot-title" className="mb-6 rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <div className="ns-calculator calc-snapshot">
+        <header aria-labelledby="transformation-snapshot-title" className="calc-panel mb-6">
           <div className="p-4 sm:p-6">
             <div className="flex items-start gap-3 sm:items-center sm:gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 sm:h-14 sm:w-14">
@@ -1733,7 +1734,7 @@ function TransformationForm() {
               </span>
               <div className="min-w-0">
                 <h1 id="transformation-snapshot-title" tabIndex={-1} className="text-[1.75rem] font-bold leading-tight text-gray-900 focus:outline-none dark:text-white sm:text-[2rem]">
-                  Your Fitness & Health Snapshot
+                  Your Fitness & Health <span>Snapshot</span>
                 </h1>
                 <p className="mt-1 max-w-prose text-sm leading-relaxed text-gray-700 dark:text-gray-300">
                   A science-informed overview based on your reported information.
@@ -2138,7 +2139,7 @@ function TransformationForm() {
 export default function Transformation() {
   return (
     <Suspense fallback={
-      <div className="mx-auto min-h-screen max-w-4xl px-4 py-10 text-center">
+      <div className="ns-calculator min-h-screen text-center">
         <p role="status">Loading Fitness &amp; Health Snapshot…</p>
       </div>
     }>

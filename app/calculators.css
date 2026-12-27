@@ -1,0 +1,466 @@
+/* The calculator shell follows the homepage and coaching routes. */
+main:has(> .ns-calculator),
+header:has(+ main > .ns-calculator),
+main:has(> .ns-calculator) + footer {
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  background-color: #080f1d;
+}
+
+header:has(+ main > .ns-calculator) {
+  background-color: #080f1deb;
+  border-color: #ffffff15;
+  backdrop-filter: blur(18px);
+}
+
+header:has(+ main > .ns-calculator) a[href="/"] span {
+  font-size: 1.25rem;
+  font-weight: 690;
+  letter-spacing: -.045em;
+}
+
+main:has(> .ns-calculator) {
+  background-image: radial-gradient(ellipse 52rem 34rem at 50% 0, #16376570, transparent);
+}
+
+.ns-calculator {
+  --accent: #a3ceff;
+  --line: #293f5b;
+  --control-edge: #607998;
+  --control-error: #ff9eac;
+  --inset: #0a1628;
+  --gutter: clamp(1rem, 3vw, 2rem);
+  max-width: 62rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 4vw, 3.25rem) var(--gutter) 4rem;
+  color: #e1ebfa;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the charts' own series colours independent of the page accents. */
+.calc-calories { --accent: #d0b9ff; }
+.calc-macros { --accent: #9be2d7; }
+.calc-one-rm { --accent: #ffca99; }
+.calc-ideal-weight { --accent: #94e2c6; }
+.calc-water-intake { --accent: #92dfff; }
+.calc-heart-rate { --accent: #ffadbe; }
+
+.calc-intro {
+  text-align: center;
+  margin-bottom: clamp(1.5rem, 3vw, 2rem);
+}
+
+.ns-calculator h1 {
+  color: #f6f9ff;
+  font-size: clamp(1.875rem, 1.2rem + 2.8vw, 3.25rem);
+  font-weight: 660;
+  line-height: 1.1;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+
+.calc-intro h1::before {
+  content: "";
+  display: block;
+  width: 1.5rem;
+  height: .74rem;
+  margin: 0 auto 1.1rem;
+  transform: skewX(33deg);
+  background: linear-gradient(90deg, #799fff 0 18%, transparent 18% 38%, #9bc8ff 38% 56%, transparent 56% 76%, #ade5ee 76% 94%, transparent 94%);
+}
+
+.ns-calculator h1 span,
+.ns-calculator .calc-result > h2 > span {
+  color: var(--accent);
+}
+
+.ns-calculator .calc-intro p {
+  max-width: 64ch;
+  margin-inline: auto;
+  font-size: clamp(1rem, 1.4vw, 1.12rem);
+  line-height: 1.55;
+  text-wrap: balance;
+  color: #d9e6f7;
+}
+
+.ns-calculator .calc-intro p + p {
+  font-size: .925rem;
+  color: #aec1db;
+}
+
+/* Keep the reference note on one line at desktop widths during the font swap. */
+.calc-ideal-weight .calc-intro p + p {
+  max-width: 44em;
+}
+
+.calc-intro > button {
+  margin-bottom: 1.25rem;
+}
+
+.calc-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: clamp(1rem, 2vw, 1.4rem);
+  padding: var(--gutter);
+  background: #101e33 linear-gradient(145deg, #13243b, #0d192c 55%, #101e33);
+  box-shadow: 0 14px 42px #0002, inset 0 1px #ffffff08;
+}
+
+.ns-calculator h2 {
+  font-weight: 620;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.calc-panel > h2,
+.calc-assessment h2,
+.ns-calculator [data-next-step-section] > h2 {
+  color: #f6f9ff;
+  font-size: clamp(1.15rem, 1rem + .5vw, 1.4rem);
+}
+
+.ns-calculator :is(p, ul, ol).text-sm {
+  line-height: 1.6;
+}
+
+.calc-panel :is(p, div).text-xs:not([data-chart] *, dialog *) {
+  font-size: .845rem;
+  line-height: 1.55;
+}
+
+.ns-calculator :is(p, ul).text-gray-600:not(dialog *, .calc-intro *),
+.ns-calculator p.text-slate-600:not(dialog *) {
+  color: #c1d0e5;
+}
+
+/* Controls share the enquiry palette and preserve native picker behaviour. */
+.ns-calculator :is(label, legend, [id$="-label"]).block {
+  color: #f1f6ff;
+  font-size: .965rem;
+  line-height: 1.45;
+  font-weight: 550;
+}
+
+.ns-calculator :is(input:not([type="radio"], [type="checkbox"], [type="range"]), select) {
+  min-width: 0;
+  min-height: 3rem;
+  max-width: 100%;
+  padding: .7rem .875rem;
+  border-radius: .65rem;
+  background-color: #091426;
+  color: #f6f9ff;
+  font-size: max(1rem, 16px);
+  line-height: 1.5;
+  box-shadow: inset 0 2px 5px #03091138;
+  transition-property: none;
+}
+
+/* ReadableSelect needs a serializable computed font to measure option text. */
+.ns-calculator input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-calculator select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 2.5rem;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, #a3ceff 50%),
+    linear-gradient(135deg, #a3ceff 50%, transparent 50%);
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  background-position: right 22px center, right 16px center;
+}
+
+.ns-calculator [data-selected-value] {
+  color: #c3d7f2;
+  line-height: 1.55;
+}
+
+.ns-calculator :is(select, input):enabled:hover {
+  --control-edge: #90add1;
+}
+
+.ns-calculator :is(select, input:not([type="range"], [type="checkbox"], [type="radio"])):focus {
+  --control-edge: #a3ceff;
+  background-color: #0b1b32;
+  box-shadow: 0 0 0 4px #73aeff24;
+}
+
+.ns-calculator :is(input, select)[aria-invalid="true"] {
+  background-color: #291b2b;
+}
+
+.ns-calculator :is(input[type="radio"], input[type="checkbox"]):not(.sr-only) {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  cursor: pointer;
+}
+
+.ns-calculator label:has(input:is([type="radio"], [type="checkbox"]):enabled) {
+  cursor: pointer;
+}
+
+/* Standalone and Snapshot measurement switches. */
+.ns-calculator .inline-flex:has(> button[aria-pressed][title]) {
+  max-width: 100%;
+  border: 1px solid #385172;
+  border-radius: .875rem;
+  background: #080f1d;
+  gap: .25rem;
+}
+
+.ns-calculator button[aria-pressed][title] {
+  min-width: 0;
+  min-height: 2.75rem;
+  border-radius: .6rem;
+  padding-inline: clamp(.75rem, 1.6vw, 1.25rem);
+  font-weight: 550;
+  font-size: .925rem;
+  line-height: 1.4;
+  transition-property: color, background-color;
+}
+
+.ns-calculator button[aria-pressed="true"][title] {
+  background: #17355a;
+  color: #e8f3ff;
+}
+
+.ns-calculator button[aria-pressed="false"][title]:hover,
+.ns-calculator button[aria-expanded]:hover {
+  background-color: #90bfff12;
+}
+
+.ns-calculator :is(button, a):focus-visible {
+  outline: 2px solid #a3ceff;
+  outline-offset: 3px;
+}
+
+.ns-calculator :is(button:not([role="radio"], [aria-pressed]), a):is(.bg-blue-600, .bg-blue-700) {
+  min-height: 2.875rem;
+  padding-inline: 1.15rem;
+  border-radius: .65rem;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  background-image: linear-gradient(115deg, #245fdd, #214ec0);
+  box-shadow: 0 4px 15px #06153330, inset 0 1px #ffffff35;
+}
+
+.ns-calculator :is(button, a).border:is(.border-gray-300, .border-slate-300) {
+  min-height: 2.75rem;
+  border-radius: .65rem;
+  border-color: #536e8f;
+  background: #101e33;
+  color: #d8e9ff;
+}
+
+.ns-calculator :is(a, button:enabled):is(.bg-blue-600, .bg-blue-700, .border):hover:not(:focus-visible, [aria-pressed], [role="radio"]) {
+  box-shadow: 0 6px 24px #06153366, inset 0 0 0 1px #a3ceff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ns-calculator :is(input:not([type="range"]), select, a, button) {
+    transition: color .16s, background-color .16s, box-shadow .16s, border-color .16s;
+  }
+}
+
+/* Values retain their semantic colours. Units share a quieter baseline. */
+.ns-calculator .calc-result {
+  background: linear-gradient(155deg, #162d49, #101e33 48%, #0e1b30);
+  border-color: #355477;
+}
+
+.calc-result > h2 {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #ffffff1c;
+}
+
+.calc-result > h2 > span {
+  background-color: #0d1a30;
+}
+
+.calc-metric {
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 0 0 1px #ffffff0d;
+}
+
+.calc-metric.bg-slate-50,
+.ns-calculator div.bg-gray-50,
+.calc-result div.bg-slate-50 {
+  background-color: var(--inset);
+  border-color: var(--line);
+}
+
+.ns-calculator [data-result-value] > span:first-child {
+  font-weight: 660;
+  letter-spacing: -.045em;
+  max-width: 100%;
+}
+
+.ns-calculator [data-result-value] {
+  row-gap: .25rem;
+}
+
+/* Keep the unit inline with the number below the survey qualifier. */
+.calc-water-intake [data-result-value]:has(> span > .block) {
+  display: block;
+}
+
+.ns-calculator .calc-unit {
+  color: #c3d5ec;
+  font-weight: 520;
+  font-size: 1rem;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.ns-calculator :is(figure[data-chart], [data-chart="heart-rate"]) {
+  background-color: #0a1628;
+  border-color: #2b4565;
+}
+
+.ns-calculator figure[data-chart] figcaption {
+  color: #eff5fc;
+  letter-spacing: -.012em;
+}
+
+/* Educational panels and next steps sit below the main calculation. */
+.ns-calculator > .bg-gradient-to-r {
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  padding: var(--gutter);
+}
+
+.ns-calculator [data-next-step-section] {
+  padding: 2rem 0 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ns-calculator [data-next-step-card] {
+  background: #101e33;
+  border-color: var(--line);
+  border-radius: 1rem;
+}
+
+.ns-calculator [data-next-step-card="snapshot"] {
+  background: linear-gradient(145deg, #173355, #101e33);
+  border-color: #40658e;
+}
+
+/* Assessment, measurements and supporting notes. */
+.ns-calculator:has(> .calc-assessment) {
+  max-width: 56rem;
+  padding-inline: 1rem;
+}
+
+.calc-assessment .border-gray-200,
+.calc-snapshot .border-gray-200 {
+  border-color: var(--line);
+}
+
+.calc-assessment .space-y-4 > .border-b {
+  padding-bottom: 1.125rem;
+}
+
+.calc-snapshot {
+  max-width: 72rem;
+}
+
+.calc-snapshot > header {
+  padding: 0;
+}
+
+.calc-snapshot h1 {
+  font-size: clamp(1.75rem, 1.1rem + 2vw, 2.5rem);
+  border-radius: .25rem;
+}
+
+.calc-snapshot > section.bg-white {
+  background: #101e33;
+}
+
+.calc-snapshot > section > h2[id] {
+  margin-top: 2.25rem;
+}
+
+.calc-snapshot article.calc-panel {
+  padding: clamp(1rem, 2vw, 1.5rem);
+  color: #c1d0e5;
+}
+
+.calc-snapshot .calc-reading {
+  color: #f6f9ff;
+  font-weight: 645;
+  letter-spacing: -.035em;
+}
+
+/* Keep the artwork, including the light PDF content preview, independent. */
+.ns-calculator dialog[aria-labelledby] {
+  color: #e1ebfa;
+  border-color: #385679;
+  border-radius: 1.25rem;
+  background: #101e33;
+  box-shadow: 0 22px 70px #0006;
+  overflow-wrap: anywhere;
+}
+
+.ns-calculator dialog::backdrop {
+  background-color: #030a16c9;
+}
+
+.ns-calculator dialog > header {
+  border-color: var(--line);
+  background: #101e33;
+}
+
+.ns-calculator dialog h2 {
+  color: #f6f9ff;
+  letter-spacing: -.03em;
+}
+
+.ns-calculator dialog label:has(input) {
+  border-radius: .7rem;
+  border-color: #486180;
+  background: var(--inset);
+}
+
+.ns-calculator dialog label:has(input:checked) {
+  border-color: #93c5fd;
+  background: #173355;
+}
+
+.ns-calculator dialog img {
+  border-color: #385679;
+}
+
+@media (max-width: 639px) {
+  .ns-calculator {
+    padding-inline: .75rem;
+  }
+
+  .ns-calculator .calc-metric {
+    padding: .8rem;
+  }
+
+  .calc-water-intake [data-chart="water"] {
+    margin-inline: auto;
+  }
+
+  .ns-calculator button[aria-haspopup="dialog"]:not(.border) {
+    width: 100%;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-calculator select {
+    appearance: auto;
+    background-image: none;
+    padding-right: .875rem;
+  }
+}
