@@ -55,3 +55,51 @@ test("Launch 3 canonical, social, sitemap and sharing URLs use the same origin",
     assert.equal(metadata.robots.index, false);
   }
 });
+
+const vercelHost = "nutrisculpt-app.vercel.app";
+const vercelOrigin = "https://" + vercelHost;
+const production = {
+  NODE_ENV: "production",
+  VERCEL_ENV: "production",
+  VERCEL_PROJECT_PRODUCTION_URL: vercelHost,
+  NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN: vercelOrigin,
+};
+
+test("the configured Vercel production site uses one origin for indexing and sharing", () => {
+  const base = productionOrigin(production);
+  assert.equal(base, vercelOrigin);
+  assert.equal(pageIndexing(base, "/").alternates.canonical, vercelOrigin + "/");
+  assert.equal(pageIndexing(base, "/bmi").robots.index, true);
+  assert.equal(calculatorShareLink(base, "bmi"), vercelOrigin + "/bmi");
+  assert.equal(robotsPolicy(base).sitemap, vercelOrigin + "/sitemap.xml");
+  assert.deepEqual(robotsPolicy(base).rules.disallow, ["/admin", "/api/"]);
+  assert.ok(sitemapEntries(base, []).every(({ url }) => url.startsWith(vercelOrigin + "/")));
+});
+
+test("Vercel previews, absent settings and mismatched projects stay unindexed", () => {
+  for (const overrides of [
+    { VERCEL_ENV: "preview" }, { VERCEL_ENV: "development" }, { VERCEL_ENV: undefined },
+    { VERCEL_TARGET_ENV: "staging" }, { NODE_ENV: "development" },
+    { VERCEL_PROJECT_PRODUCTION_URL: undefined }, { VERCEL_PROJECT_PRODUCTION_URL: "nutrisculpt.vercel.app" },
+    { NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN: undefined, VERCEL_URL: vercelHost },
+  ]) {
+    const base = productionOrigin({ ...production, ...overrides });
+    assert.equal(base, null);
+    assert.equal(pageIndexing(base, "/").robots.index, false);
+    assert.equal(robotsPolicy(base).rules.disallow, "/");
+    assert.deepEqual(sitemapEntries(base, []), []);
+    assert.equal(calculatorShareLink(base, "bmi"), null);
+  }
+});
+
+test("other Vercel projects and preview aliases cannot become site or share URLs", () => {
+  for (const value of [
+    "https://nutrisculpt.vercel.app", "https://nutrisculpt-app-git-dev-nutri-sculpt.vercel.app",
+    "https://preview." + vercelHost, "http://" + vercelHost, vercelOrigin + ":443",
+    vercelOrigin + "/bmi", vercelOrigin + "?source=home", vercelOrigin + "#fragment",
+  ]) {
+    assert.equal(validatePublicOrigin(value), null);
+    assert.equal(productionOrigin({ ...production, NEXT_PUBLIC_NUTRISCULPT_CANONICAL_ORIGIN: value }), null);
+    assert.equal(calculatorShareLink(value, "bmi"), null);
+  }
+});
