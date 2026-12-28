@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bmiHealthyRangeKg, calculateHrrRanges, calculateMacros, calculatePercentMaxRanges, classifyBMI, estimateOneRM,
-  dailyWaterDisplay, kgToLb, literToFlOzHydration, validateCustomExerciseName,
+  compareEnteredTarget, dailyWaterDisplay, kgToLb, literToFlOzHydration, validateCustomExerciseName,
 } from "../lib/calculators.mjs";
 import { bmiGaugeAngle, formatAdultBmi, speakBmi } from "../lib/bmi-display.mjs";
 import {
   CALCULATOR_IMAGES, bmiImageResult, calculatorImageModel, calorieImageResult, dailyWaterImageResult,
-  describeCalculatorImage, exerciseWaterImageResult, heartRateImageResult, macroImageResult,
+  describeCalculatorImage, surveyWaterImageResult, exerciseWaterImageResult, heartRateImageResult, macroImageResult,
   referenceWeightImageResult, strengthImageResult,
 } from "../lib/calculator-image-model.mjs";
 import { calculatorShareLink, canShareCalculatorImage, copyCalculatorLink } from "../lib/calculator-sharing.mjs";
@@ -158,6 +158,47 @@ test("R1-C2: macro images do not endorse or export an incomplete split", () => {
   assert.match(macroImageResult(protein, carbs, fat).note, /illustrative/);
   const example = calculateMacros(2000, { protein: 25, carbs: 5, fat: 70 });
   assert.match(macroImageResult(example.protein, example.carbs, example.fat).note, /outside/);
+});
+
+test("standalone survey PNG rounds once and never includes raw body weight or a hidden comparison", () => {
+  for (const [kg, system, value] of [[92, "metric", "3.3"], [70, "imperial", "84.0"], [70, "metric", "2.5"]]) {
+    const ai = dailyWaterDisplay(3.7, system);
+    const result = surveyWaterImageResult(kg, system, ai.value);
+    const model = calculatorImageModel("water-intake", result, "results", false);
+    assert.equal(model.primary[0].value, value);
+    assert.equal(model.visual.volume, Number(value));
+    assert.deepEqual(model.supporting, []);
+    assert.doesNotMatch(JSON.stringify(model), /3\.266|2\.485|3\.7|125\.1|male|pregnan|\b92\b|\b70\b/i);
+    const both = calculatorImageModel("water-intake", result, "results", true);
+    assert.equal(both.supporting[0].value, ai.value);
+    assert.deepEqual(both.visual, model.visual);
+    assert.deepEqual(calculatorImageModel("water-intake", result, "calculator", true),
+      calculatorImageModel("water-intake", null, "calculator", false));
+  }
+  for (const kg of [null, "", 7.5, 301, Infinity, NaN]) assert.equal(surveyWaterImageResult(kg, "metric"), null);
+  assert.equal(surveyWaterImageResult(70, "invalid"), null);
+  assert.equal(surveyWaterImageResult(70, "metric").optional, null);
+});
+
+test("a supplied goal compares against rounded EER without using the goal ID as an offset", () => {
+  const input = { maintenance: 3413.8, resting: 1981, eligible: true, goal: 250 };
+  assert.deepEqual(compareEnteredTarget(input.maintenance, 250, "3600"), { target: 3600, difference: 186 });
+  assert.deepEqual(compareEnteredTarget(input.maintenance, -500, "3100"), { target: 3100, difference: -314 });
+  for (const value of ["-1", "0", "3414", "3000", "1e4", "5000.5", "1,000", "999999", " "]) {
+    assert.equal(calorieImageResult({ ...input, targetInput: value }), null);
+  }
+  for (const goal of [0, null, 401, -250]) assert.equal(compareEnteredTarget(3414, goal, "3600"), null);
+  assert.equal(calorieImageResult(input).primary[0].value, "3414");
+  const plan = { ...input, targetInput: "3600" };
+  assert.equal(calorieImageResult({ ...plan, eligible: false }), null);
+  const result = calorieImageResult(plan);
+  const basic = calculatorImageModel("calories", result, "results", false);
+  assert.equal(basic.primary[0].value, "3600");
+  assert.doesNotMatch(JSON.stringify(basic), /3414|1981/);
+  assert.doesNotMatch(JSON.stringify(calculatorImageModel("calories", result, "calculator", true)), /3600|Mild Weight Gain/);
+  const full = calculatorImageModel("calories", result, "results", true);
+  assert.deepEqual(full.visual.entries.map(e => e.value), [1981, 3414, 3600]);
+  assert.deepEqual(full.supporting.map(r => r.value), ["3414", "1981"]);
 });
 
 test("daily total water retains population context while personal exercise images are withheld", () => {

@@ -194,7 +194,7 @@ test("daily water uses labelled volume, expands for larger estimates and respect
   await expect(vessel.getByText("Volume scale (US fl oz)")).toBeVisible();
   const dialog = await openCalculatorShare(page);
   const water = await selectCalculatorResults(dialog);
-  await expect(water).toHaveAttribute("alt", /125\.1 US fl oz\/day/);
+  await expect(water).toHaveAttribute("alt", /Weight-based comparison: 192\.1 US fl oz\/day/);
   expect(await pixels(water, [[759, 432], [759, 600], [759, 728]])).toEqual(["#edf8ff", "#65afe7", "#65afe7"]);
   await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
   await closeCalculatorShare(dialog);

@@ -9,7 +9,7 @@ import ShareButton from "@/components/atoms/ShareButton";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import { CalculatorResult, ResultAnnouncement, ResultValue } from "@/components/atoms/CalculatorResult";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { dailyWaterImageResult } from "@/lib/calculator-image-model.mjs";
+import { dailyWaterImageResult, surveyWaterImageResult } from "@/lib/calculator-image-model.mjs";
 import { WaterVessel } from "@/components/atoms/CalculatorVisuals";
 import { waterVessel } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
@@ -195,9 +195,11 @@ export default function HydrationCalculator() {
     setLifeStage("");
   };
 
-  const dailyImage = dailyDisplay
-    ? dailyWaterImageResult(dailyDisplay.value, unitSystem, "population")
-    : null;
+  // Resolve the same eligible comparison as the lead card. Never substitute
+  // a population number for an invalid or restricted weight-based result.
+  const dailyImage = survey
+    ? surveyWaterImageResult(weightKg, unitSystem, dailyDisplay?.value)
+    : dailyDisplay && dailyWaterImageResult(dailyDisplay.value, unitSystem, "population");
 
   const volumeUnit = unitSystem === "imperial" ? "US fl oz" : "L";
   const toVolumeUnit = unitSystem === "imperial" ? literToFlOzHydration : (liters) => liters;

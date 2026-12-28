@@ -22,7 +22,7 @@ test.describe("Hydration Calculator PNG download verification", () => {
     await page.waitForLoadState("networkidle");
 
     await fillWaterDaily(page, { weightKg: 70, sex: "male" });
-    await downloadPng(page, /3\.7 L\/day/);
+    await downloadPng(page, /Weight-based comparison: 2\.5 L\/day/);
   });
 
   test("Daily: downloads a valid PNG (Imperial)", async ({ page }) => {
@@ -31,6 +31,6 @@ test.describe("Hydration Calculator PNG download verification", () => {
     await page.getByRole("button", { name: /Imperial/ }).click();
 
     await fillWaterDaily(page, { weightKg: 154.3, sex: "male", unit: "lbs" });
-    await downloadPng(page, /125\.1 US fl oz\/day/);
+    await downloadPng(page, /Weight-based comparison: 84\.0 US fl oz\/day/);
   });
 });

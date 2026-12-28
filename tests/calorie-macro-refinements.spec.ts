@@ -72,6 +72,38 @@ test.describe("Calorie & macro refinements", () => {
   });
 
   // ------------------------------------------------------------------
+  test("Calories: entered plans lead the result and consented image, and clear on goal change", async ({ page }) => {
+    await page.goto("/calories");
+    await fillCaloriesInputs(page);
+    const goal = page.locator("#calories-goal");
+    await goal.selectOption("250");
+    const target = page.locator("#calories-target");
+    await expect(target).toHaveValue("");
+    await target.fill("2800");
+    await expect(target).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("[data-result-value]")).toHaveCount(2);
+    await target.fill("3120");
+    await expect(page.locator("[data-result-value]")).toHaveText(["3120 kcal/day", "2956 kcal/day", "1643 kcal/day"]);
+    await expect(page.getByText(/164 kcal\/day above/)).toBeVisible();
+    const dialog = await openCalculatorShare(page);
+    await expect(calculatorImage(dialog)).not.toHaveAttribute("alt", /3120|2956|1643|Mild Weight Gain/);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /Mild Weight Gain.*3120 kcal\/day/);
+    await expect(preview).not.toHaveAttribute("alt", /2956|1643/);
+    await dialog.getByRole("checkbox", { name: "Include supporting energy estimates" }).check();
+    await expect(preview).toHaveAttribute("alt", /3120 kcal\/day.*2956 kcal\/day.*1643 kcal\/day/);
+    await downloadCalculatorPreview(page, dialog, "nutrisculpt-calories.png");
+    await closeCalculatorShare(dialog);
+    await goal.selectOption("-250");
+    await expect(target).toHaveValue("");
+    await expect(page.locator("[data-result-value]")).toHaveCount(2);
+    await target.fill("2800");
+    await expect(page.getByText(/156 kcal\/day below/)).toBeVisible();
+    await goal.selectOption("0");
+    await expect(target).toHaveCount(0);
+    await expect(page.locator("[data-result-value]")).toHaveCount(2);
+  });
+
   // 3. Macro calculated + manual modes; invalid custom does not leak
   // ------------------------------------------------------------------
   test("Macro: calculated mode uses full-precision EER (P185/C333/F99)", async ({

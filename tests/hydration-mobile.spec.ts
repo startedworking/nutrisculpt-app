@@ -27,7 +27,7 @@ test.describe("Hydration Calculator Mobile Chrome", () => {
 
     const dialog = await openCalculatorShare(page);
     await expect(await waitForCalculatorPreview(dialog)).toHaveAttribute("alt", /Daily Water Reference/);
-    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /3\.7 L\/day/);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Weight-based comparison: 2\.5 L\/day/);
     await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
     await closeCalculatorShare(dialog);
   });

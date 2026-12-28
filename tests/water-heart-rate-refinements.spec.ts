@@ -96,7 +96,11 @@ test.describe("Water & heart rate refinements", () => {
     await expect(page.getByText(/Don’t add the figures together/)).toBeVisible();
 
     const dialog = await openCalculatorShare(page);
-    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Total water reference: 3\.7 L\/day.*food and beverages/);
+    const preview = await selectCalculatorResults(dialog);
+    await expect(preview).toHaveAttribute("alt", /Weight-based comparison: 2\.5 L\/day.*food and beverages/);
+    await expect(preview).not.toHaveAttribute("alt", /3\.7|\b70\b/);
+    await dialog.getByRole("checkbox", { name: "Include the population reference" }).check();
+    await expect(preview).toHaveAttribute("alt", /2\.5 L\/day.*Population reference: 3\.7 L\/day/);
     await downloadCalculatorPreview(page, dialog);
   });
 

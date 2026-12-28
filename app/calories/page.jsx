@@ -19,6 +19,7 @@ import {
   calculateRMR,
   calculateAdultEER,
   calculateTargetCalories,
+  compareEnteredTarget,
   calculateMacros,
   ADULT_PAL_CATEGORIES,
   ADULT_PAL_DESCRIPTION_NOTE,
@@ -34,6 +35,7 @@ export default function CalorieCalculator() {
   const [age, setAge] = useState(null);
   const [palCategory, setPalCategory] = useState(null);
   const [goal, setGoal] = useState(null);
+  const [targetInput, setTargetInput] = useState("");
   const [lifeStage, setLifeStage] = useState("");
 
   // Interaction-aware validation: only show required-field warnings after the
@@ -49,11 +51,15 @@ export default function CalorieCalculator() {
   const inputsValid = eer != null;
   const selectedPal = ADULT_PAL_CATEGORIES.find((p) => p.id === palCategory);
   const selectedGoal = CALORIE_GOALS.find((g) => g.value === goal);
-  const energyVisual = energyComparison({ maintenance: eer, resting });
+  const plan = compareEnteredTarget(eer, goal, targetInput);
+  const targetError = inputsValid && targetInput && !plan
+    ? "Check the number and goal. Enter a positive whole daily amount that matches the direction of the selected goal."
+    : "";
+  const energyVisual = energyComparison({ maintenance: eer, resting, enteredTarget: plan?.target });
   const exampleEnergy = calculateTargetCalories(eer, goal);
   const macroExample = calculateMacros(exampleEnergy, { protein: 25, carbs: 45, fat: 30 });
-  const imageResult = useMemo(() => calorieImageResult({ maintenance: eer, resting, eligible }),
-    [eer, resting, eligible]);
+  const imageResult = useMemo(() => calorieImageResult({ maintenance: eer, resting, eligible, goal, targetInput }),
+    [eer, resting, eligible, goal, targetInput]);
 
   const genderChecked = (g) => gender === g;
 
@@ -180,7 +186,7 @@ export default function CalorieCalculator() {
                   id="calories-goal"
                     aria-describedby="calories-goal-help"
                   value={goal == null ? "" : goal}
-                  onChange={(e) => setGoal(parseFiniteNumber(e.target.value))}
+                  onChange={(e) => { setGoal(parseFiniteNumber(e.target.value)); setTargetInput(""); }}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                 >
                   <option value="">Select a goal</option>
@@ -191,8 +197,22 @@ export default function CalorieCalculator() {
                   ))}
                 </ReadableSelect>
                   <p id="calories-goal-help" className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                    Optional. The estimate stays at maintenance. A dietitian can help you assess a change in intake.
+                    Optional. Choosing a goal alone keeps the estimate at maintenance.
                   </p>
+                  {selectedGoal && goal !== 0 && inputsValid && (
+                    <div className="mt-4">
+                      <label htmlFor="calories-target" className="mb-2 block text-sm font-medium">
+                        Daily target agreed with your dietitian (kcal/day, optional)
+                      </label>
+                      <input id="calories-target" type="text" inputMode="numeric" autoComplete="off"
+                        value={targetInput} onChange={(e) => setTargetInput(e.target.value)}
+                        aria-invalid={!!targetError} aria-describedby="target-guidance"
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-white" />
+                      <p id="target-guidance" className={`mt-2 text-sm ${targetError ? "text-red-300" : "text-slate-300"}`}>
+                        {targetError || "Enter the full daily amount, not the difference. If you don’t have a plan, leave this blank."}
+                      </p>
+                    </div>
+                  )}
               </div>
           </div>
 
@@ -234,6 +254,15 @@ export default function CalorieCalculator() {
           <ResultAnnouncement key={String(inputsValid)} message={inputsValid ? `Estimated maintenance energy ${Math.round(eer)} kilocalories per day.` : ""} />
           {inputsValid ? (
             <div className="grid gap-3 sm:grid-cols-2">
+              {plan && (
+                <ResultMetric title={`${selectedGoal.label} · Your entered target`} className="sm:col-span-2 dark:bg-blue-950/40">
+                  <ResultValue value={plan.target} unit="kcal/day" className="text-blue-200" />
+                  <p className="mt-2 text-sm text-slate-300" role="status">
+                    {Math.abs(plan.difference)} kcal/day {plan.difference > 0 ? "above" : "below"} estimated maintenance.
+                    {" "}This comparison uses the target you entered.
+                  </p>
+                </ResultMetric>
+              )}
               <ResultMetric title="Estimated Maintenance Energy" className="bg-purple-50 dark:bg-purple-950/40">
                 <ResultValue value={Math.round(eer)} unit="kcal/day" className="text-purple-800 dark:text-purple-200" />
                 <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
@@ -247,7 +276,7 @@ export default function CalorieCalculator() {
                     : "Estimated energy at rest using Mifflin–St Jeor."}
                 </p>
               </ResultMetric>
-              {selectedGoal && (
+              {selectedGoal && !plan && (
                 <p className="text-sm sm:col-span-2" role="status">
                   {goal === 0 ? "Maintain Weight uses the maintenance estimate."
                     : `${selectedGoal.label} is a goal for discussion. No deficit, surplus or goal-adjusted macro plan has been calculated.`}
@@ -262,7 +291,7 @@ export default function CalorieCalculator() {
             </p>
           )}
           <EnergyComparison visual={energyVisual} />
-          <ShareButton kind="calories" result={imageResult} scope={`${unitSystem}:${goal}`} className="mt-4" />
+          <ShareButton kind="calories" result={imageResult} unavailableMessage={targetError || undefined} scope={`${unitSystem}:${goal}`} className="mt-4" />
         </CalculatorResult>
 
         {/* Educational explanation */}

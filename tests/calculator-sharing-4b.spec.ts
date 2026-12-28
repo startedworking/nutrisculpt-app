@@ -378,16 +378,19 @@ test("daily water sharing ignores a legacy workout link and invalidates pending 
   await page.getByRole("radio", { name: "Neither" }).check();
   const weight = page.getByLabel("Body weight (kg)");
   await weight.fill("75");
-  // With no sex selected, the survey comparison is visible but private.
+  // With explicit eligibility and no sex selected, only the survey is available.
   await expect(page.getByText("Approximately 2.7 L/day", { exact: true })).toBeVisible();
-  const checkNeutral = async (dialog: Locator) => {
-    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+  const checkNeutral = async (dialog: Locator, eligible = false) => {
+    const choice = dialog.getByRole("radio", { name: "Include my results" });
+    await expect(choice).toBeEnabled({ enabled: eligible });
+    await expect(choice).not.toBeChecked();
     await expect(dialog.getByRole("checkbox")).toHaveCount(0);
     await expect(calculatorImage(dialog)).toHaveAttribute("alt", /Daily Water Reference/);
     expect(await renderedCalculatorText(dialog)).not.toMatch(/workout|2\.7|2\.6|1\.25|67\.5|84\.38|101\.25|\b75\b|\b74\b|500|\b60\b|sweat|deficit|short recovery|moderate|1\.33%|fl oz/i);
   };
   let dialog = await openCalculatorShare(page);
-  await checkNeutral(dialog);
+  await checkNeutral(dialog, true);
+  await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Weight-based comparison: 2\.7 L\/day/);
   await closeCalculatorShare(dialog);
   await weight.fill("0");
   dialog = await openCalculatorShare(page);
@@ -473,6 +476,23 @@ test("R1-C2 revokes a pending personal energy preview when the measurements beco
   await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /Maintenance EER: 1514 kcal\/day/);
 });
 
+test("92 kg exports 3.3 L with an optional independent population reference", async ({ page }) => {
+  await page.goto("/water-intake");
+  await page.getByLabel("I am 19 years of age or older.").check();
+  await page.getByRole("radio", { name: /^male$/i }).check();
+  await page.getByLabel("Body weight (kg)").fill("92");
+  await expect(page.getByText("Approximately 3.3 L/day", { exact: true })).toBeVisible();
+  const dialog = await openCalculatorShare(page);
+  const image = await selectCalculatorResults(dialog);
+  await expect(image).toHaveAttribute("alt", /Weight-based comparison: 3\.3 L\/day/);
+  expect(await renderedCalculatorText(dialog)).toContain("3.3");
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/3\.7|3\.266|\b92\b|male/i);
+  await dialog.getByRole("checkbox", { name: "Include the population reference" }).check();
+  await expect(image).toHaveAttribute("alt", /3\.3 L\/day.*Population reference: 3\.7 L\/day/);
+  expect(await renderedCalculatorText(dialog)).toMatch(/3\.3[\s\S]*Population reference[\s\S]*3\.7/);
+  await downloadCalculatorPreview(page, dialog, "nutrisculpt-water-intake.png");
+});
+
 test("daily water invalidation revokes consent and ignores a pending personal PNG", async ({ page }) => {
   await recordNativeShare(page);
   await page.goto("/water-intake");
@@ -483,8 +503,8 @@ test("daily water invalidation revokes consent and ignores a pending personal PN
   await expect(page.getByText(/observed total water intake in an Australian adult survey/)).toBeVisible();
   const dialog = await openCalculatorShare(page);
   const personal = await selectCalculatorResults(dialog);
-  await expect(personal).toHaveAttribute("alt", /3\.7 L\/day/);
-  expect(await renderedCalculatorText(dialog)).not.toMatch(/2\.5|35\.5|\b70\b|male|survey/i);
+  await expect(personal).toHaveAttribute("alt", /Weight-based comparison: 2\.5 L\/day/);
+  expect(await renderedCalculatorText(dialog)).not.toMatch(/3\.7|35\.5|\b70\b|male|2\.485/i);
   const oldUrl = await personal.getAttribute("src");
   const consent = dialog.getByRole("radio", { name: "Include my results" });
   await updateBackgroundInput(weight, "-1");

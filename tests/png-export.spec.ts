@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  calculatorImage, closeCalculatorShare, downloadCalculatorPreview, openCalculatorShare,
-  recordCalculatorCanvas, renderedCalculatorText, selectCalculatorResults,
+  closeCalculatorShare, downloadCalculatorPreview, openCalculatorShare,
+  recordCalculatorCanvas, renderedCalculatorText, selectCalculatorResults, waitForCalculatorPreview,
 } from "./fixtures/calculator-sharing";
 
 const evidence = "test-results/stage-4b";
@@ -64,7 +64,10 @@ const cases = [
   },
   {
     route: "water-intake", mobile: 390, desktop: 768, darkDesktop: true,
-    result: /Total water reference: 3\.7 L\/day/, drawn: "3.7", forbidden: /2\.5|\b70\b|pregnancy|lactation|restriction/i,
+    result: /Weight-based comparison: 2\.5 L\/day/, drawn: "2.5",
+    forbidden: /2\.485|\b70\b|\b(?:male|female)\b|pregnancy|lactation|restriction/i,
+    optional: "Include the population reference", hidden: /3\.7|Population reference/i,
+    extra: /2\.5[\s\S]*Population reference[\s\S]*3\.7/,
     setup: async (page: Page) => {
       await page.getByLabel("I am 19 years of age or older.").check();
       await page.locator('input[name="gender"][value="male"]').check();
@@ -123,7 +126,7 @@ for (const scenario of cases) {
     const filename = `nutrisculpt-${scenario.route}.png`;
     await expect(dialog.getByRole("radio", { name: /Share calculator/ })).toBeChecked();
     await expect(dialog.getByRole("radio", { name: "Include my results" })).not.toBeChecked();
-    await expect(calculatorImage(dialog)).not.toHaveAttribute("alt", scenario.result);
+    await expect(await waitForCalculatorPreview(dialog)).not.toHaveAttribute("alt", scenario.result);
     expect(await renderedCalculatorText(dialog)).toMatch(/NutriSculpt[\s\S]*Nourishing Bodies & Sculpting Greatness/);
     expect(await renderedCalculatorText(dialog)).not.toContain(scenario.drawn);
     const capture = process.env.NUTRISCULPT_STAGE4B_EVIDENCE === "1";
