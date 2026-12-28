@@ -1,123 +1,164 @@
-
 "use client";
 
+import "../calculators.css";
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
+import { faHeartPulse } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { heartRateImageResult } from "@/lib/calculator-image-model.mjs";
+import { HeartRateSpectrum } from "@/components/atoms/CalculatorVisuals";
+import { heartRateSpectrum } from "@/lib/calculator-visuals.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
   MAX_HR_METHODS,
-  computeHrZones,
+  HR_INTENSITY_RANGES,
+  RESTING_HR_MIN,
+  RESTING_HR_MAX,
   validateHeartRateInputs,
+  calculatePercentMaxRanges,
+  calculateHrrRanges,
+  methodById,
+  parseFiniteNumber,
 } from "@/lib/calculators.mjs";
+import {
+  SESSION_DURATIONS,
+  DEFAULT_SESSION_DURATION,
+  DEFAULT_SESSION_APPROACH,
+  VIGOROUS_ACKNOWLEDGMENT_TEXT,
+  WHO_WEEKLY_GUIDANCE,
+  buildSessionPlan,
+  getWeeklyContribution,
+  resolveReferenceRanges,
+} from "@/lib/session-planner.mjs";
 
-// Heart rate zone definitions
-const HR_ZONES = [
-  {
-    zone: 1,
-    name: "Recovery",
-    percentage: { min: 50, max: 60 },
-    color: "text-green-600 dark:text-green-400",
-    bgColor: "bg-green-100 dark:bg-green-700/20",
-    description: "Very light intensity, active recovery",
-    benefits: "Recovery, warm-up, active recovery",
-    activities: ["Walking", "Easy cycling", "Gentle yoga"],
-  },
-  {
-    zone: 2,
-    name: "Aerobic Base",
-    percentage: { min: 60, max: 70 },
-    color: "text-blue-600 dark:text-blue-400",
-    bgColor: "bg-blue-100 dark:bg-blue-700/20",
-    description: "Light intensity, aerobic development",
-    benefits: "Builds aerobic base, general endurance",
-    activities: ["Jogging", "Easy swimming", "Light cycling"],
-  },
-  {
-    zone: 3,
-    name: "Aerobic",
-    percentage: { min: 70, max: 80 },
-    color: "text-yellow-600 dark:text-yellow-400",
-    bgColor: "bg-yellow-100 dark:bg-yellow-700/20",
-    description: "Moderate intensity, aerobic fitness",
-    benefits: "Improves cardiovascular efficiency",
-    activities: ["Steady running", "Group fitness", "Cycling"],
-  },
-  {
-    zone: 4,
-    name: "Lactate Threshold",
-    percentage: { min: 80, max: 90 },
-    color: "text-orange-600 dark:text-orange-400",
-    bgColor: "bg-orange-100 dark:bg-orange-700/20",
-    description: "Hard intensity, lactate threshold",
-    benefits: "Increases lactate threshold, speed",
-    activities: ["Tempo runs", "Time trials", "Intervals"],
-  },
-  {
-    zone: 5,
-    name: "Maximal Effort",
-    percentage: { min: 90, max: 100 },
-    color: "text-red-600 dark:text-red-400",
-    bgColor: "bg-red-100 dark:bg-red-700/20",
-    description: "Near-maximal effort, neuromuscular power",
-    benefits: "Anaerobic capacity, neuromuscular power",
-    activities: ["Sprint intervals", "Hill sprints", "HIIT"],
-  },
-];
-
-// Training goals and recommended zones
+// Training goals — educational categories that change guidance emphasis only,
+// never the calculated heart rate ranges.
 const TRAINING_GOALS = [
   {
-    goal: "Weight Loss",
-    primaryZones: [1, 2],
-    description: "Regular moderate-intensity activity alongside overall energy balance",
-    recommendation: "Most sessions at a moderate intensity. Weight change depends mainly on total energy balance, not on a specific heart-rate zone.",
+    goal: "General Health",
+    moderate: "Sustainable starting approach",
+    vigorous: "Optional progression",
+    guidance:
+      "Build regular aerobic activity at a sustainable intensity. Progress gradually according to your fitness and tolerance.",
   },
   {
-    goal: "General Fitness",
-    primaryZones: [2, 3],
-    description: "Build overall cardiovascular health",
-    recommendation: "Mix easy and moderate sessions, with occasional recovery work.",
+    goal: "Weight Management",
+    moderate: "Sustainable activity volume",
+    vigorous: "Optional progression",
+    guidance:
+      "Prioritize consistent physical activity, sustainable exercise volume and overall energy balance. No single exercise intensity guarantees greater weight loss.",
   },
   {
-    goal: "Endurance",
-    primaryZones: [2, 3, 4],
-    description: "Build aerobic capacity and endurance",
-    recommendation: "Mostly easy volume with some moderate-to-hard sessions.",
+    goal: "Aerobic Endurance",
+    moderate: "Aerobic foundation",
+    vigorous: "Supplementary efforts",
+    guidance:
+      "Develop sustainable aerobic exercise capacity, with appropriately progressed higher-intensity efforts where suitable.",
   },
   {
-    goal: "Performance",
-    primaryZones: [3, 4, 5],
-    description: "Improve speed and power",
-    recommendation: "Include higher-intensity work as tolerated and recovered.",
+    goal: "Aerobic Performance",
+    moderate: "Aerobic foundation",
+    vigorous: "Targeted efforts",
+    guidance:
+      "Combine aerobic foundation training with planned higher-intensity efforts and adequate recovery. Training intensity depends on your conditioning and sporting requirements.",
   },
 ];
 
+// Planner guidance per training goal — deliberately worded differently from
+// the 6A zone guidance to avoid verbatim repetition.
+const PLANNER_GOAL_GUIDANCE = {
+  "General Health":
+    "Build a consistent aerobic exercise routine at a sustainable intensity and progress gradually.",
+  "Weight Management":
+    "Prioritize sustainable activity volume, consistency and overall energy balance. Higher intensity is not essential for successful weight management.",
+  "Aerobic Endurance":
+    "Develop aerobic exercise capacity through consistent conditioning, gradually progressing duration and intensity where appropriate.",
+  "Aerobic Performance":
+    "Combine aerobic foundation training with appropriately planned higher-intensity efforts and sufficient recovery according to your sport and conditioning.",
+};
+const NEUTRAL_PLANNER_GUIDANCE =
+  "Build a consistent aerobic routine at a sustainable intensity, and progress gradually as your fitness allows.";
+
+const intensityMetrics = [
+  { id: "moderate", label: "Moderate Intensity", surface: "bg-blue-50 dark:bg-blue-950/40", text: "text-blue-800 dark:text-blue-200" },
+  { id: "vigorous", label: "Vigorous Intensity", surface: "bg-rose-50 dark:bg-rose-950/35", text: "text-rose-800 dark:text-rose-200" },
+];
+
+function ZoneRanges({ title, ranges, percentages, basis, guidance, maximum }) {
+  return (
+    <div className="mt-5 border-t border-slate-200 pt-5 dark:border-slate-700">
+      <h3 className="mb-3 text-base font-semibold">{title}</h3>
+      <HeartRateSpectrum visual={heartRateSpectrum(maximum, ranges)} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        {intensityMetrics.map(({ id, label, surface, text }) => (
+          <ResultMetric key={id} as="h4" title={label} className={surface}>
+            <ResultValue value={`${ranges[id].min} – ${ranges[id].max}`} unit="bpm" compact className={text} />
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {percentages[id].min}–{percentages[id].max}% {basis}
+            </p>
+            {guidance && <p className="mt-1 text-sm font-medium text-slate-700 dark:text-slate-200">{guidance[id]}</p>}
+          </ResultMetric>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SEGMENT_STYLES = {
+  warmup: {
+    bar: "bg-blue-300 dark:bg-blue-700",
+    dot: "bg-blue-400 dark:bg-blue-500",
+    text: "text-blue-950 dark:text-blue-100",
+  },
+  moderate: {
+    bar: "bg-emerald-400 dark:bg-emerald-700",
+    dot: "bg-emerald-500 dark:bg-emerald-400",
+    text: "text-emerald-950 dark:text-white",
+  },
+  vigorous: {
+    bar: "bg-orange-400 dark:bg-orange-700",
+    dot: "bg-orange-500 dark:bg-orange-400",
+    text: "text-orange-950 dark:text-white",
+  },
+  cooldown: {
+    bar: "bg-purple-300 dark:bg-purple-700",
+    dot: "bg-purple-400 dark:bg-purple-500",
+    text: "text-purple-950 dark:text-purple-100",
+  },
+};
+
 export default function HeartRateZoneCalculator() {
-  const [age, setAge] = useState(25);
-  const [restingHR, setRestingHR] = useState(60);
-  const [maxHR, setMaxHR] = useState(195);
+  const [age, setAge] = useState(null);
+  const [sex, setSex] = useState("");
+  const [restingHR, setRestingHR] = useState(null);
+  const [maxHR, setMaxHR] = useState(null);
   const [useCustomMaxHR, setUseCustomMaxHR] = useState(false);
-  const [methodIndex, setMethodIndex] = useState(0);
-  const [selectedGoal, setSelectedGoal] = useState("General Fitness");
-  const [gender, setGender] = useState("male");
+  const [methodId, setMethodId] = useState("tanaka");
+  // Neutral selection: no goal is silently assigned.
+  const [selectedGoal, setSelectedGoal] = useState("");
+  // Session planner state (04J-2B-6B).
+  const [sessionDuration, setSessionDuration] = useState(DEFAULT_SESSION_DURATION);
+  const [sessionApproach, setSessionApproach] = useState(DEFAULT_SESSION_APPROACH);
+  const [vigorousAcknowledged, setVigorousAcknowledged] = useState(false);
+  const [plannerMethod, setPlannerMethod] = useState("percent");
+  const reduceMotion = useReducedMotion();
 
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('heart-rate');
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [ageTouched, setAgeTouched] = useState(false);
 
-  const method = MAX_HR_METHODS[methodIndex] || MAX_HR_METHODS[0];
+  const method = methodById(methodId) || MAX_HR_METHODS[0];
 
-  // Keep the selected method valid for the chosen gender.
-  const handleGenderChange = (nextGender) => {
-    setGender(nextGender);
-    const current = MAX_HR_METHODS[methodIndex] || MAX_HR_METHODS[0];
-    if (!current.genders.includes(nextGender)) {
-      setMethodIndex(0);
+  // Keep the selected method valid for the chosen sex.
+  const handleSexChange = (nextSex) => {
+    setSex(nextSex);
+    if (method.requiresSex && nextSex !== method.requiresSex) {
+      setMethodId("tanaka");
     }
   };
 
@@ -128,190 +169,198 @@ export default function HeartRateZoneCalculator() {
         restingHR,
         maxHR,
         useCustomMaxHR,
-        methodId: method.id,
-        sex: gender,
+        methodId,
+        sex,
       }),
-    [age, restingHR, maxHR, useCustomMaxHR, method.id, gender]
+    [age, restingHR, maxHR, useCustomMaxHR, methodId, sex]
   );
 
-  // Use either custom or predicted max HR
+  // Validation suppresses the maximum for core errors only. A bad optional
+  // pulse cannot unlock HRR or remove independently eligible % Max HR.
   const effectiveMaxHR = validation.predicted;
+  const coreValid = effectiveMaxHR != null;
+  const reserveError = validation.errors.reserve || validation.errors.restingHR;
+  // Percent-of-max-HR ranges (resting HR not required).
+  const percentMaxRanges = useMemo(
+    () => (coreValid && Number.isFinite(effectiveMaxHR) ? calculatePercentMaxRanges(effectiveMaxHR) : null),
+    [coreValid, effectiveMaxHR]
+  );
 
-  // Calculate heart rate zones using both percentage of max HR and Karvonen method
-  const hrZones = useMemo(() => {
-    if (!validation.valid || !Number.isFinite(effectiveMaxHR)) return null;
-    return computeHrZones({
-      maxHR: effectiveMaxHR,
-      restingHR,
-      zones: HR_ZONES,
-    });
-  }, [validation.valid, effectiveMaxHR, restingHR]);
+  const hrrRanges = useMemo(
+    () => calculateHrrRanges(effectiveMaxHR, restingHR),
+    [restingHR, effectiveMaxHR]
+  );
 
-  // Get recommendation for selected goal
-  const goalRecommendation = TRAINING_GOALS.find(goal => goal.goal === selectedGoal);
+  // Selected goal changes guidance emphasis only, never the numeric ranges.
+  const goalEmphasis = selectedGoal
+    ? TRAINING_GOALS.find((goal) => goal.goal === selectedGoal)
+    : null;
 
-  // Prepare share data for heart rate zones.
-  // Allowlist: only fields that are actually rendered on the card or used in
-  // the share message. Resting heart rate is used for the Karvonen
-  // calculation only and is deliberately never placed on the shareable card.
-  const shareResult = useMemo(() => {
-    if (!hrZones || hrZones.length === 0 || !goalRecommendation) return null;
+  // --- Session planner derived state (04J-2B-6B) ---
+  const hrrAvailable = !!hrrRanges;
+  const referenceRanges = resolveReferenceRanges({
+    methodId: plannerMethod,
+    percentMaxRanges,
+    hrrRanges,
+    hrrUnavailableReason: reserveError || "Heart Rate Reserve requires a valid resting heart rate (30–120 bpm).",
+  });
+  const sessionPlan = coreValid && referenceRanges.available ? buildSessionPlan({
+    duration: sessionDuration,
+    approach: sessionApproach,
+    vigorousAcknowledged,
+  }) : null;
+  const weeklyContribution = getWeeklyContribution(sessionPlan);
+  const plannerGoalGuidance = selectedGoal
+    ? PLANNER_GOAL_GUIDANCE[selectedGoal]
+    : NEUTRAL_PLANNER_GUIDANCE;
+  const formatRange = (range) => (range ? `${range.min}–${range.max} bpm` : "—");
 
-    return validateResultForPrivacy({
-      goal: selectedGoal,
-      maxHR: effectiveMaxHR,
-      maxHRLabel: useCustomMaxHR
-        ? "Entered maximum heart rate"
-        : "Estimated maximum heart rate"
-    }, ['age', 'gender']); // Exclude sensitive input data
-  }, [hrZones, goalRecommendation, selectedGoal, effectiveMaxHR, useCustomMaxHR, validateResultForPrivacy]);
+  const imageResult = useMemo(
+    () => heartRateImageResult(effectiveMaxHR, percentMaxRanges, useCustomMaxHR, methodId),
+    [effectiveMaxHR, percentMaxRanges, useCustomMaxHR, methodId],
+  );
 
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
-
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
-
-  return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+  return (<MotionConfig reducedMotion="user">
+    <div className="ns-calculator calc-heart-rate">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Heart Rate Zone Calculator
-        </h2>
+        <h1>
+          Heart Rate Zone <span>Calculator</span>
+        </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
-          Calculate your personalized heart rate training zones
+          Estimate your maximum heart rate and training-intensity zones
         </p>
       </motion.div>
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
           {/* Basic Information */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Basic Information</h3>
-            
-            {/* Gender Selection */}
+            <h2 className="text-lg font-semibold">Basic Information</h2>
+
+            {/* Sex Selection */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Gender
-              </label>
-              <div className="flex gap-4">
+              <p id="equation-label" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Sex Used by Equation
+              </p>
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                The Gulati equation was derived in women; Tanaka and 220−age do
+                not require a sex selection.
+              </p>
+              <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={validation.errors.sex ? true : undefined} className="mt-2 flex flex-wrap gap-4">
                 {["male", "female"].map((g) => (
                   <label key={g} className="flex items-center">
                     <input
                       type="radio"
-                      name="gender"
+                      name="sex"
+                      aria-describedby={validation.errors.sex ? "sex-error" : undefined}
                       value={g}
-                      checked={gender === g}
-                      onChange={(e) => handleGenderChange(e.target.value)}
+                      checked={sex === g}
+                      onChange={(e) => handleSexChange(e.target.value)}
                       className="mr-2 h-4 w-4 text-blue-600"
                     />
-                    <span className="capitalize text-sm font-medium">
-                      {g}
-                    </span>
+                    <span className="capitalize text-sm font-medium">{g}</span>
                   </label>
                 ))}
               </div>
+              {validation.errors.sex && (
+                <p id="sex-error" className="mt-1 text-xs text-red-700 dark:text-red-300">
+                  {validation.errors.sex}
+                </p>
+              )}
             </div>
 
             {/* Age */}
             <InputField
               label="Age"
-              value={age}
-              onChange={setAge}
+              error={ageTouched && validation.errors.age}
+              aria-describedby="heart-age-help"
+              value={age == null ? "" : age}
+              onChange={(value) => { setAge(parseFiniteNumber(value)); setVigorousAcknowledged(false); }}
+              onBlur={() => setAgeTouched(true)}
               type="number"
-              placeholder="25"
-              min="1"
+              placeholder="40"
+              min="18"
               max="120"
+              step="1"
             />
-            {validation.errors.age && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.age}
-              </p>
-            )}
+            <p id="heart-age-help" className="text-xs text-gray-600 dark:text-gray-300">
+              Enter whole years from 18 to 120, including when you use a known maximum.
+            </p>
 
-            {/* Resting Heart Rate */}
+            {/* Resting Heart Rate (optional) */}
             <InputField
-              label="Resting Heart Rate (bpm)"
-              value={restingHR}
-              onChange={setRestingHR}
+              label="Resting Heart Rate (bpm) — optional"
+              aria-describedby="resting-guide"
+              error={reserveError}
+              value={restingHR == null ? "" : restingHR}
+              onChange={(value) => setRestingHR(parseFiniteNumber(value))}
               type="number"
               placeholder="60"
-              min="30"
-              max="120"
+              min={RESTING_HR_MIN}
+              max={RESTING_HR_MAX}
+              step="1"
             />
-            {validation.errors.restingHR && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.restingHR}
-              </p>
-            )}
-            {validation.errors.reserve && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.reserve}
-              </p>
-            )}
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Measure first thing in the morning before getting out of bed
+            <p id="resting-guide" className="text-xs text-gray-600 dark:text-gray-300">
+              Optional. For Heart Rate Reserve, enter a whole number from 30 to 120 bpm.
+              Measure first thing in the morning before getting out of bed.
             </p>
           </div>
 
           {/* Max Heart Rate Configuration */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Maximum Heart Rate</h3>
-            
+            <h2 className="text-lg font-semibold">Maximum Heart Rate Method</h2>
+
             {/* Method Selection */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Calculation Method
+              <label htmlFor="prediction-method" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                Prediction Method
               </label>
-              <select
-                value={methodIndex}
-                onChange={(e) => setMethodIndex(parseInt(e.target.value))}
+              <ReadableSelect
+                id="prediction-method"
+                disabled={useCustomMaxHR}
+                aria-invalid={validation.errors.method ? true : undefined}
+                aria-describedby={validation.errors.method ? "method-error" : undefined}
+                value={methodId}
+                onChange={(e) => setMethodId(e.target.value)}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
               >
-                {MAX_HR_METHODS.map((m, index) => (
+                {MAX_HR_METHODS.map((m) => (
                   <option
                     key={m.id}
-                    value={index}
-                    disabled={!m.genders.includes(gender)}
+                    value={m.id}
+                    disabled={m.requiresSex && sex !== m.requiresSex}
                   >
-                    {m.name} - {m.note}
+                    {m.name}{" "}
+                    {m.requiresSex && sex !== m.requiresSex ? "(women only)" : ""}
                   </option>
                 ))}
-              </select>
+              </ReadableSelect>
               {validation.errors.method && (
-                <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                <p id="method-error" className="mt-1 text-xs text-red-700 dark:text-red-300">
                   {validation.errors.method}
                 </p>
               )}
             </div>
 
-            <div className="rounded-lg bg-blue-50 p-4 text-center dark:bg-blue-950/40">
-              <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
-                {useCustomMaxHR ? "Using your measured max HR" : "Predicted Max HR"}:{" "}
-                {validation.valid && Number.isFinite(effectiveMaxHR)
-                  ? `${effectiveMaxHR} bpm`
-                  : "—"}
-              </p>
-              <p className="mt-1 text-xs text-blue-800 dark:text-blue-300">
-                {useCustomMaxHR
-                  ? "Your entered value is used directly."
-                  : `${method.name}. ${method.note}`}
-              </p>
+            <div className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600 dark:bg-gray-700/50 dark:text-gray-400">
+              <p className="font-medium text-gray-700 dark:text-gray-300">About the methods</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                <li>Tanaka (208 − 0.7 × age) is the default adult population estimate.</li>
+                <li>Traditional (220 − age) is a commonly used alternative.</li>
+                <li>Gulati (206 − 0.88 × age) was developed in women.</li>
+                <li>Different methods can produce different estimates; none gives an exact individual maximum.</li>
+              </ul>
             </div>
 
             {/* Custom Max HR Option */}
@@ -320,7 +369,7 @@ export default function HeartRateZoneCalculator() {
                 <input
                   type="checkbox"
                   checked={useCustomMaxHR}
-                  onChange={(e) => setUseCustomMaxHR(e.target.checked)}
+                  onChange={(e) => { setUseCustomMaxHR(e.target.checked); setVigorousAcknowledged(false); }}
                   className="mr-2 h-4 w-4 text-blue-600"
                 />
                 <span className="text-sm font-medium">Use known max heart rate</span>
@@ -330,37 +379,22 @@ export default function HeartRateZoneCalculator() {
             {useCustomMaxHR && (
               <InputField
                 label="Known Max Heart Rate (bpm)"
-                value={maxHR}
-                onChange={setMaxHR}
+                error={validation.errors.maxHR}
+                aria-describedby="heart-max-help"
+                value={maxHR == null ? "" : maxHR}
+                onChange={(value) => setMaxHR(parseFiniteNumber(value))}
                 type="number"
                 placeholder="195"
                 min="120"
                 max="250"
+                step="1"
               />
             )}
-            {validation.errors.maxHR && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {validation.errors.maxHR}
+            {useCustomMaxHR && (
+              <p id="heart-max-help" className="text-xs text-gray-600 dark:text-gray-300">
+                Enter your measured maximum as a whole number from 120 to 250 bpm.
               </p>
             )}
-
-            {/* Training Goal */}
-            <div>
-              <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Training Goal
-              </label>
-              <select
-                value={selectedGoal}
-                onChange={(e) => setSelectedGoal(e.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-              >
-                {TRAINING_GOALS.map((goal) => (
-                  <option key={goal.goal} value={goal.goal}>
-                    {goal.goal}
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         </div>
 
@@ -368,24 +402,59 @@ export default function HeartRateZoneCalculator() {
         <div className="mt-6">
           <div className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-900/40">
             <p>
-              <strong>Note:</strong> For most accurate results, consider a professional fitness test to determine your actual maximum heart rate. Age-predicted formulas are estimates and individual variation is common.
+              <strong>Note:</strong> A properly conducted exercise test can
+              provide a measured maximum heart rate. Age-predicted equations
+              are estimates and may differ substantially from an individual&apos;s
+              measured value.
             </p>
           </div>
         </div>
       </motion.div>
 
-      {/* Heart Rate Zones */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.4 }}
-        className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-      >
-        <h3 className="mb-6 text-center text-lg font-semibold">
-          Your Heart Rate Training Zones
-        </h3>
+      <CalculatorResult title="Your Heart Rate Training Zones" icon={faHeartPulse} className="mt-8">
+          <ResultAnnouncement key={String(coreValid)} message={percentMaxRanges
+            ? `${useCustomMaxHR ? "Entered" : method.short + " estimated"} maximum heart rate ${Math.round(effectiveMaxHR)} beats per minute. Moderate percent-of-maximum range ${percentMaxRanges.moderate.min} to ${percentMaxRanges.moderate.max} beats per minute.`
+          : ""}
+        />
+        {percentMaxRanges && (
+          <ResultMetric title={useCustomMaxHR ? "Entered Maximum Heart Rate" : "Estimated Maximum Heart Rate"} className="mb-5 bg-blue-50 dark:bg-blue-950/40">
+            <ResultValue value={Math.round(effectiveMaxHR)} unit="bpm" className="text-blue-800 dark:text-blue-200" />
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              {useCustomMaxHR
+                ? "Uses your entered value without independent verification."
+                : `Estimated using ${method.name}. Individual maximum heart rate may vary.`}
+            </p>
+          </ResultMetric>
+        )}
 
-        {!hrZones ? (
+        {/* Training Goal — changes guidance emphasis only, never the ranges */}
+        <div className="mb-6">
+          <label
+            htmlFor="training-goal"
+            className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+          >
+            Training Goal
+          </label>
+          <ReadableSelect
+            id="training-goal"
+            value={selectedGoal}
+            onChange={(e) => setSelectedGoal(e.target.value)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+          >
+            <option value="">Select a training goal (optional)</option>
+            {TRAINING_GOALS.map((goal) => (
+              <option key={goal.goal} value={goal.goal}>
+                {goal.goal}
+              </option>
+            ))}
+          </ReadableSelect>
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+            Your selected goal changes the training guidance, not the
+            calculated heart rate ranges.
+          </p>
+        </div>
+
+        {!coreValid ? (
           <div className="rounded-lg bg-red-50 p-4 text-sm text-red-900 ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40">
             <p className="font-semibold">Check your inputs</p>
             <ul className="mt-2 list-disc pl-5">
@@ -396,105 +465,452 @@ export default function HeartRateZoneCalculator() {
           </div>
         ) : (
           <>
-            <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
-              Two models are shown. <strong>% of Max HR</strong> applies the percentage directly to
-              estimated maximum heart rate. <strong>Karvonen (Heart Rate Reserve)</strong> applies
-              the same percentage to the difference between maximum and resting heart rate, so its
-              values sit higher for the same zone. They are alternative estimates, not equivalent
-              prescriptions.
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              <strong>% of Max HR</strong> uses your maximum heart rate directly.{" "}
+              <strong>Heart Rate Reserve (Karvonen)</strong> uses the difference between maximum and resting heart rate.
+                The percentage method uses the ACSM 65–75% and 76–96% bands. Reserve uses 40–59% and 60–89%.
+                Both use the unrounded maximum. Whole-beat endpoints are inclusive and move inward if rounding would make them overlap.
             </p>
-            <div className="space-y-4">
-              {hrZones.map((zone) => {
-            const isRecommended = goalRecommendation?.primaryZones.includes(zone.zone);
-            
-            return (
-              <div
-                key={zone.zone}
-                className={`rounded-lg p-4 ${zone.bgColor} ${
-                  isRecommended ? 'ring-2 ring-blue-500 dark:ring-blue-400' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center space-x-3">
-                    <div className={`text-xl font-bold ${zone.color}`}>
-                      Zone {zone.zone}
-                    </div>
-                    <div>
-                      <h4 className={`font-semibold ${zone.color}`}>{zone.name}</h4>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">
-                        {zone.percentage.min}% - {zone.percentage.max}% of Max HR
-                      </p>
-                    </div>
-                    {isRecommended && (
-                      <span className="rounded-full bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-200">
-                        Recommended
-                      </span>
-                    )}
-                  </div>
-                </div>
-                
-                <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <h5 className="font-medium text-gray-900 dark:text-gray-100">Heart Rate Range</h5>
-                    <p className="text-lg font-bold">
-                      {zone.maxHR.min} - {zone.maxHR.max} bpm
-                    </p>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">% of Max HR method</p>
-                  </div>
-                  
-                  <div>
-                    <h5 className="font-medium text-gray-900 dark:text-gray-100">Karvonen Method</h5>
-                    <p className="text-lg font-bold">
-                      {zone.karvonen.min} - {zone.karvonen.max} bpm
-                    </p>
-                    <p className="text-xs text-gray-600 dark:text-gray-400">Heart Rate Reserve</p>
-                  </div>
-                  
-                  <div>
-                    <h5 className="font-medium text-gray-900 dark:text-gray-100">Benefits</h5>
-                    <p className="text-sm">{zone.benefits}</p>
-                  </div>
-                </div>
-                
-                <div className="mt-3">
-                  <h5 className="font-medium text-gray-900 dark:text-gray-100">Typical Activities</h5>
-                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                    {zone.activities.join(", ")}
-                  </p>
-                </div>
+
+            {percentMaxRanges && (
+              <ZoneRanges
+                title="% of Max HR (Moderate / Vigorous)"
+                ranges={percentMaxRanges}
+                maximum={effectiveMaxHR}
+                percentages={HR_INTENSITY_RANGES.percentMax}
+                basis="of max HR"
+                guidance={goalEmphasis}
+              />
+            )}
+            {hrrRanges && (
+              <>
+                <ZoneRanges
+                  title="Heart Rate Reserve (Karvonen)"
+                  ranges={hrrRanges}
+                  maximum={effectiveMaxHR}
+                  percentages={HR_INTENSITY_RANGES.hrr}
+                  basis="of HRR"
+                  guidance={goalEmphasis}
+                />
+                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                  Target HR = resting HR + intensity × (max HR − resting HR).
+                </p>
+              </>
+            )}
+            {!hrrRanges && Number.isFinite(effectiveMaxHR) && coreValid && (
+              <p className="mt-3 text-xs text-gray-600 dark:text-gray-300">
+                    {restingHR == null
+                      ? "Enter a valid resting heart rate (30–120 bpm) to also calculate Heart Rate Reserve ranges."
+                      : effectiveMaxHR <= restingHR
+                        ? "Heart Rate Reserve is unavailable because your resting heart rate is at or above your maximum heart rate."
+                        : "Only percentage-of-maximum ranges are available for these measurements."}
+              </p>
+            )}
+
+            {/* Goal-specific guidance — emphasis only, ranges stay unchanged */}
+            {goalEmphasis && (
+              <div className="mt-6 rounded-lg bg-blue-50 p-4 text-sm text-blue-900 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:ring-blue-900/40">
+                <p className="font-semibold">{goalEmphasis.goal}</p>
+                <p className="mt-1">{goalEmphasis.guidance}</p>
               </div>
-            );
-          })}
-            </div>
+            )}
           </>
         )}
-      </motion.div>
+        <ShareButton
+          kind="heart-rate"
+          result={imageResult}
+          scope={methodId}
+          unavailableMessage={useCustomMaxHR ? "A personal image is available with a predicted maximum. You can share the calculator card." : undefined}
+          className="mt-4"
+        />
+      </CalculatorResult>
+
+      {/* Example Aerobic Session Planner (04J-2B-6B) */}
+      {sessionPlan && (
+        <motion.div
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
+          transition={{ duration: 0.6, delay: 0.5 }}
+          className="mt-8 calc-panel"
+        >
+          <h2 className="mb-2 text-center text-lg font-semibold">
+            Example Aerobic Session Planner
+          </h2>
+          <p className="mb-6 text-center text-sm text-gray-600 dark:text-gray-400">
+                This example uses {useCustomMaxHR ? "your entered maximum" : `the ${method.short} prediction`}
+                {referenceRanges.methodId === "hrr" ? " with Heart Rate Reserve." : " with percentage-of-maximum ranges."}
+          </p>
+
+          {/* Duration segmented control */}
+          <div className="mb-6">
+            <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+              Session duration
+            </p>
+            <div role="group" aria-label="Session duration" className="flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:basis-[5ch]">
+              {SESSION_DURATIONS.map((duration) => (
+                <button
+                  key={duration}
+                  type="button"
+                  aria-pressed={sessionDuration === duration}
+                  onClick={() => setSessionDuration(duration)}
+                  className={`min-h-11 rounded-lg px-2 py-3 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
+                    sessionDuration === duration
+                      ? "bg-blue-600 text-white shadow"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+                  }`}
+                >
+                  {duration} min
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Approach selection */}
+          <div
+            role="group"
+            aria-label="Session approach"
+            className="mb-6 grid gap-3 sm:grid-cols-2"
+          >
+            {[
+              {
+                id: "steady",
+                name: "Steady Moderate-Intensity Activity",
+                description:
+                  "Maintain a sustainable aerobic intensity during the main conditioning phase.",
+              },
+              {
+                id: "mixed",
+                name: "Mixed-Intensity Activity",
+                description:
+                  "Combine moderate activity with shorter vigorous efforts and appropriate recovery periods.",
+              },
+            ].map((approach) => (
+              <button
+                key={approach.id}
+                type="button"
+                aria-pressed={sessionApproach === approach.id}
+                onClick={() => setSessionApproach(approach.id)}
+                className={`rounded-lg border p-4 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
+                  sessionApproach === approach.id
+                    ? "border-blue-500 bg-blue-50 ring-1 ring-blue-300 dark:border-blue-400 dark:bg-blue-950/40 dark:ring-blue-700"
+                    : "border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700"
+                }`}
+              >
+                <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                  {approach.name}
+                </span>
+                <span className="mt-1 block text-xs text-gray-600 dark:text-gray-400">
+                  {approach.description}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Heart rate reference method */}
+          <div className="mb-6">
+            <label
+              htmlFor="planner-method"
+              className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
+              Heart rate reference method
+            </label>
+            <ReadableSelect
+              id="planner-method"
+              value={referenceRanges.methodId}
+              onChange={(e) => setPlannerMethod(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+            >
+              <option value="percent">
+                Percentage of Maximum Heart Rate (% Max HR)
+              </option>
+              <option value="hrr" disabled={!hrrAvailable}>
+                Heart Rate Reserve (Karvonen)
+              </option>
+            </ReadableSelect>
+            {!hrrAvailable && !referenceRanges.fellBack && (
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                Heart Rate Reserve is unavailable without a valid resting heart
+                rate. The planner uses your % Max HR ranges instead.
+              </p>
+            )}
+            {referenceRanges.fellBack && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" role="status">
+                {referenceRanges.fallbackReason} Showing % Max HR ranges instead.
+              </p>
+            )}
+          </div>
+
+          {/* Goal-specific planner guidance */}
+          <div className="mb-6 rounded-lg bg-blue-50 p-4 text-sm text-blue-900 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/40 dark:text-blue-200 dark:ring-blue-900/40">
+            <p className="font-semibold">
+              {selectedGoal || "General aerobic guidance"}
+            </p>
+            <p className="mt-1">{plannerGoalGuidance}</p>
+          </div>
+
+          {/* Vigorous acknowledgment (mixed approach only) */}
+          {sessionApproach === "mixed" && (
+            <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/40">
+              <label className="flex items-start gap-2">
+                <input
+                  id="vigorous-ack"
+                  type="checkbox"
+                  checked={vigorousAcknowledged}
+                  onChange={(e) => setVigorousAcknowledged(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm text-amber-900 dark:text-amber-200">
+                  {VIGOROUS_ACKNOWLEDGMENT_TEXT}
+                </span>
+              </label>
+              <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">
+                This acknowledgment does not constitute medical clearance or an
+                assessment of exercise readiness.
+              </p>
+            </div>
+          )}
+
+          {/* Breakdown or acknowledgment prompt */}
+          {sessionPlan.needsVigorousAcknowledgment ? (
+            <div
+              role="status"
+              className="rounded-lg bg-gray-50 p-4 text-sm text-gray-700 ring-1 ring-inset ring-gray-200 dark:bg-gray-700/50 dark:text-gray-200 dark:ring-gray-600"
+            >
+              Acknowledge the statement above to preview the mixed-intensity
+              session example. You can return to steady moderate-intensity
+              activity at any time.
+            </div>
+          ) : (
+            <>
+              <p className="mb-3 font-semibold text-gray-900 dark:text-white">
+                {sessionDuration}-Minute Example Aerobic Session
+              </p>
+
+              {/* Proportional timeline */}
+              <div
+                className="flex min-h-10 w-full overflow-hidden rounded-lg"
+                role="img"
+                aria-label={`${sessionDuration}-minute example session: ${sessionPlan.segments
+                  .map((s) => `${s.label} ${s.minutes} minutes`)
+                  .join(", ")}`}
+              >
+                {sessionPlan.segments.map((segment) => (
+                  <motion.div
+                    key={segment.id}
+                    layout
+                    initial={false}
+                    animate={{ flexGrow: segment.minutes }}
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 300, damping: 30 }
+                    }
+                    style={{ flexGrow: segment.minutes, flexBasis: 0 }}
+                    className={`flex items-center justify-center ${SEGMENT_STYLES[segment.id].bar}`}
+                  >
+                    {segment.minutes / sessionDuration >= 0.15 && (
+                      <span
+                        className={`text-xs font-semibold ${SEGMENT_STYLES[segment.id].text}`}
+                      >
+                        {segment.minutes}m
+                      </span>
+                    )}
+                  </motion.div>
+                ))}
+              </div>
+
+              {/* Legend: duration, intensity, range, purpose */}
+              <ul className="mt-4 space-y-3">
+                {sessionPlan.segments.map((segment) => {
+                  const range =
+                    segment.id === "moderate"
+                      ? formatRange(referenceRanges.moderate)
+                      : segment.id === "vigorous"
+                        ? formatRange(referenceRanges.vigorous)
+                        : null;
+                  return (
+                    <li key={segment.id} className="flex gap-3">
+                      <span
+                        className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${SEGMENT_STYLES[segment.id].dot}`}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                          {segment.label} — {segment.minutes} minutes —{" "}
+                          {segment.intensity}
+                          {range ? ` — ${range}` : ""}
+                        </p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400">
+                          {segment.purpose}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {sessionApproach === "mixed" && (
+                <p className="mt-4 text-xs text-gray-600 dark:text-gray-300">
+                  The vigorous-effort allocation is illustrative. Shorter
+                  efforts may be distributed throughout the conditioning phase
+                  with suitable recovery periods. For mixed sessions, the
+                  timeline represents cumulative time allocations, not a
+                  required chronological sequence of moderate and vigorous
+                  work.
+                </p>
+              )}
+            </>
+          )}
+
+          <p className="mt-6 text-xs text-gray-600 dark:text-gray-300">
+            These are educational session examples, not individualized exercise
+            prescriptions. Adjust exercise intensity and duration according to
+            your fitness, health status, symptoms and recovery. For
+            interval-style exercise, heart rate may respond gradually;
+            perceived exertion, symptoms and the talk test should also guide
+            intensity, and you should not chase a heart rate target during
+            short vigorous efforts.
+          </p>
+        </motion.div>
+      )}
+
+      {/* Weekly Physical Activity Guidance (04J-2B-6B) */}
+      {coreValid && (
+        <motion.div
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
+          transition={{ duration: 0.6, delay: 0.55 }}
+          className="mt-6 calc-panel"
+        >
+          <h2 className="mb-4 text-center text-lg font-semibold">
+            Weekly Physical Activity Guidance
+          </h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            General adult recommendations from the World Health Organization:
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700 dark:text-gray-300">
+            <li>
+              Moderate-intensity aerobic activity: {WHO_WEEKLY_GUIDANCE.moderate.min}–
+              {WHO_WEEKLY_GUIDANCE.moderate.max} minutes per week.
+            </li>
+            <li>
+              Vigorous-intensity aerobic activity: {WHO_WEEKLY_GUIDANCE.vigorous.min}–
+              {WHO_WEEKLY_GUIDANCE.vigorous.max} minutes per week.
+            </li>
+            <li>Or an equivalent combination of both.</li>
+          </ul>
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+            One minute of vigorous-intensity activity approximately corresponds
+            to two minutes of moderate-intensity activity when accounting for
+            the general weekly aerobic activity guidelines.
+          </p>
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            Adults should perform muscle-strengthening activities involving all
+            major muscle groups on at least two days per week.
+          </p>
+          <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+            These are general adult health guidelines, not individualized
+            weight-loss or athletic-performance programmes. Progress gradually;
+            some physical activity is better than none. These ranges are not
+            upper safety limits, and warm-up, cool-down or light recovery
+            minutes are not automatically counted as moderate-intensity
+            activity.
+          </p>
+
+          {weeklyContribution && (
+            <div className="mt-4 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:ring-emerald-900/40">
+              <p className="font-semibold">
+                Potential contribution of this example session
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {weeklyContribution.vigorousMinutes > 0 && (
+                  <li>
+                    {weeklyContribution.vigorousMinutes} minutes of planned
+                    vigorous activity.
+                  </li>
+                )}
+                <li>
+                  {weeklyContribution.moderateIsConditional ? "Up to " : ""}
+                  {weeklyContribution.moderateMinutes} minutes of planned
+                  moderate-intensity activity
+                  {weeklyContribution.moderateIsConditional
+                    ? ", depending on recovery intensity"
+                    : ""}
+                  .
+                </li>
+                <li>
+                  {weeklyContribution.moderateEquivalentIsConditional
+                    ? "Up to "
+                    : "Approximately "}
+                  {weeklyContribution.moderateEquivalentMinutes}{" "}
+                  moderate-equivalent minutes
+                  {weeklyContribution.moderateEquivalentIsConditional
+                    ? " if all remaining conditioning minutes are actually moderate"
+                    : ""}
+                  .
+                </li>
+              </ul>
+              <p className="mt-2 text-xs">
+                Potential contributions based on the intensity actually
+                achieved.
+              </p>
+            </div>
+          )}
+
+          <p className="mt-4 text-xs text-gray-600 dark:text-gray-300">
+            References: WHO Guidelines on Physical Activity and Sedentary
+            Behaviour (2020),{" "}
+            <a
+              href="https://www.who.int/publications/i/item/9789240015128"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 underline hover:text-blue-700 dark:text-blue-400"
+            >
+              who.int
+            </a>
+            ; Jakicic JM, Apovian CM, Barr-Anderson D, et al. Physical Activity
+            and Excess Body Weight and Adiposity for Adults. ACSM Consensus
+            Statement. Med Sci Sports Exerc. 2024;56(10):2076–2091,{" "}
+            <a
+              href="https://doi.org/10.1249/MSS.0000000000003520"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 underline hover:text-blue-700 dark:text-blue-400"
+            >
+              doi.org
+            </a>
+            . The 20/30/45/60-minute session templates and the illustrative 25%
+            vigorous allocation are NutriSculpt educational examples, not WHO
+            or ACSM recommendations.
+          </p>
+        </motion.div>
+      )}
 
       {/* Talk Test */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.5 }}
-        className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="mt-8 calc-panel"
       >
-        <h3 className="mb-4 text-center text-lg font-semibold">Talk Test</h3>
+        <h2 className="mb-4 text-center text-lg font-semibold">Talk Test</h2>
         <p className="mb-4 text-center text-sm text-gray-600 dark:text-gray-400">
-          A practical way to gauge intensity without a monitor. It is a general cue, not a
-          replacement for medical evaluation.
+          A practical way to gauge intensity without a monitor. It is a general
+          cue, not a replacement for medical evaluation.
         </p>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2">
           <div className="rounded-lg bg-emerald-50 p-4 dark:bg-emerald-950/40">
-            <h4 className="font-semibold text-emerald-700 dark:text-emerald-300">
+            <h3 className="font-semibold text-emerald-700 dark:text-emerald-300">
               Moderate intensity
-            </h4>
+            </h3>
             <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
               You can talk comfortably but not sing.
             </p>
           </div>
           <div className="rounded-lg bg-red-50 p-4 dark:bg-red-950/40">
-            <h4 className="font-semibold text-red-700 dark:text-red-300">
+            <h3 className="font-semibold text-red-700 dark:text-red-300">
               Vigorous intensity
-            </h4>
+            </h3>
             <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
               Speaking more than a few words requires pausing for breath.
             </p>
@@ -505,9 +921,10 @@ export default function HeartRateZoneCalculator() {
       {/* Red flags */}
       <div className="mt-6 rounded-lg bg-red-50 p-4 text-sm text-red-900 ring-1 ring-inset ring-red-200 dark:bg-red-950/40 dark:text-red-200 dark:ring-red-900/40">
         <p>
-          <strong>Stop and seek urgent care</strong> for chest pain or pressure, fainting, severe
-          dizziness, or severe or unusual breathlessness. These ranges are not a substitute for
-          clinical assessment.
+          <strong>Stop and seek urgent care</strong> for chest pain or
+          pressure, fainting, severe dizziness, or severe or unusual
+          breathlessness. These ranges are not a substitute for clinical
+          assessment.
         </p>
       </div>
 
@@ -516,108 +933,38 @@ export default function HeartRateZoneCalculator() {
         <ResultExplanation
           whatItMeans={
             <>
-              Your estimated maximum heart rate is{" "}
-              <strong>{Number.isFinite(effectiveMaxHR) ? `${effectiveMaxHR} bpm` : "—"}</strong>
-              {useCustomMaxHR
-                ? " (your entered value)"
-                : ` (${method.name})`}
-              . Your heart rate training zones are ranges of heartbeats per minute that
-              correspond to different training intensities. Zone 1 is the lightest and Zone 5 is
-              the most intense. Zones are calculated as percentages of that maximum.
+              Heart rate zones are ranges of beats per minute used to describe different training intensities.
+              The percent-of-maximum and Heart Rate Reserve ranges each use their own reference bands.
             </>
           }
           whyItMatters={
             <>
-              Training in different zones produces different fitness benefits. Lower zones support
-              recovery and endurance, while higher zones improve cardiovascular fitness, speed and
-              power. Knowing your zones helps you structure workouts to match your goals. The Talk
-              Test is a practical check: at moderate intensity you can talk but not sing; at
-              vigorous intensity you can only manage a few words before pausing for breath.
+              Training in different zones produces different fitness benefits.
+              Lower zones support recovery and endurance, while higher zones
+              improve cardiovascular fitness, speed and power. Knowing your
+              zones helps you structure workouts to match your goals. The Talk
+              Test is a practical check: at moderate intensity you can talk but
+              not sing; at vigorous intensity you can only manage a few words
+              before pausing for breath.
             </>
           }
           limitations={
             <>
-              Maximum heart rate formulas are population estimates with wide individual variation.
-              A measured maximum is more accurate than an age-based prediction. Beta blockers and
-              other heart-rate-altering medications, cardiovascular conditions, pregnancy, and
-              clinician-prescribed exercise limits can make predicted ranges unreliable; in those
-              cases, clinician-guided targets or perceived exertion may be more appropriate.
-              Standard zones do not identify lactate thresholds, VO₂max boundaries, or a
+              Maximum heart rate formulas are population estimates with wide
+              individual variation. A measured maximum is more accurate than an
+              age-based prediction. Beta blockers and other heart-rate-altering
+              medications, cardiovascular conditions, pregnancy, and
+              clinician-prescribed exercise limits can make predicted ranges
+              unreliable; in those cases, clinician-guided targets or perceived
+              exertion may be more appropriate. Stress and other factors can
+              affect heart rate readings, and no heart-rate monitor makes an
+              age-predicted maximum heart rate equation more accurate. Standard
+              zones do not identify lactate thresholds, VO₂max boundaries, or a
               fat-burning requirement, and no single zone guarantees fat loss.
             </>
           }
         />
       </div>
-
-      {/* Training Recommendation */}
-      {goalRecommendation && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.6 }}
-          className="mt-8 rounded-xl bg-gradient-to-r from-blue-100 to-purple-100 p-6 shadow-lg dark:from-blue-900/30 dark:to-purple-900/30"
-        >
-          <h3 className="mb-4 text-lg font-semibold text-center">
-            Training Recommendation for {selectedGoal}
-          </h3>
-          <div className="text-center">
-            <p className="mb-3 text-gray-700 dark:text-gray-300">
-              {goalRecommendation.description}
-            </p>
-            <div className="rounded-lg bg-white/50 p-4 dark:bg-gray-800/50">
-              <p className="font-medium text-blue-900 dark:text-blue-200">
-                {goalRecommendation.recommendation}
-              </p>
-            </div>
-            
-
-          </div>
-        </motion.div>
-      )}
-
-      {/* Tips Section */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.8 }}
-        className="mt-8 rounded-xl bg-gradient-to-r from-red-50 to-orange-50 p-6 dark:from-red-900/20 dark:to-orange-900/20"
-      >
-        <h3 className="mb-4 text-lg font-semibold text-center">
-          ❤️ Heart Rate Training Tips
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-2">
-            <h4 className="font-medium text-red-600 dark:text-red-400">
-              Getting Started:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Use a heart rate monitor for accuracy</li>
-              <li>• Start with lower zones and progress</li>
-              <li>• Allow time for adaptation</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-orange-600 dark:text-orange-400">
-              During Training:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Stay within your target zone</li>
-              <li>• Listen to your body</li>
-              <li>• Include recovery periods</li>
-            </ul>
-          </div>
-          <div className="space-y-2">
-            <h4 className="font-medium text-yellow-600 dark:text-yellow-400">
-              Important Notes:
-            </h4>
-            <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Factors like stress affect HR</li>
-              <li>• Medication can influence readings</li>
-              <li>• Consult professionals if needed</li>
-            </ul>
-          </div>
-        </div>
-      </motion.div>
 
       {/* Health Disclaimer */}
       <div className="mt-6">
@@ -643,87 +990,21 @@ export default function HeartRateZoneCalculator() {
           }
           specificCaution={
             <>
-              These zones are estimates, not individually measured training thresholds. Beta
-              blockers and other heart-rate-altering medications, cardiovascular conditions, and
-              clinician-prescribed exercise limits can make standard ranges unreliable. Seek
-              medical guidance before starting or changing exercise if you have relevant health
-              concerns, and stop for chest pain, fainting, severe dizziness, or unusual
-              breathlessness.
+              These zones are estimates, not individually measured training
+              thresholds. Beta blockers and other heart-rate-altering
+              medications, cardiovascular conditions, and clinician-prescribed
+              exercise limits can make standard ranges unreliable. Seek medical
+              guidance before starting or changing exercise if you have
+              relevant health concerns, and stop for chest pain, fainting,
+              severe dizziness, or unusual breathlessness.
             </>
           }
         />
       </div>
 
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="heart"
-                value={shareResult.maxHR}
-                category={shareResult.goal}
-                subtitle={shareResult.maxHRLabel}
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
-              variant="primary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Calculator Next Step */}
-      <CalculatorNextStep
-        heading="What's Next"
-        description={
-          <>
-            Estimated heart-rate ranges can support general exercise-intensity
-            education. Explore performance coaching or your broader fitness
-            picture.
-          </>
-        }
-        source="calculator-heart-rate"
-        calculatorId="heart-rate"
-        showEnquiry={true}
-        primaryCta={{
-          label: "Explore Performance Coaching",
-          href: "/services/category/functional-fitness-life-stages",
-        }}
-        secondaryLinks={[
-          {
-            label: "Explore Your Fitness & Health Snapshot",
-            href: "/transformation",
-          },
-        ]}
-      />
+      <CalculatorNextStep calculatorId="heart-rate" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="heart"
-            value={shareResult.maxHR}
-            category={shareResult.goal}
-            subtitle={shareResult.maxHRLabel}
-          />
-        </div>
-      )}
     </div>
-  );
+  </MotionConfig>);
 }

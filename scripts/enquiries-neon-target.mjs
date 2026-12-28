@@ -1,12 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { neon } from "@neondatabase/serverless";
 
-const PROJECT_ID = "ancient-recipe-02752976";
-const SOURCE_BRANCH_ID = "br-dawn-forest-a141h1n9";
-const TEST_BRANCH_NAME = "nutrisculpt-03b3-schema-only";
 const NEON_API = "https://console.neon.tech/api/v2";
-const TABLES = ["enquiries", "enquiry_idempotency_keys", "enquiry_submission_fingerprints"];
-const PROTECTION_TABLES = TABLES.slice(1);
+const PROTECTION_TABLES = ["enquiry_idempotency_keys", "enquiry_submission_fingerprints"];
+const TABLES = ["enquiries", ...PROTECTION_TABLES, "enquiry_snapshot_attachments"];
 const verifiedClients = new WeakSet();
 
 export class TestTargetError extends Error {}
@@ -25,11 +22,8 @@ function readConfiguration() {
   const database = requireTestEnv("TEST_DATABASE_NAME");
   const apiKey = requireTestEnv("TEST_NEON_API_KEY");
 
-  if (projectId !== PROJECT_ID) {
-    throw new TestTargetError("TEST_NEON_PROJECT_ID must identify the approved NutriSculpt test project.");
-  }
-  if (!/^br-[a-z0-9-]+$/.test(branchId) || branchId === SOURCE_BRANCH_ID) {
-    throw new TestTargetError("TEST_NEON_BRANCH_ID must identify the new test branch, distinct from the schema source.");
+  if (!/^br-[a-z0-9-]+$/.test(branchId)) {
+    throw new TestTargetError("TEST_NEON_BRANCH_ID must be a valid Neon branch ID.");
   }
   const endpointId = /^(ep-[a-z0-9-]+)\.(?:[a-z0-9-]+\.)+neon\.tech$/.exec(host)?.[1];
   if (!endpointId || endpointId.endsWith("-pooler")) {
@@ -91,10 +85,8 @@ async function verifyNeonMetadata({ projectId, branchId, endpointId, host, datab
     readNeonMetadata(`${branchPath}/databases/${encodeURIComponent(database)}`, apiKey),
   ]);
   const branch = branchResponse?.branch;
-  if (branch?.id !== branchId || branch.project_id !== projectId || branch.name !== TEST_BRANCH_NAME ||
-      branch.default !== false || branch.protected || branch.parent_id ||
-      branch.init_source !== "schema-only" || branch.current_state !== "ready") {
-    throw new TestTargetError("Neon metadata did not confirm the approved, ready, non-default schema-only test branch.");
+  if (branch?.id !== branchId || branch.project_id !== projectId || branch.default !== false || branch.protected || branch.current_state !== "ready") {
+    throw new TestTargetError("Neon metadata did not confirm the approved, ready, non-default, non-protected test branch.");
   }
   const endpoint = endpointResponse?.endpoint;
   if (endpoint?.id !== endpointId || endpoint.host !== host || endpoint.project_id !== projectId ||
@@ -132,8 +124,11 @@ async function assertEmptyTables(sql, tables) {
   }
 }
 
-export async function connectTestTarget() {
+export async function connectTestTarget(expectedTarget) {
   const config = readConfiguration();
+  if (expectedTarget && Object.entries(expectedTarget).some(([key, value]) => config[key] !== value)) {
+    throw new TestTargetError("The test settings do not match the approved Stage 3B isolated target.");
+  }
   await verifyNeonMetadata(config);
   const { connectionString, branchId, host, database } = config;
   const sql = neon(connectionString, { fetchOptions: { redirect: "error" } });
@@ -269,6 +264,14 @@ function assertIndex(index, name, column) {
   }
 }
 
+async function assertBaseSchema(sql, columns) {
+  assertColumns("enquiries", columns, {
+    ...BASE_TYPES, deleted_at: "timestamp with time zone",
+  }, BASE_NULLABLE);
+  assertPrimaryKey(await getConstraints(sql, "enquiries"), "enquiries", "id");
+  assertIndex(await getIndex(sql, "enquiries", "enquiries_deleted_at_idx"), "enquiries_deleted_at_idx", "deleted_at");
+}
+
 async function applyMigrations(sql, files) {
   const statements = [];
   for (const file of files) {
@@ -300,11 +303,7 @@ export async function ensureBaseSchema(sql) {
     if (!columns.has("deleted_at") || !index) migrations.push("002_add_deleted_at.sql");
   }
   if (migrations.length > 0) await applyMigrations(sql, migrations);
-  assertColumns("enquiries", await getColumns(sql, "enquiries"), {
-    ...BASE_TYPES, deleted_at: "timestamp with time zone",
-  }, BASE_NULLABLE);
-  assertPrimaryKey(await getConstraints(sql, "enquiries"), "enquiries", "id");
-  assertIndex(await getIndex(sql, "enquiries", "enquiries_deleted_at_idx"), "enquiries_deleted_at_idx", "deleted_at");
+  await assertBaseSchema(sql, await getColumns(sql, "enquiries"));
 }
 
 export async function inspectProtectionSchema(sql) {
@@ -351,4 +350,127 @@ export async function applyProtectionSchema(sql) {
   if (await inspectProtectionSchema(sql) !== "ready") {
     throw new TestTargetError("Migration 003 did not create the expected test schema.");
   }
+}
+
+export async function inspectSnapshotSchema(sql) {
+  assertVerified(sql);
+  const table = "enquiry_snapshot_attachments";
+  const columns = await getColumns(sql, table);
+  assertColumns(table, columns, { enquiry_id: "text", attachment: "jsonb" }, new Set());
+  if (columns.size !== 2) throw new TestTargetError("Migration 004 has an unexpected column count.");
+  const constraints = await getConstraints(sql, table);
+  assertPrimaryKey(constraints, table, "enquiry_id");
+  if (!constraints.some((key) => key.type === "f" && key.validated && !key.deferrable && key.on_delete === "c" &&
+    key.reference_schema === "public" && key.reference_table === "enquiries" &&
+    isSingleColumn(key.columns, "enquiry_id") && isSingleColumn(key.reference_columns, "id"))) {
+    throw new TestTargetError("Migration 004 is missing the validated cascading enquiry foreign key.");
+  }
+  const [check] = await sql`
+    SELECT c.convalidated AS validated, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiry_snapshot_attachments')
+      AND c.conname = 'enquiry_snapshot_attachment_v1'
+      AND c.contype = 'c'
+  `;
+  // PostgreSQL adds parentheses/casts and renders the JSONB literal in its own
+  // format. Compare the complete predicate after removing display whitespace.
+  const compact = (expression) => expression.replace(/[\s()]/g, "");
+  const expected = compact(
+    `jsonb_typeof(attachment) = 'object'::text AND attachment @> '{"version":1,"acknowledged":true}'::jsonb AND octet_length(attachment::text) <= 1024`,
+  );
+  if (!check?.validated || compact(check.expression) !== expected) {
+    throw new TestTargetError("Migration 004 is missing the validated v1 attachment check constraint or its predicate differs.");
+  }
+}
+
+export async function inspectConsultationSchema(sql) {
+  assertVerified(sql);
+  const columns = await getColumns(sql, "enquiries");
+  const [constraint] = await sql`
+    SELECT c.convalidated AS validated, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiries')
+      AND c.conname = 'enquiries_consultation_time_requires_date' AND c.contype = 'c'
+  `;
+  const expected = { consultation_date: "date", consultation_time: "time(0) without time zone" };
+  if (!constraint && Object.keys(expected).every((name) => !columns.has(name))) return "absent";
+  assertColumns("enquiries", columns, expected, new Set(Object.keys(expected)));
+  if (Object.keys(expected).some((name) => columns.get(name).default_value !== null) || !constraint?.validated ||
+      constraint.expression.replace(/[\s()]/g, "").toLowerCase() !== "consultation_timeisnullorconsultation_dateisnotnull") {
+    throw new TestTargetError("Migration 005 does not match the expected nullable date, optional time and validated constraint.");
+  }
+  return "ready";
+}
+
+const STAGE_5_PHASES = {
+  "before-006": { timeZone: "absent", discovery: "absent" },
+  "before-007": { timeZone: "ready", discovery: "absent" },
+  "after-007": { timeZone: "ready", discovery: "ready" },
+};
+
+const TIME_ZONE_CHECK = {
+  migration: "006",
+  column: "client_time_zone",
+  name: "enquiries_client_time_zone_length",
+  predicate: "client_time_zone IS NULL OR (char_length(client_time_zone) >= 1 AND char_length(client_time_zone) <= 64)",
+};
+
+const DISCOVERY_CHECK = {
+  migration: "007",
+  column: "discovery_source",
+  name: "enquiries_discovery_source_allowed",
+  predicate: "discovery_source IS NULL OR discovery_source = ANY (ARRAY['instagram'::text, 'youtube'::text, 'web-search'::text, 'recommendation'::text, 'other-social'::text, 'other'::text])",
+};
+
+function compactPredicate(expression) {
+  // Ignore the catalog's display formatting while preserving quoted values exactly.
+  return expression?.replace(/'(?:[^']|'')*'|[\s()]+/g, (part) => part.startsWith("'") ? part : "");
+}
+
+async function inspectStage5Column(sql, columns, { migration, column, name, predicate }) {
+  const constraints = await sql`
+    SELECT c.conname AS name, c.contype AS type, c.convalidated AS validated,
+           c.connoinherit AS no_inherit, pg_catalog.pg_get_expr(c.conbin, c.conrelid) AS expression
+    FROM pg_catalog.pg_constraint c
+    WHERE c.conrelid = to_regclass('public.enquiries')
+      AND (c.conname = ${name} OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey) AND a.attname = ${column}
+      ))
+  `;
+  if (!columns.has(column) && constraints.length === 0) return "absent";
+  assertColumns("enquiries", columns, { [column]: "text" }, new Set([column]));
+  const [constraint] = constraints;
+  if (columns.get(column).default_value !== null || constraints.length !== 1 ||
+      constraint?.name !== name || constraint.type !== "c" || !constraint.validated || constraint.no_inherit ||
+      compactPredicate(constraint.expression) !== compactPredicate(predicate)) {
+    throw new TestTargetError(`Migration ${migration} differs from the expected nullable column and validated check constraint.`);
+  }
+  return "ready";
+}
+
+export async function assertStage5Schema(sql, phase) {
+  assertVerified(sql);
+  if (!Object.hasOwn(STAGE_5_PHASES, phase)) throw new TestTargetError("Choose a recognized Stage 5 schema phase.");
+  const expected = STAGE_5_PHASES[phase];
+  const columns = await getColumns(sql, "enquiries");
+  await assertBaseSchema(sql, columns);
+  if (await inspectProtectionSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 003.");
+  await inspectSnapshotSchema(sql);
+  if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 005.");
+  const timeZone = await inspectStage5Column(sql, columns, TIME_ZONE_CHECK);
+  const discovery = await inspectStage5Column(sql, columns, DISCOVERY_CHECK);
+  if (timeZone !== expected.timeZone || discovery !== expected.discovery) {
+    throw new TestTargetError(`Stage 5 phase ${phase} requires migration 006 ${expected.timeZone} and migration 007 ${expected.discovery}. Found 006 ${timeZone} and 007 ${discovery}.`);
+  }
+}
+
+export async function applyConsultationSchema(sql) {
+  await confirmEmptyTestTarget(sql);
+  if (await inspectProtectionSchema(sql) !== "ready") throw new TestTargetError("The isolated target must already have migration 003.");
+  await inspectSnapshotSchema(sql);
+  if (await inspectConsultationSchema(sql) !== "absent") throw new TestTargetError("Migration 005 is already installed on the isolated target.");
+  await applyMigrations(sql, ["005_add_consultation_appointments.sql"]);
+  if (await inspectConsultationSchema(sql) !== "ready") throw new TestTargetError("Migration 005 did not create the expected schema.");
+  await confirmEmptyTestTarget(sql);
 }

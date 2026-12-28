@@ -1,88 +1,86 @@
 "use client";
 
+import "../calculators.css";
+import ReadableSelect from "@/components/atoms/ReadableSelect";
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
+import { faChartPie } from "@fortawesome/free-solid-svg-icons";
+import { CalculatorResult, ResultAnnouncement, ResultMetric, ResultValue } from "@/components/atoms/CalculatorResult";
 import InputField from "@/components/atoms/InputField";
 import UnitToggle from "@/components/pages/bmi/UnitToggle";
+import { EnergyAge, EnergyMeasurements, NutritionLifeStage, useBodyMeasurements } from "@/components/atoms/AdultEnergyInputs";
 import ShareButton from "@/components/atoms/ShareButton";
-import ResultCard from "@/components/atoms/ResultCard";
 import ResultExplanation from "@/components/atoms/ResultExplanation";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
-import { useShareableImage } from "@/hooks/useShareableImage";
+import { macroImageResult } from "@/lib/calculator-image-model.mjs";
 import CalculatorNextStep from "@/components/atoms/CalculatorNextStep";
 import {
-  calculateBMR,
-  calculateTDEE,
+  calculateAdultEER,
+  generalNutritionEligible,
+  displayableEnergy,
   calculateMacros,
+  isValidMacroDistribution,
+  distributeMeals,
+  fitnessProteinGramsPerKg,
+  ADULT_PAL_CATEGORIES,
+  ADULT_PAL_DESCRIPTION_NOTE,
   MACRO_PRESETS,
-  ACTIVITY_LEVELS,
+  evaluateAdultAmdr,
+  evaluateFitnessProtein,
+  parseFiniteNumber,
 } from "@/lib/calculators";
 
 // Utility functions
+const macroMetrics = [
+  { key: "protein", label: "Protein", text: "text-red-700 dark:text-red-300", bar: "bg-red-600 dark:bg-red-400" },
+  { key: "carbs", label: "Carbohydrates", text: "text-blue-700 dark:text-blue-300", bar: "bg-blue-600 dark:bg-blue-400" },
+  { key: "fat", label: "Fat", text: "text-amber-800 dark:text-amber-300", bar: "bg-amber-600 dark:bg-amber-400" },
+];
+
 const round = (value, digits = 0) => {
   const p = Math.pow(10, digits);
   return Math.round(value * p) / p;
 };
 
-// Conversion utilities
-const conversions = {
-  kgToLb: (kg) => round(kg * 2.20462, 1),
-  lbToKg: (lb) => round(lb / 2.20462, 1),
-  cmToFtIn: (cm) => {
-    const totalInches = cm / 2.54;
-    const ft = Math.floor(totalInches / 12);
-    const inches = round(totalInches % 12, 1);
-    return { ft, in: inches };
-  },
-  ftInToCm: (ft, inches) => round((ft * 12 + inches) * 2.54, 1),
-};
-
 export default function MacroCalculator() {
   const [unitSystem, setUnitSystem] = useState("metric");
-  const [gender, setGender] = useState("male");
-  const [age, setAge] = useState(25);
-  const [activityLevel, setActivityLevel] = useState(1.375);
-  const [calories, setCalories] = useState(2000);
+  // No calculation-affecting defaults: every input starts blank/unselected.
+  const [gender, setGender] = useState("");
+  const [age, setAge] = useState(null);
+  const [palCategory, setPalCategory] = useState(null);
+  const [calories, setCalories] = useState(null);
   const [useCalculatedCalories, setUseCalculatedCalories] = useState(true);
   const [selectedPreset, setSelectedPreset] = useState("Balanced");
-  const [customMacros, setCustomMacros] = useState({ protein: 25, carbs: 45, fat: 30 });
+  const [customMacros, setCustomMacros] = useState({
+    protein: null,
+    carbs: null,
+    fat: null,
+  });
+  // Display-only preference for the illustrative meal distribution (not a
+  // nutritional recommendation). Changing this never alters daily totals.
+  const [mealCount, setMealCount] = useState(3);
 
-  // Store both metric and imperial values
-  const [weight, setWeight] = useState({ kg: 70, lb: 154.3 });
-  const [height, setHeight] = useState({ cm: 170, ft: 5, in: 7 });
+  // Interaction-aware validation: only show required-field warnings after the
+  // visitor has meaningfully interacted with (blurred) a field.
+  const [genderTouched, setGenderTouched] = useState(false);
+  const [palTouched, setPalTouched] = useState(false);
+  const [caloriesTouched, setCaloriesTouched] = useState(false);
 
-  // Share functionality
-  const { shareableCardRef, generateImage, generateShareData, validateResultForPrivacy } = useShareableImage('macros');
+  const [lifeStage, setLifeStage] = useState("");
+  const measurements = useBodyMeasurements();
+  const { weight, height } = measurements;
+  const eligible = generalNutritionEligible(age, useCalculatedCalories ? gender : null, lifeStage);
+  const calculatedEER = eligible && useCalculatedCalories
+    ? calculateAdultEER({ age, sex: gender, weightKg: weight.kg, heightCm: height.cm, palCategory })
+    : null;
+  function changeSource(calculated) {
+    setUseCalculatedCalories(calculated);
+    setLifeStage("");
+  }
 
-  // Weight handlers
-  const handleWeightChange = (value, unit) => {
-    if (unit === "kg") {
-      setWeight({ kg: value, lb: conversions.kgToLb(value) });
-    } else {
-      setWeight({ kg: conversions.lbToKg(value), lb: value });
-    }
-  };
-
-  // Height handlers
-  const handleHeightChange = (value, unit) => {
-    if (unit === "cm") {
-      const ftIn = conversions.cmToFtIn(value);
-      setHeight({ cm: value, ft: ftIn.ft, in: ftIn.in });
-    } else if (unit === "ft") {
-      const cm = conversions.ftInToCm(value, height.in);
-      setHeight({ cm, ft: value, in: height.in });
-    } else if (unit === "in") {
-      const cm = conversions.ftInToCm(height.ft, value);
-      setHeight({ cm, ft: height.ft, in: value });
-    }
-  };
-
-  // Calculate TDEE using verified helpers
-  const calculatedCalories = useMemo(() => {
-    const bmr = calculateBMR(weight.kg, height.cm, age, gender);
-    const tdee = calculateTDEE(bmr, activityLevel);
-    return round(tdee);
-  }, [weight.kg, height.cm, age, gender, activityLevel]);
+  // Whole-kcal display value for the calculated maintenance energy.
+  const calculatedCalories =
+    calculatedEER != null ? round(calculatedEER) : null;
 
   // Get current macro percentages
   const currentMacros = useMemo(() => {
@@ -92,78 +90,149 @@ export default function MacroCalculator() {
     return MACRO_PRESETS.find(preset => preset.name === selectedPreset) || MACRO_PRESETS[0];
   }, [selectedPreset, customMacros]);
 
-  // Calculate macro breakdown using verified helper
-  const macroBreakdown = useMemo(() => {
-    const totalCalories = useCalculatedCalories ? calculatedCalories : calories;
-    return calculateMacros(totalCalories, currentMacros);
-  }, [calculatedCalories, calories, useCalculatedCalories, currentMacros]);
+  const totalPercentage =
+    currentMacros.protein == null ||
+    currentMacros.carbs == null ||
+    currentMacros.fat == null
+      ? null
+      : currentMacros.protein + currentMacros.carbs + currentMacros.fat;
+
+  // A custom split is valid only when all three percentages are present, each
+  // finite and within 0–100, and the total is 100% (decimal-tolerant). Presets
+  // are always valid distributions.
+  const distributionValid = isValidMacroDistribution(currentMacros);
+
+  // Understandable message for an invalid custom distribution. No results,
+  // meal distribution or share card are produced while this is shown.
+  const customValidationMessage = (() => {
+    if (selectedPreset !== "Custom" || distributionValid) return null;
+    const { protein, carbs, fat } = customMacros;
+    if (protein == null || carbs == null || fat == null) {
+      return "Enter all three percentages to see your macro breakdown.";
+    }
+    if ([protein, carbs, fat].some((p) => !Number.isFinite(p) || p < 0 || p > 100)) {
+      return "Each percentage must be between 0 and 100.";
+    }
+    return `Total: ${totalPercentage}% — percentages must add up to 100%.`;
+  })();
+
+  const totalCalories = useCalculatedCalories ? calculatedEER : calories;
+  const macroBreakdown = useMemo(
+    () => eligible && distributionValid ? calculateMacros(totalCalories, currentMacros) : null,
+    [eligible, distributionValid, totalCalories, currentMacros]
+  );
+  const adultAmdr = macroBreakdown && evaluateAdultAmdr(currentMacros);
+
+  // Fitness protein context (grams per kg body weight). Classification uses the
+  // unrounded ratio so a raw value below 1.4 is not misclassified as "within"
+  // merely because it displays as 1.4 (and likewise at the 2.0 boundary).
+  // The numerator is the unrounded protein grams (raw calories × pct / 100 / 4),
+  // not the already-rounded gram display value. In manual calorie mode the
+  // protein g/kg context is hidden entirely so a previously entered (hidden)
+  // body weight is never silently used.
+  const proteinPerKgRaw = useMemo(() => {
+    if (!useCalculatedCalories) return null;
+    if (weight.kg == null || weight.kg <= 0) return null;
+    if (calculatedEER == null || macroBreakdown == null) return null;
+    return fitnessProteinGramsPerKg(
+      calculatedEER,
+      macroBreakdown.protein.percentage,
+      weight.kg
+    );
+  }, [macroBreakdown, weight.kg, useCalculatedCalories, calculatedEER]);
+
+  const proteinPerKgDisplay =
+    proteinPerKgRaw != null ? round(proteinPerKgRaw, 1) : null;
+
+  const fitnessProteinContext = useMemo(() => {
+    if (proteinPerKgRaw == null) return null;
+    return evaluateFitnessProtein(proteinPerKgRaw);
+  }, [proteinPerKgRaw]);
+
+  // Concise wording that stays accurate even when display rounding lands on a
+  // reference boundary (e.g. raw 1.35 displays as 1.4 but is still below).
+  const proteinContextText = (() => {
+    if (fitnessProteinContext == null) return null;
+    if (fitnessProteinContext === "below") {
+      return proteinPerKgDisplay === 1.4
+        ? "just below the commonly cited fitness reference range (1.4–2.0 g/kg)"
+        : "below the commonly cited fitness reference range";
+    }
+    if (fitnessProteinContext === "above") {
+      return proteinPerKgDisplay === 2.0
+        ? "just above the commonly cited fitness reference range (1.4–2.0 g/kg)"
+        : "above the commonly cited fitness reference range";
+    }
+    return "within the commonly cited fitness reference range";
+  })();
 
   const handleMacroChange = (macro, value) => {
     setCustomMacros(prev => ({
       ...prev,
-      [macro]: value
+      [macro]: parseFiniteNumber(value),
     }));
   };
 
-  const totalPercentage = currentMacros.protein + currentMacros.carbs + currentMacros.fat;
-
   // Prepare share data for macro results
-  const shareResult = useMemo(() => {
-    if (!macroBreakdown || totalPercentage !== 100) return null;
-    
-    return validateResultForPrivacy({
-      protein: macroBreakdown.protein.grams,
-      carbs: macroBreakdown.carbs.grams,
-      fat: macroBreakdown.fat.grams,
-      totalCalories: useCalculatedCalories ? calculatedCalories : calories,
-      preset: selectedPreset !== 'Custom' ? selectedPreset : 'Custom Split'
-    }, ['weight', 'height', 'age', 'gender', 'activityLevel']); // Exclude sensitive input data
-  }, [macroBreakdown, totalPercentage, useCalculatedCalories, calculatedCalories, calories, selectedPreset, validateResultForPrivacy]);
+  const imageResult = useMemo(
+    () => macroImageResult(macroBreakdown?.protein, macroBreakdown?.carbs, macroBreakdown?.fat),
+    [macroBreakdown],
+  );
 
-  const shareData = useMemo(() => {
-    if (!shareResult) return null;
-    return generateShareData(shareResult);
-  }, [shareResult, generateShareData]);
+  // Illustrative meal distribution. Whole-gram totals reconcile exactly with
+  // the displayed daily totals via the shared distributeMeals helper. Changing
+  // the meal count affects only this section, never daily totals.
+  const mealPlan = useMemo(() => {
+    if (!macroBreakdown) return null;
+    const protein = distributeMeals(macroBreakdown.protein.grams, mealCount);
+    const carbs = distributeMeals(macroBreakdown.carbs.grams, mealCount);
+    const fat = distributeMeals(macroBreakdown.fat.grams, mealCount);
+    const totalCalories = useCalculatedCalories ? calculatedCalories : calories;
+    const kcal =
+      totalCalories != null ? distributeMeals(totalCalories, mealCount) : null;
+    if (!protein || !carbs || !fat) return null;
+    return { protein, carbs, fat, kcal };
+  }, [macroBreakdown, mealCount, useCalculatedCalories, calculatedCalories, calories]);
 
-  const handleGenerateImage = async () => {
-    if (!shareResult) throw new Error('No results to share');
-    return await generateImage();
-  };
+  const mealLabels =
+    mealCount === 3
+      ? ["Breakfast", "Lunch", "Dinner"]
+      : Array.from({ length: mealCount }, (_, i) => `Meal ${i + 1}`);
 
-  return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+  return (<MotionConfig reducedMotion="user">
+    <div className="ns-calculator calc-macros">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6 }}
-        className="mb-8 text-center"
+        className="calc-intro"
       >
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-          Macro Calculator
-        </h2>
+        <h1>
+          Macro <span>Calculator</span>
+        </h1>
         <p className="mt-3 text-gray-600 dark:text-gray-300">
           Calculate your daily macronutrient distribution
         </p>
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          Example values shown — enter your own data for personalized results
+        <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+          Enter your own data for personalized results
         </p>
       </motion.div>
 
       {/* Calorie Source Selection */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.1 }}
-        className="mb-6 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="mb-6 calc-panel"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">Calorie Target</h3>
-        <div className="flex justify-center gap-4">
+        <h2 className="mb-4 text-lg font-semibold text-center">Calorie Source</h2>
+        <div className="flex flex-wrap justify-center gap-4">
           <label className="flex items-center">
             <input
               type="radio"
               name="calorieSource"
               checked={useCalculatedCalories}
-              onChange={() => setUseCalculatedCalories(true)}
+              onChange={() => changeSource(true)}
               className="mr-2 h-4 w-4 text-blue-600"
             />
             <span className="text-sm font-medium">Calculate from body stats</span>
@@ -173,7 +242,7 @@ export default function MacroCalculator() {
               type="radio"
               name="calorieSource"
               checked={!useCalculatedCalories}
-              onChange={() => setUseCalculatedCalories(false)}
+              onChange={() => changeSource(false)}
               className="mr-2 h-4 w-4 text-blue-600"
             />
             <span className="text-sm font-medium">Enter manually</span>
@@ -183,158 +252,142 @@ export default function MacroCalculator() {
 
       {/* Input Form */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.2 }}
-        className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
+        className="calc-panel"
       >
         {useCalculatedCalories ? (
-          <>
+          <div className="w-full">
             {/* Unit System Selector */}
             <div className="mb-6 flex justify-center">
               <UnitToggle unitSystem={unitSystem} onUnitChange={setUnitSystem} />
             </div>
 
-            <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2">
-              {/* Basic Information */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Basic Information</h3>
-                
-                {/* Gender Selection */}
+            <h2 className="mb-4 text-lg font-semibold">Basic Information</h2>
+
+            <div className="grid w-full grid-cols-1 gap-6 md:grid-cols-2">
+              {/* Left column: sex and age */}
+              <div className="min-w-0 space-y-4">
+
+                {/* Sex Selection */}
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Gender
-                  </label>
-                  <div className="flex gap-4">
-                    {["male", "female"].map((g) => (
-                      <label key={g} className="flex items-center">
-                        <input
-                          type="radio"
-                          name="gender"
-                          value={g}
-                          checked={gender === g}
-                          onChange={(e) => setGender(e.target.value)}
-                          className="mr-2 h-4 w-4 text-blue-600"
-                        />
-                        <span className="capitalize text-sm font-medium">
-                          {g}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
+                  <p id="equation-label" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Sex Used by Equation
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  The equations use sex-specific coefficients. This choice
+                  also determines whether a life-stage question applies.
+                  </p>
+                  <div role="radiogroup" aria-labelledby="equation-label" aria-invalid={genderTouched && !gender ? true : undefined} className="flex gap-4">
+                  {["male", "female"].map((g) => (
+                    <label key={g} className="flex items-center">
+                      <input
+                        type="radio"
+                        name="gender"
+                        aria-describedby={genderTouched && !gender ? "gender-error" : undefined}
+                        value={g}
+                        checked={gender === g}
+                        onChange={(e) => { setGender(e.target.value); setLifeStage(""); }}
+                        onBlur={() => setGenderTouched(true)}
+                        className="mr-2 h-4 w-4 text-blue-600"
+                      />
+                      <span className="capitalize text-sm font-medium">
+                        {g}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {genderTouched && !gender && (
+                    <p id="gender-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
+                      Please select your gender.
+                    </p>
+                  )}
                 </div>
 
-                {/* Age */}
-                <InputField
-                  label="Age"
-                  value={age}
-                  onChange={setAge}
-                  type="number"
-                  placeholder="25"
-                  min="1"
-                  max="120"
-                />
-
-                {/* Weight */}
-                <InputField
-                  label={`Weight (${unitSystem === "metric" ? "kg" : "lbs"})`}
-                  value={unitSystem === "metric" ? weight.kg : weight.lb}
-                  onChange={(value) =>
-                    handleWeightChange(
-                      value,
-                      unitSystem === "metric" ? "kg" : "lb"
-                    )
-                  }
-                  type="number"
-                  placeholder={unitSystem === "metric" ? "70" : "154"}
-                  min="1"
-                />
-
-                {/* Height */}
-                {unitSystem === "metric" ? (
-                  <InputField
-                    label="Height (cm)"
-                    value={height.cm}
-                    onChange={(value) => handleHeightChange(value, "cm")}
-                    type="number"
-                    placeholder="170"
-                    min="1"
-                  />
-                ) : (
-                  <div className="flex gap-2">
-                    <div className="flex-1">
-                      <InputField
-                        label="Height (ft)"
-                        value={height.ft}
-                        onChange={(value) => handleHeightChange(value, "ft")}
-                        type="number"
-                        placeholder="5"
-                        min="1"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <InputField
-                        label="Height (in)"
-                        value={height.in}
-                        onChange={(value) => handleHeightChange(value, "in")}
-                        type="number"
-                        placeholder="7"
-                        min="0"
-                        max="11"
-                      />
-                    </div>
-                  </div>
-                )}
+                <EnergyAge age={age} onChange={setAge} />
+                {gender === "female" && <NutritionLifeStage value={lifeStage} onChange={setLifeStage} />}
               </div>
+              <EnergyMeasurements measurements={measurements} unitSystem={unitSystem} />
+            </div>
 
-              {/* Activity Level */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold">Activity Level</h3>
+            {/* Physical Activity Level (PAL) — full width */}
+            <div className="mt-6 w-full">
+                <h2 className="text-lg font-semibold">Physical Activity Level</h2>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Activity Level
+                  <label htmlFor="macros-activity" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Physical Activity Level
                   </label>
-                  <select
-                    value={activityLevel}
-                    onChange={(e) => setActivityLevel(parseFloat(e.target.value))}
+                  <ReadableSelect
+                    id="macros-activity"
+                    aria-invalid={palTouched && palCategory == null}
+                    aria-describedby={palTouched && palCategory == null ? "macros-activity-help macros-activity-error" : "macros-activity-help"}
+                    value={palCategory == null ? "" : palCategory}
+                    onChange={(e) => setPalCategory(e.target.value || null)}
+                    onBlur={() => setPalTouched(true)}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
                   >
-                    {ACTIVITY_LEVELS.map((level) => (
-                      <option key={level.value} value={level.value}>
-                        {level.label} - {level.description}
+                    <option value="">Select activity category</option>
+                    {ADULT_PAL_CATEGORIES.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.label} — {cat.description}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div className="rounded-lg bg-blue-50 p-4 text-center dark:bg-blue-950/40">
-                  <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
-                    Calculated Daily Calories: {calculatedCalories}
+                  </ReadableSelect>
+                  {palTouched && palCategory == null && (
+                    <p id="macros-activity-error" className="mt-1 text-xs text-red-700 dark:text-red-300" role="alert">
+                      Please select your physical activity category.
+                    </p>
+                  )}
+                  <p id="macros-activity-help" className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    {ADULT_PAL_DESCRIPTION_NOTE}
                   </p>
                 </div>
-              </div>
             </div>
-          </>
+
+            {/* Calculated result — full width */}
+            <div className="mt-6 w-full rounded-lg bg-blue-50 p-4 text-center dark:bg-blue-950/40">
+              <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
+                Calculated Daily Calories:{" "}
+                {calculatedCalories != null ? calculatedCalories : "—"}
+              </p>
+              <p className="mt-1 text-sm">
+                {calculatedEER != null ? "2023 DRI maintenance estimate in kcal/day."
+                  : eligible && palCategory && height.cm != null && weight.kg != null
+                    ? "Check the measurements and units. This combination cannot provide a reliable estimate." : ""}
+              </p>
+            </div>
+          </div>
         ) : (
-          <div className="max-w-md mx-auto">
+          <div className="mx-auto max-w-md space-y-4">
+            <EnergyAge age={age} onChange={setAge} />
+            <NutritionLifeStage value={lifeStage} onChange={setLifeStage} />
             <InputField
               label="Daily Calorie Target"
-              value={calories}
-              onChange={setCalories}
+              validationMessage={calories != null && !displayableEnergy(calories) ? "Check the amount. It must round to at least 1 kcal." : ""}
+              error={caloriesTouched && calories == null ? "Please enter a daily calorie target." : undefined}
+              value={calories == null ? "" : calories}
+              onChange={(value) => setCalories(parseFiniteNumber(value))}
+              onBlur={() => setCaloriesTouched(true)}
               type="number"
               placeholder="2000"
               min="1"
             />
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Use an amount you already have in kcal/day. This example cannot assess whether that amount meets your needs.
+            </p>
           </div>
         )}
 
         {/* Macro Preset Selection */}
         <div className="mt-8">
-          <h3 className="mb-4 text-lg font-semibold text-center">Macro Distribution</h3>
+          <h2 className="mb-4 text-lg font-semibold text-center">Macro Distribution</h2>
           <div className="mb-6">
-            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label htmlFor="macros-preset" className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
               Choose Preset
             </label>
-            <select
+            <ReadableSelect
+              id="macros-preset"
               value={selectedPreset}
               onChange={(e) => setSelectedPreset(e.target.value)}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
@@ -344,46 +397,86 @@ export default function MacroCalculator() {
                   {preset.name} ({preset.protein}% / {preset.carbs}% / {preset.fat}%)
                 </option>
               ))}
-            </select>
+              <option value="Custom">Custom (user-defined)</option>
+            </ReadableSelect>
           </div>
+
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+            Presets illustrate the arithmetic of different splits. An adult reference range cannot establish personal suitability.
+          </p>
+          {/* Adult AMDR status */}
+          {adultAmdr && (
+            <div className="mt-4 rounded-lg p-3 text-center">
+              {adultAmdr.withinRange ? (
+                <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
+                  <p className="text-sm text-emerald-800 dark:text-emerald-300 font-medium">
+                    Within adult AMDR reference ranges (19+)
+                  </p>
+                  <p className="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
+                    Protein {adultAmdr.protein.within ? "✓" : "✗"}&nbsp;|
+                    Carbs {adultAmdr.carbs.within ? "✓" : "✗"}&nbsp;|
+                    Fat {adultAmdr.fat.within ? "✓" : "✗"}
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                  <p className="text-sm text-amber-800 dark:text-amber-300 font-medium">
+                    Outside one or more adult AMDR reference ranges (19+)
+                  </p>
+                  <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                    Outside:{' '}
+                    {adultAmdr.outOfRangeMacros.join(", ")}{" "}
+                    Reference: Protein 10–35% | Carbs 45–65% | Fat 20–35%.
+                    This split falls outside those proportions. Discuss individual needs with a qualified dietitian.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Custom Macro Inputs */}
           {selectedPreset === "Custom" && (
             <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-3">
               <InputField
                 label="Protein %"
-                value={customMacros.protein}
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
+                value={customMacros.protein == null ? "" : customMacros.protein}
                 onChange={(value) => handleMacroChange("protein", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="25"
               />
               <InputField
                 label="Carbohydrates %"
-                value={customMacros.carbs}
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
+                value={customMacros.carbs == null ? "" : customMacros.carbs}
                 onChange={(value) => handleMacroChange("carbs", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="45"
               />
               <InputField
                 label="Fat %"
-                value={customMacros.fat}
+                aria-invalid={customValidationMessage ? true : undefined}
+                aria-describedby={customValidationMessage ? "distribution-error" : undefined}
+                value={customMacros.fat == null ? "" : customMacros.fat}
                 onChange={(value) => handleMacroChange("fat", value)}
                 type="number"
-                min="1"
+                min="0"
                 max="100"
                 placeholder="30"
               />
             </div>
           )}
 
-          {selectedPreset === "Custom" && totalPercentage !== 100 && (
+          {customValidationMessage && (
             <div className="mt-4 rounded-lg bg-amber-100 p-3 text-center dark:bg-amber-900/30">
-              <p className="text-sm text-amber-800 dark:text-amber-200">
-                Total: {totalPercentage}% (should equal 100%)
+              <p id="distribution-error" className="text-sm text-amber-900 dark:text-amber-200">
+                {customValidationMessage}
               </p>
             </div>
           )}
@@ -400,91 +493,46 @@ export default function MacroCalculator() {
         </div>
       </motion.div>
 
-      {/* Results Section */}
-      <div className="mt-8 grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        {/* Protein */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-        >
-          <div className="text-center">
-            <h3 className="mb-4 text-lg font-semibold">Protein</h3>
-            <div className="mb-4">
-              <p className="text-4xl font-extrabold tracking-tight text-red-600 dark:text-red-400">
-                {macroBreakdown.protein.grams}g
-              </p>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                {macroBreakdown.protein.calories} calories ({macroBreakdown.protein.percentage}%)
-              </p>
+      <CalculatorResult title="Daily Macronutrient Distribution" icon={faChartPie} className="mt-8">
+        <ResultAnnouncement key={String(!!macroBreakdown)}
+          message={macroBreakdown ? `Illustrative distribution. ${macroBreakdown.protein.grams} grams protein, ${macroBreakdown.carbs.grams} grams carbohydrates and ${macroBreakdown.fat.grams} grams fat per day.` : ""}
+        />
+        {macroBreakdown ? (
+          <>
+            <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+              <strong>{useCalculatedCalories ? calculatedCalories : calories} kcal/day</strong> used for this illustrative distribution.
+            </p>
+            <div className="grid gap-3 md:flex md:flex-wrap md:[&>div]:min-w-min md:[&>div]:max-w-full md:[&>div]:flex-[1_1_30%]">
+              {macroMetrics.map(({ key, label, text, bar }) => {
+                const { grams, calories: energy, percentage } = macroBreakdown[key];
+                return (
+                  <ResultMetric key={key} title={label}>
+                    <ResultValue value={grams} unit="g" className={text} />
+                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                      {energy} kcal/day · {percentage}% of daily energy
+                    </p>
+                    <div aria-hidden="true" className="mt-3 h-2 rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div className={`h-full rounded-full ${bar}`} style={{ width: `${percentage}%` }} />
+                    </div>
+                    {key === "protein" && proteinPerKgDisplay != null && (
+                      <p className="mt-3 text-xs text-slate-600 dark:text-slate-300">
+                        ≈ {proteinPerKgDisplay} g per kg body weight · {proteinContextText} for exercising adults.
+                      </p>
+                    )}
+                  </ResultMetric>
+                );
+              })}
             </div>
-            <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-              <div 
-                className="bg-red-600 h-2 rounded-full dark:bg-red-400" 
-                style={{ width: `${macroBreakdown.protein.percentage}%` }}
-              ></div>
-            </div>
-            {weight.kg && (
-              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400 text-center">
-                ≈ {round(macroBreakdown.protein.grams / weight.kg, 1)} g per kg body weight
-              </p>
-            )}
-          </div>
-        </motion.div>
-
-        {/* Carbohydrates */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.5 }}
-          className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-        >
-          <div className="text-center">
-            <h3 className="mb-4 text-lg font-semibold">Carbohydrates</h3>
-            <div className="mb-4">
-              <p className="text-4xl font-extrabold tracking-tight text-blue-600 dark:text-blue-400">
-                {macroBreakdown.carbs.grams}g
-              </p>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                {macroBreakdown.carbs.calories} calories ({macroBreakdown.carbs.percentage}%)
-              </p>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-              <div 
-                className="bg-blue-600 h-2 rounded-full dark:bg-blue-400" 
-                style={{ width: `${macroBreakdown.carbs.percentage}%` }}
-              ></div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Fat */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.6 }}
-          className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-        >
-          <div className="text-center">
-            <h3 className="mb-4 text-lg font-semibold">Fat</h3>
-            <div className="mb-4">
-              <p className="text-4xl font-extrabold tracking-tight text-yellow-600 dark:text-yellow-400">
-                {macroBreakdown.fat.grams}g
-              </p>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-                {macroBreakdown.fat.calories} calories ({macroBreakdown.fat.percentage}%)
-              </p>
-            </div>
-            <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
-              <div 
-                className="bg-yellow-600 h-2 rounded-full dark:bg-yellow-400" 
-                style={{ width: `${macroBreakdown.fat.percentage}%` }}
-              ></div>
-            </div>
-          </div>
-        </motion.div>
-      </div>
+          </>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {eligible && distributionValid && totalCalories != null
+              ? "Check the calorie amount and proportions. This example cannot be displayed reliably in whole grams."
+              : "Complete your applicable details and a 100% split to see your macro breakdown."}
+          </p>
+        )}
+        <ShareButton kind="macros" result={imageResult} scope={`${unitSystem}:${useCalculatedCalories}`} className="mt-4" />
+      </CalculatorResult>
 
       {/* Educational explanation */}
       <div className="mt-6">
@@ -495,9 +543,9 @@ export default function MacroCalculator() {
               <span className="font-semibold">protein</span>,{" "}
               <span className="font-semibold">carbohydrates</span>, and{" "}
               <span className="font-semibold">fats</span> — are the three main
-              nutrients your body needs in large amounts. Your daily targets
-              show how many grams of each you should eat based on your total
-              calorie goal and chosen distribution.
+              nutrients your body needs in large amounts. This example shows
+              how the chosen calorie amount divides into grams of each nutrient.
+              It cannot determine your individual dietary requirements.
             </>
           }
           whyItMatters={
@@ -513,132 +561,128 @@ export default function MacroCalculator() {
             <>
               There is no single best macro split for everyone. The right
               distribution depends on your activity level, training goals,
-              lifestyle, and health.               These are general examples —
-              adjust based on your progress, energy levels, and personal
-              preferences. Whole food sources matter more than exact gram
-              counts.
+              lifestyle and health. Whole food sources matter more than exact gram counts.
             </>
           }
         />
       </div>
 
-      {/* Enhanced Interactive Result Card Preview */}
-      {shareResult && (
-        <div className="mt-8">
-          <div className="text-center mb-6">
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Your Shareable Result
-            </h3>
-            <p className="text-gray-600 dark:text-gray-300">
-              Interactive fitness-inspired result card with animations
-            </p>
-          </div>
-          <div className="flex justify-center px-2 sm:px-4">
-            <div className="w-full max-w-xs sm:max-w-sm transform hover:scale-105 transition-transform duration-300">
-              <ResultCard
-                type="macro"
-                value={`${shareResult.protein}g • ${shareResult.carbs}g • ${shareResult.fat}g`}
-                category={shareResult.preset}
-                subtitle={`Protein • Carbs • Fat | ${shareResult.totalCalories} calories/day`}
-                aspectRatio="square"
-              />
-            </div>
-          </div>
-          <div className="text-center mt-6">
-            <ShareButton
-              onGenerateImage={handleGenerateImage}
-              shareData={shareData}
-              variant="primary"
-              className="mx-auto"
-            />
-          </div>
-        </div>
-      )}
-
       {/* Meal Distribution */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.7 }}
-        className="mt-8 rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-100 dark:bg-gray-800 dark:ring-gray-700"
-      >
-        <h3 className="mb-6 text-center text-lg font-semibold">
-          Daily Meal Distribution (Example: 3 Meals)
-        </h3>
-        <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          {["Breakfast", "Lunch", "Dinner"].map((meal) => (
-            <div key={meal} className="rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
-              <h4 className="mb-3 text-center font-semibold">{meal}</h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span>Protein:</span>
-                  <span className="font-medium text-red-600 dark:text-red-400">
-                    {round(macroBreakdown.protein.grams / 3)}g
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Carbs:</span>
-                  <span className="font-medium text-blue-600 dark:text-blue-400">
-                    {round(macroBreakdown.carbs.grams / 3)}g
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Fat:</span>
-                  <span className="font-medium text-yellow-600 dark:text-yellow-400">
-                    {round(macroBreakdown.fat.grams / 3)}g
-                  </span>
-                </div>
-                <div className="mt-2 pt-2 border-t border-gray-300 dark:border-gray-600">
-                  <div className="flex justify-between font-semibold">
-                    <span>Calories:</span>
-                    <span>{round((useCalculatedCalories ? calculatedCalories : calories) / 3)}</span>
+      {macroBreakdown && mealPlan && (
+        <motion.div
+          initial={{ y: 20 }}
+          animate={{ y: 0 }}
+          transition={{ duration: 0.6, delay: 0.7 }}
+          className="mt-8 calc-panel"
+        >
+          <h2 className="mb-2 text-center text-lg font-semibold">
+            Daily Meal Distribution (Example)
+          </h2>
+          <p className="mb-4 text-center text-xs text-gray-500 dark:text-gray-400">
+            An example of dividing your daily macros across meals — not a recommendation.
+          </p>
+
+          <div className="mb-6 flex justify-center">
+            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <span>Meals per day</span>
+              <select
+                value={mealCount}
+                onChange={(e) => setMealCount(parseInt(e.target.value, 10))}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+                {[2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+            {mealLabels.map((meal, i) => (
+              <div key={meal} className="rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
+                <h3 className="mb-3 text-center font-semibold">{meal}</h3>
+                <div className="space-y-2 text-sm">
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <span>Protein:</span>
+                    <span className="font-medium text-red-700 dark:text-red-300">
+                      {mealPlan.protein[i]}g
+                    </span>
                   </div>
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <span>Carbs:</span>
+                    <span className="font-medium text-blue-700 dark:text-blue-300">
+                      {mealPlan.carbs[i]}g
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <span>Fat:</span>
+                    <span className="font-medium text-yellow-800 dark:text-yellow-300">
+                      {mealPlan.fat[i]}g
+                    </span>
+                  </div>
+                  {mealPlan.kcal && (
+                    <div className="mt-2 pt-2 border-t border-gray-300 dark:border-gray-600">
+                      <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
+                        <span>Calories:</span>
+                        <span>≈ {mealPlan.kcal[i]}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </motion.div>
+            ))}
+          </div>
+
+          <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
+            This is an example of dividing your daily macro distribution across
+            meals. Meal frequency and distribution can be adjusted to suit
+            individual preferences, training and daily routines. Calorie figures
+            are approximate.
+          </p>
+        </motion.div>
+      )}
 
       {/* Tips Section */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={{ duration: 0.6, delay: 0.8 }}
         className="mt-8 rounded-xl bg-gradient-to-r from-emerald-50 to-blue-50 p-6 dark:from-emerald-900/20 dark:to-blue-900/20"
       >
-        <h3 className="mb-4 text-lg font-semibold text-center">
+        <h2 className="mb-4 text-lg font-semibold text-center">
           🥗 Macro Guidelines
-        </h3>
+        </h2>
         <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-2">
-            <h4 className="font-medium text-red-600 dark:text-red-400">
-              Protein Sources:
-            </h4>
+            <h3 className="font-medium text-red-700 dark:text-red-300">
+              Protein-containing foods:
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Lean meats, fish, eggs</li>
-              <li>• Greek yogurt, cottage cheese</li>
-              <li>• Legumes, quinoa</li>
+              <li>• Eggs, fish and lean meats</li>
+              <li>• Yogurt, cottage cheese and paneer</li>
+              <li>• Tofu, soy products and beans/lentils</li>
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-blue-600 dark:text-blue-400">
-              Carbohydrate Sources:
-            </h4>
+            <h3 className="font-medium text-blue-700 dark:text-blue-300">
+              Carbohydrate-containing foods:
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Whole grains, oats</li>
-              <li>• Fruits, vegetables</li>
-              <li>• Sweet potatoes, rice</li>
+              <li>• Oats, whole grains, rice and quinoa</li>
+              <li>• Fruits and vegetables</li>
+              <li>• Potatoes and sweet potatoes</li>
             </ul>
           </div>
           <div className="space-y-2">
-            <h4 className="font-medium text-yellow-600 dark:text-yellow-400">
-              Healthy Fat Sources:
-            </h4>
+            <h3 className="font-medium text-yellow-800 dark:text-yellow-300">
+              Unsaturated-fat sources:
+            </h3>
             <ul className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
-              <li>• Avocados, nuts, seeds</li>
-              <li>• Olive oil, fatty fish</li>
-              <li>• Coconut, nut butters</li>
+              <li>• Nuts and seeds</li>
+              <li>• Olive oil and other unsaturated vegetable oils</li>
+              <li>• Avocados and oily fish</li>
             </ul>
           </div>
         </div>
@@ -679,42 +723,8 @@ export default function MacroCalculator() {
       </div>
 
       {/* Calculator Next Step */}
-      <CalculatorNextStep
-        heading="What's Next"
-        description={
-          <>
-            Macronutrient distributions are examples; exercise habits,
-            individual goals and preferences are also relevant. Explore your
-            broader fitness picture or learn to train independently.
-          </>
-        }
-        source="calculator-macros"
-        calculatorId="macros"
-        showEnquiry={true}
-        primaryCta={{
-          label: "Explore Your Fitness & Health Snapshot",
-          href: "/transformation",
-        }}
-        secondaryLinks={[
-          {
-            label: "Fitness Education & Independent Training",
-            href: "/services/category/fitness-education-independence",
-          },
-        ]}
-      />
+      <CalculatorNextStep calculatorId="macros" />
 
-      {/* Hidden Shareable Card for Image Generation */}
-      {shareResult && (
-        <div className="fixed -top-[9999px] -left-[9999px] pointer-events-none">
-          <ResultCard
-            ref={shareableCardRef}
-            type="macro"
-            value={`${shareResult.protein}g • ${shareResult.carbs}g • ${shareResult.fat}g`}
-            category={shareResult.preset}
-            subtitle={`Protein • Carbs • Fat | ${shareResult.totalCalories} calories/day`}
-          />
-        </div>
-      )}
     </div>
-  );
+  </MotionConfig>);
 }

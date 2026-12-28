@@ -1,72 +1,38 @@
-import React from "react";
+import { BMI_CATEGORIES } from "@/lib/calculators";
+import { bmiCategoryStyles } from "./BMICategories";
+import { BMI_GAUGE_MAX, bmiGaugeAngle } from "@/lib/bmi-display.mjs";
 
-const Gauge = ({ value }) => {
-  // Clamp the BMI value to stay within the 10-50 range
-  const clampedValue = Math.max(10, Math.min(50, value));
+const center = { x: 108, y: 94 };
+const radius = 68;
 
-  // Calculate the angle. The range is 180 degrees.
-  // BMI 0 points left, BMI 25 points up (center), BMI 50 points right.
-  const angle = -90 + (clampedValue / 50) * 180;
+function point(value, distance = radius) {
+  const angle = bmiGaugeAngle(value);
+  return [center.x + distance * Math.cos(angle), center.y - distance * Math.sin(angle)];
+}
+
+export default function Gauge({ value, accessibleBmi }) {
+  if (!Number.isFinite(value) || value <= 0) return null;
+
+  const marker = point(value, radius - 12);
+  const ticks = [...BMI_CATEGORIES.map(({ min }) => min), BMI_GAUGE_MAX];
+
   return (
-    <div className="relative mx-auto h-32 w-64 sm:h-40 sm:w-80">
-      <svg viewBox="0 0 200 120" className="h-full w-full">
-        <defs>
-          <linearGradient id="bmiGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#f59e0b" />
-            <stop offset="37%" stopColor="#10b981" />
-            <stop offset="50%" stopColor="#10b981" />
-            <stop offset="60%" stopColor="#fb923c" />
-            <stop offset="100%" stopColor="#e11d48" />
-          </linearGradient>
-        </defs>
-        {/* Main arc */}
-        <path
-          d="M20 100 A80 80 0 0 1 180 100"
-          stroke="url(#bmiGradient)"
-          strokeWidth="12"
-          fill="none"
-          strokeLinecap="round"
-        />
-        {/* BMI markers */}
-        <g className="fill-gray-600 text-xs">
-          <text x="25" y="115" textAnchor="middle">
-            0
-          </text>
-          <text x="45" y="65" textAnchor="middle">
-            10
-          </text>
-          <text x="70" y="45" textAnchor="middle">
-            18.5
-          </text>
-          <text x="100" y="36" textAnchor="middle">
-            25
-          </text>
-          <text x="120" y="40" textAnchor="middle">
-            30
-          </text>
-          <text x="155" y="65" textAnchor="middle">
-            40
-          </text>
-          <text x="175" y="115" textAnchor="middle">
-            50
-          </text>
-        </g>
-        {/* Needle */}
-        <line
-          x1="100"
-          y1="100"
-          x2="100"
-          y2="20"
-          stroke="#111827"
-          strokeWidth="3"
-          strokeLinecap="round"
-          transform={`rotate(${angle.toFixed(2)}, 100, 100)`}
-        />
-        {/* Center dot */}
-        <circle cx="100" cy="100" r="4" fill="#111827" />
+    <figure className="mx-auto w-full max-w-[22rem]">
+      <svg viewBox="0 0 216 116" className="block w-full" role="img" aria-label={`Adult BMI scale, 0 to ${BMI_GAUGE_MAX}. Current BMI ${accessibleBmi} kilograms per square metre.`}>
+        {BMI_CATEGORIES.map(({ min, max, category }) => (
+          <path key={category} d={`M ${point(min).join(" ")} A ${radius} ${radius} 0 0 1 ${point(Math.min(max, BMI_GAUGE_MAX)).join(" ")}`}
+            className={bmiCategoryStyles[category].band} strokeWidth="10" fill="none" />
+        ))}
+        {ticks.map((tick) => {
+          const [x, y] = point(tick, radius + 14);
+          return <text key={tick} x={x} y={tick === 0 || tick === BMI_GAUGE_MAX ? 109 : y + 3}
+            textAnchor="middle" className="fill-slate-600 text-[9px] dark:fill-slate-300">{tick}</text>;
+        })}
+        <line data-bmi-marker x1={center.x} y1={center.y} x2={marker[0]} y2={marker[1]}
+          strokeWidth="3" strokeLinecap="round" className="stroke-slate-800 dark:stroke-slate-100" />
+        <circle cx={center.x} cy={center.y} r="4" className="fill-slate-800 dark:fill-slate-100" />
       </svg>
-    </div>
+      {value > BMI_GAUGE_MAX && <figcaption className="text-center text-xs text-slate-600 dark:text-slate-300">Result exceeds the gauge scale.</figcaption>}
+    </figure>
   );
-};
-
-export default Gauge;
+}

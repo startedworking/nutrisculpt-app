@@ -1,9 +1,10 @@
 "use client";
 
 import React, { forwardRef, useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import CircularProgress from "./CircularProgress";
+import { BMI_CATEGORIES, classifyBMI } from "@/lib/calculators";
 
 const CALCULATOR_CONFIGS = {
   bmi: {
@@ -15,21 +16,21 @@ const CALCULATOR_CONFIGS = {
   },
   calorie: {
     icon: "🔥",
-    label: "CALORIES",
+    label: "CALORIE ESTIMATE",
     color: "#FF6B35",
     unit: "kcal/day",
     ringLabel: "Estimate",
   },
-  tdee: {
+  eer: {
     icon: "🔥",
-    label: "TDEE",
+    label: "EER",
     color: "#FF6B35",
     unit: "kcal/day",
     ringLabel: "Estimate",
   },
-  bmr: {
+  rmr: {
     icon: "🔥",
-    label: "BMR",
+    label: "RMR",
     color: "#FF6B35",
     unit: "kcal/day",
     ringLabel: "Estimate",
@@ -43,21 +44,21 @@ const CALCULATOR_CONFIGS = {
   },
   water: {
     icon: "💧",
-    label: "WATER",
+    label: "TOTAL WATER REFERENCE",
     color: "#00D9FF",
     unit: "L/day",
-    ringLabel: "Estimate",
+    ringLabel: "Reference",
   },
   heart: {
     icon: "❤️",
-    label: "HEART RATE",
+    label: "HRMAX ESTIMATE",
     color: "#EF4444",
     unit: "bpm",
     ringLabel: "Estimate",
   },
   idealWeight: {
     icon: "🎯",
-    label: "IDEAL WEIGHT",
+    label: "REFERENCE WEIGHT",
     color: "#8B5CF6",
     unit: "kg",
     ringLabel: "Reference",
@@ -71,24 +72,23 @@ const CALCULATOR_CONFIGS = {
   },
 };
 
-const getColorByType = (type, value) => {
-  const val = parseFloat(value);
-  const colorMaps = {
-    bmi:
-      val < 18.5
-        ? "#3B82F6"
-        : val < 25
-        ? "#00F5A0"
-        : val < 30
-        ? "#F59E0B"
-        : "#EF4444",
-    calorie: val < 1500 ? "#3B82F6" : val < 2500 ? "#00F5A0" : "#F59E0B",
-    tdee: val < 1500 ? "#3B82F6" : val < 2500 ? "#00F5A0" : "#F59E0B",
-    bmr: val < 1200 ? "#3B82F6" : val < 2000 ? "#00F5A0" : "#F59E0B",
-    water: val < 2 ? "#F59E0B" : val < 3.5 ? "#00F5A0" : "#3B82F6",
-    heart: val < 100 ? "#3B82F6" : val < 160 ? "#00F5A0" : "#EF4444",
-  };
-  return colorMaps[type] || CALCULATOR_CONFIGS[type]?.color || "#00F5A0";
+const bmiColors = {
+  underweight: "#3B82F6",
+  normal: "#00F5A0",
+  overweight: "#F59E0B",
+  obesity: "#EF4444",
+};
+
+const getColorByType = (type, value, label) => {
+  // BMI is the only type with established categorical thresholds; it keeps
+  // value-dependent coloring. All other types use their configured base color
+  // so no fabricated "good/bad/safe/unsafe" health status is implied by the
+  // numerical value alone.
+  if (type === "bmi") {
+    const displayedCategory = BMI_CATEGORIES.find((category) => category.label === label);
+    return bmiColors[(displayedCategory ?? classifyBMI(parseFloat(value), true)).category] || CALCULATOR_CONFIGS.bmi.color;
+  }
+  return CALCULATOR_CONFIGS[type]?.color || "#00F5A0";
 };
 
 /**
@@ -114,6 +114,8 @@ const ResultCard = forwardRef(
       value,
       category,
       subtitle,
+      details = null,
+      label = null,
       aspectRatio = "square",
       className = "",
       unit = null,
@@ -123,16 +125,19 @@ const ResultCard = forwardRef(
     ref
   ) => {
     const config = CALCULATOR_CONFIGS[type] || CALCULATOR_CONFIGS.bmi;
+    const headerLabel = label || config.label;
     const ringProgress = getRingProgress(progressValue);
-    const currentColor = getColorByType(type, value);
+    const currentColor = getColorByType(type, value, category);
     const [animatedProgress, setAnimatedProgress] = useState(0);
+    const reduceMotion = useReducedMotion();
+    const targetProgress = ringProgress ?? 100;
     const displayUnit = unit || config.unit;
 
     useEffect(() => {
-      const target = ringProgress === null ? 100 : ringProgress;
-      const timer = setTimeout(() => setAnimatedProgress(target), 300);
+      if (reduceMotion) return;
+      const timer = setTimeout(() => setAnimatedProgress(targetProgress), 300);
       return () => clearTimeout(timer);
-    }, [ringProgress]);
+    }, [reduceMotion, targetProgress]);
 
     return (
       <div
@@ -162,8 +167,8 @@ const ResultCard = forwardRef(
               />
             </div>
             <div className="min-w-0">
-              <h1 className="text-xs font-bold text-white truncate">NutriSculpt</h1>
-              <p className="text-xs text-gray-400 truncate">{config.label}</p>
+              <p className="text-xs font-bold text-white truncate">NutriSculpt</p>
+              <p className="text-xs text-gray-400 truncate">{headerLabel}</p>
             </div>
           </div>
 
@@ -203,7 +208,7 @@ const ResultCard = forwardRef(
           {/* Circular indicator (decorative unless a real percentage is given) */}
           <div className="mb-3">
             <CircularProgress
-              percentage={animatedProgress}
+              percentage={reduceMotion ? targetProgress : animatedProgress}
               label={ringProgress === null ? config.ringLabel || null : null}
               size={50}
               strokeWidth={5}
@@ -232,6 +237,21 @@ const ResultCard = forwardRef(
               }}
             >
               <div className="truncate">{subtitle}</div>
+            </div>
+          )}
+
+          {/* Supporting details (compact, non-truncating) */}
+          {Array.isArray(details) && details.length > 0 && (
+            <div className="mt-1 w-full px-2 text-center">
+              {details.map((detail) => (
+                <div
+                  key={detail.label}
+                  className="text-[11px] leading-tight text-slate-300"
+                >
+                  <span className="text-slate-400">{detail.label}:</span>{" "}
+                  {detail.value}
+                </div>
+              ))}
             </div>
           )}
         </div>

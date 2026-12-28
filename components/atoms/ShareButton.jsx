@@ -1,225 +1,280 @@
-import React, { useState } from 'react';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { 
-  faShare, 
-  faDownload, 
-  faPinterest, 
-  faFacebook, 
-  faWhatsapp,
-  faInstagram,
-  faSnapchat,
-  faCopy,
-  faSpinner
-} from '@fortawesome/free-solid-svg-icons';
-import { 
-  faPinterest as faPinterestBrand,
-  faFacebookF,
-  faWhatsapp as faWhatsappBrand,
-  faInstagram as faInstagramBrand,
-  faSnapchatGhost
-} from '@fortawesome/free-brands-svg-icons';
+"use client";
 
-const ShareButton = ({ 
-  onGenerateImage, 
-  shareData,
-  className = "",
-  variant = "primary" // primary, secondary, icon-only
-}) => {
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [showShareMenu, setShowShareMenu] = useState(false);
-  const [copySuccess, setCopySuccess] = useState(false);
+import Image from "next/image";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faArrowUpFromBracket, faDownload, faLink, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CALCULATOR_IMAGES, calculatorImageModel, describeCalculatorImage } from "@/lib/calculator-image-model.mjs";
+import { calculatorShareLink, canShareCalculatorImage, copyCalculatorLink, downloadCalculatorImage } from "@/lib/calculator-sharing.mjs";
 
-  const handleShare = async (platform = 'native') => {
-    setIsGenerating(true);
-    
-    try {
-      const imageBlob = await onGenerateImage();
-      
-      if (platform === 'native' && navigator.share) {
-        // Use native sharing when available
-        const sharePayload = {
-          title: shareData.title,
-          text: shareData.text,
-          url: shareData.url
-        };
+const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300";
+const button = `inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${focus}`;
+const primary = `${button} bg-blue-700 text-white hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500`;
+const secondary = `${button} border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700`;
+const choiceStyle = "flex min-h-11 items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50 dark:border-slate-700 dark:has-[:checked]:border-blue-400 dark:has-[:checked]:bg-blue-950/50";
 
-        // Try to share with image if supported
-        if (imageBlob && navigator.canShare && navigator.canShare({ files: [new File([imageBlob], 'result.png', { type: 'image/png' })] })) {
-          sharePayload.files = [new File([imageBlob], 'result.png', { type: 'image/png' })];
+function useImageArtifact(request) {
+  const [artifact, setArtifact] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let url;
+    // Give a slow export one useful progress update without polling the canvas.
+    const reminder = setTimeout(() => setArtifact({ request, waiting: true }), 450);
+    async function prepare() {
+      try {
+        const { generateCalculatorImage } = await import("@/lib/calculator-image.mjs");
+        if (!active) return;
+        const blob = await generateCalculatorImage(request.model);
+        if (!active) return;
+        url = URL.createObjectURL(blob);
+        const preview = new window.Image();
+        preview.src = url;
+        await preview.decode();
+        if (!active) return;
+        const file = new File([blob], request.model.filename, { type: "image/png" });
+        setArtifact({ request, blob, url, file, canShare: canShareCalculatorImage(file, navigator) });
+      } catch {
+        if (active) {
+          if (url) URL.revokeObjectURL(url);
+          url = undefined;
+          setArtifact({ request, error: "The image could not be prepared. Try again." });
         }
-
-        await navigator.share(sharePayload);
-      } else {
-        // Fallback to platform-specific sharing or download
-        await handlePlatformShare(platform, imageBlob);
+      } finally {
+        clearTimeout(reminder);
       }
-      
-      setShowShareMenu(false);
+    }
+    void prepare();
+    return () => {
+      active = false;
+      clearTimeout(reminder);
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [request]);
+
+  // Match the request during render so an earlier image cannot remain actionable
+  // while React schedules cleanup or the next canvas completes.
+  return artifact?.request === request ? artifact : null;
+}
+
+function SharingSession({ kind, result, unavailableMessage }) {
+  const controlsId = useId();
+  const [selection, setSelection] = useState(() => ({ result, disclosure: "calculator", supporting: false }));
+  const isCurrent = selection.result === result;
+  if (!isCurrent) setSelection({ result, disclosure: "calculator", supporting: false });
+  const disclosure = isCurrent ? selection.disclosure : "calculator";
+  const supporting = isCurrent && selection.supporting;
+  const [retry, setRetry] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+  const [sharing, setSharing] = useState(false);
+  const operation = useRef(null);
+  const model = useMemo(
+    () => calculatorImageModel(kind, result, disclosure, supporting),
+    [kind, result, disclosure, supporting],
+  );
+  const request = useMemo(() => ({ model, retry }), [model, retry]);
+  const artifact = useImageArtifact(request);
+  const ready = artifact?.file ? artifact : null;
+  const waitingHint = artifact?.waiting
+    ? result
+      ? " You can change your selection or close this dialog while you wait."
+      : " You can close this dialog while you wait."
+    : "";
+  const message = feedback?.request === request ? feedback : null;
+  const origin = process.env.NUTRISCULPT_PUBLIC_ORIGIN;
+  const publicLink = typeof window !== "undefined" && window.location.origin === origin
+    ? calculatorShareLink(origin, kind) : null;
+
+  useEffect(() => () => { operation.current = null; }, []);
+
+  function choose(value) {
+    setSelection({ result, disclosure: value, supporting: value === "results" && supporting });
+    setFeedback(null);
+  }
+
+  function download() {
+    if (!ready) return;
+    setFeedback(null);
+    try {
+      downloadCalculatorImage(ready.blob, model.filename);
+    } catch {
+      setFeedback({ request, error: "The download could not start. Try again." });
+    }
+  }
+
+  async function share() {
+    if (!ready?.canShare || operation.current) return;
+    const current = {};
+    operation.current = current;
+    setSharing(true);
+    setFeedback(null);
+    try {
+      await navigator.share({ files: [ready.file] });
     } catch (error) {
-      console.error('Error sharing:', error);
-      // On error, try to download the image
-      if (error.name !== 'AbortError') {
-        try {
-          const imageBlob = await onGenerateImage();
-          downloadImage(imageBlob);
-        } catch (downloadError) {
-          console.error('Error downloading image:', downloadError);
-        }
+      if (operation.current === current && error?.name !== "AbortError") {
+        setFeedback({ request, error: "Sharing could not open. Download the image and attach it in your app." });
       }
     } finally {
-      setIsGenerating(false);
+      if (operation.current === current) {
+        operation.current = null;
+        setSharing(false);
+      }
     }
-  };
+  }
 
-  const handlePlatformShare = async (platform, imageBlob) => {
-    const encodedText = encodeURIComponent(shareData.text);
-    const encodedUrl = encodeURIComponent(shareData.url);
-    
-    switch (platform) {
-      case 'pinterest':
-        // Pinterest doesn't reliably support data URLs, so just use the calculator URL
-        window.open(`https://pinterest.com/pin/create/button/?url=${encodedUrl}&description=${encodedText}`, '_blank', 'width=750,height=750');
-        break;
-        
-      case 'facebook':
-        window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodedText}`, '_blank', 'width=600,height=400');
-        break;
-        
-      case 'whatsapp':
-        window.open(`https://wa.me/?text=${encodedText}%20${encodedUrl}`, '_blank');
-        break;
-        
-      case 'instagram':
-        downloadImage(imageBlob, 'Image saved! Open Instagram → New Post/Story → Select from Photos to share your result.');
-        break;
-        
-      case 'snapchat':
-        downloadImage(imageBlob, 'Image saved! Open Snapchat → Camera → Upload from Gallery to share your result.');
-        break;
-        
-      case 'copy':
-        await copyToClipboard();
-        break;
-        
-      case 'download':
-      default:
-        downloadImage(imageBlob);
-        break;
-    }
-  };
-
-  const blobToDataUrl = (blob) => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.readAsDataURL(blob);
-    });
-  };
-
-  const downloadImage = (blob, message = null) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${shareData.title.replace(/\s+/g, '_').toLowerCase()}_result.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    
-    if (message) {
-      // Could show a toast notification here
-      console.info(message);
-    }
-  };
-
-  const copyToClipboard = async () => {
-    try {
-      await navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
-      setCopySuccess(true);
-      setTimeout(() => setCopySuccess(false), 2000);
-    } catch (error) {
-      console.error('Failed to copy to clipboard:', error);
-    }
-  };
-
-  const hasNativeShare = typeof navigator !== 'undefined' && navigator.share;
-  
-  const shareOptions = [
-    ...(hasNativeShare ? [{ id: 'native', label: 'Share', icon: faShare, color: 'text-blue-600' }] : []),
-    { id: 'copy', label: copySuccess ? 'Copied!' : 'Copy Link', icon: faCopy, color: 'text-gray-600' },
-    { id: 'download', label: 'Download Image', icon: faDownload, color: 'text-gray-600' },
-    { id: 'pinterest', label: 'Pinterest', icon: faPinterestBrand, color: 'text-red-600' },
-    { id: 'facebook', label: 'Facebook', icon: faFacebookF, color: 'text-blue-600' },
-    { id: 'whatsapp', label: 'WhatsApp', icon: faWhatsappBrand, color: 'text-green-600' },
-    { id: 'instagram', label: 'Instagram', icon: faInstagramBrand, color: 'text-pink-600' },
-    { id: 'snapchat', label: 'Snapchat', icon: faSnapchatGhost, color: 'text-yellow-400' }
-  ];
-
-  const getButtonClasses = () => {
-    const baseClasses = "inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2";
-    
-    switch (variant) {
-      case 'secondary':
-        return `${baseClasses} px-4 py-2 bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300`;
-      case 'icon-only':
-        return `${baseClasses} p-2 bg-blue-600 text-white hover:bg-blue-700`;
-      default:
-        return `${baseClasses} px-6 py-3 bg-blue-600 text-white hover:bg-blue-700 shadow-lg hover:shadow-xl`;
-    }
-  };
+  async function copy() {
+    if (!publicLink) return;
+    const copied = await copyCalculatorLink(publicLink, navigator.clipboard);
+    setFeedback(copied
+      ? { request, status: "Calculator link copied." }
+      : { request, error: "Copying failed. You can select and copy the public link below.", showLink: true });
+  }
 
   return (
-    <div className={`relative ${className}`}>
-      <button
-        onClick={() => setShowShareMenu(!showShareMenu)}
-        disabled={isGenerating}
-        className={getButtonClasses()}
-      >
-        {isGenerating ? (
-          <FontAwesomeIcon icon={faSpinner} className="animate-spin" />
-        ) : (
-          <FontAwesomeIcon icon={faShare} className={variant === 'icon-only' ? '' : 'mr-2'} />
-        )}
-        {variant !== 'icon-only' && (
-          <span>{isGenerating ? 'Generating...' : 'Share Result'}</span>
-        )}
-      </button>
-
-      {/* Share Modal */}
-      {showShareMenu && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div 
-            className="absolute inset-0 bg-black bg-opacity-50" 
-            onClick={() => setShowShareMenu(false)}
+    <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-6">
+      <div className="min-w-0" aria-label="Image preview">
+        <p role="status" className="sr-only">{ready ? "Image preview ready." : artifact?.error ? "" : `Preparing image preview.${waitingHint}`}</p>
+        {ready ? (
+          <Image
+            src={ready.url}
+            alt={describeCalculatorImage(model)}
+            width={1080}
+            height={1080}
+            className="mx-auto aspect-square w-full max-w-[26rem] rounded-xl border border-slate-200 object-contain dark:border-slate-700"
+            unoptimized
           />
-          <div className="relative bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-semibold text-gray-900">Share Your Result</h3>
-              <button
-                onClick={() => setShowShareMenu(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl font-bold"
-              >
-                ×
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {shareOptions.map((option) => (
-                <button
-                  key={option.id}
-                  onClick={() => handleShare(option.id)}
-                  disabled={isGenerating}
-                  className="flex flex-col items-center p-4 rounded-xl hover:bg-gray-50 transition-colors duration-150 border border-gray-200"
-                >
-                  <FontAwesomeIcon icon={option.icon} className={`w-6 h-6 mb-2 ${option.color}`} />
-                  <span className="text-sm text-gray-700 text-center">{option.label}</span>
-                </button>
-              ))}
-            </div>
+        ) : (
+          <div className="mx-auto grid aspect-square w-full max-w-[26rem] place-items-center rounded-xl bg-slate-100 p-5 text-center text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            {artifact?.error ? (
+              <div className="space-y-3">
+                <p role="alert">{artifact.error}</p>
+                <button type="button" className={secondary} onClick={() => setRetry((value) => value + 1)}>Try again</button>
+              </div>
+            ) : (
+              <p aria-hidden="true">Preparing image preview…{waitingHint}</p>
+            )}
           </div>
+        )}
+      </div>
+
+      <div className="min-w-0 space-y-4">
+        <fieldset className="min-w-0 space-y-2" aria-describedby={`${controlsId}-privacy`}>
+          <legend className="mb-2 font-semibold">What to share</legend>
+          <label className={choiceStyle}>
+            <input className={`mt-0.5 h-4 w-4 shrink-0 accent-blue-700 ${focus}`} type="radio" name={controlsId}
+              checked={disclosure === "calculator"} onChange={() => choose("calculator")} />
+            <span>Share calculator<span className="block text-slate-600 dark:text-slate-300">Calculator information only</span></span>
+          </label>
+          <label className={`${choiceStyle} has-[:disabled]:opacity-60`}>
+            <input className={`mt-0.5 h-4 w-4 shrink-0 accent-blue-700 ${focus}`} type="radio" name={controlsId}
+              checked={disclosure === "results"} disabled={!result} onChange={() => choose("results")} />
+            <span>Include my results</span>
+          </label>
+          <p id={`${controlsId}-privacy`} className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            {result
+              ? `Selected results appear in the image and may reveal personal information.${result.privacy ? ` ${result.privacy}` : ""}`
+              : unavailableMessage ?? "A valid eligible result is required to include personal results."}
+          </p>
+        </fieldset>
+
+        {disclosure === "results" && result?.optional && (
+          <div>
+            <label className={choiceStyle}>
+              <input className={`mt-0.5 h-4 w-4 shrink-0 accent-blue-700 ${focus}`} type="checkbox" checked={supporting}
+                aria-describedby={result.optional.description ? `${controlsId}-supporting` : undefined}
+                onChange={(event) => { setSelection({ result, disclosure, supporting: event.target.checked }); setFeedback(null); }} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{result.optional.label}</span>
+            </label>
+            {result.optional.description && (
+              <p id={`${controlsId}-supporting`} className="mt-1 px-3 text-sm text-slate-600 dark:text-slate-300">
+                {result.optional.description}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={primary} disabled={!ready} onClick={download}>
+            <FontAwesomeIcon icon={faDownload} aria-hidden="true" className="h-4 w-4 shrink-0" /> Download image
+          </button>
+          {ready?.canShare && (
+            <button type="button" className={secondary} disabled={sharing} onClick={share}>
+              <FontAwesomeIcon icon={faArrowUpFromBracket} aria-hidden="true" className="h-4 w-4 shrink-0" /> Share image
+            </button>
+          )}
+          {publicLink && (
+            <button type="button" className={secondary} onClick={copy}>
+              <FontAwesomeIcon icon={faLink} aria-hidden="true" className="h-4 w-4 shrink-0" /> Copy calculator link
+            </button>
+          )}
         </div>
-      )}
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Save the PNG and attach it in Instagram, Snapchat, WhatsApp or your preferred app.
+          {!publicLink && " The public calculator link is unavailable."}
+        </p>
+        {message?.error && <p role="alert" className="text-sm text-red-800 dark:text-red-300">{message.error}</p>}
+        {message?.status && <p role="status" className="text-sm text-emerald-800 dark:text-emerald-300">{message.status}</p>}
+        {message?.showLink && (
+          <input readOnly aria-label="Public calculator link" value={publicLink} onFocus={(event) => event.currentTarget.select()}
+            className={`w-full rounded-lg border border-slate-300 bg-transparent p-2 text-sm dark:border-slate-600 ${focus}`} />
+        )}
+      </div>
     </div>
   );
-};
+}
 
-export default ShareButton;
+export default function ShareButton({ kind, result, scope, unavailableMessage, className = "" }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const dialog = useRef(null);
+  const closeControl = useRef(null);
+  const id = useId();
+  const title = CALCULATOR_IMAGES[kind].title;
+
+  useLayoutEffect(() => {
+    const modal = dialog.current;
+    if (open && !modal.open) {
+      modal.showModal();
+      closeControl.current?.focus({ preventScroll: true });
+    } else if (!open && modal.open) {
+      modal.close();
+      trigger.current?.focus({ preventScroll: true });
+    }
+  }, [open]);
+
+  function dismissBackdrop(event) {
+    if (event.target !== event.currentTarget) return;
+    const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) setOpen(false);
+  }
+
+  return (
+    <div className={className}>
+      <button
+        ref={trigger} type="button" aria-haspopup="dialog" aria-controls={id} className={primary}
+        onMouseDown={(event) => {
+          // Wait until activation to move focus. Blur validation can move the trigger.
+          if (event.button === 0) event.preventDefault();
+        }}
+        onClick={() => setOpen(true)}
+      >
+        <FontAwesomeIcon icon={faArrowUpFromBracket} aria-hidden="true" className="h-4 w-4 shrink-0" /> Share calculator
+      </button>
+      <dialog
+        ref={dialog} id={id} data-calculator-share aria-labelledby={`${id}-title`}
+        onCancel={(event) => { event.preventDefault(); setOpen(false); }}
+        onClick={dismissBackdrop}
+        className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain [&:has(:focus-visible)>header]:static rounded-2xl border border-slate-200 bg-white p-0 text-left text-slate-900 shadow-2xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
+          <h2 id={`${id}-title`} className="min-w-0 text-lg font-bold leading-snug">Share {title}</h2>
+          <button ref={closeControl} type="button" aria-label="Close share dialog" onClick={() => setOpen(false)}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 ${focus}`}>
+            <FontAwesomeIcon icon={faXmark} aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </header>
+        {open && <SharingSession key={`${kind}:${scope ?? ""}`} kind={kind} result={result} unavailableMessage={unavailableMessage} />}
+      </dialog>
+    </div>
+  );
+}

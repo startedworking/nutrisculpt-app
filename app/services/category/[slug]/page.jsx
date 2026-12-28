@@ -2,12 +2,12 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowLeft,
+  faArrowRight,
   faDumbbell,
   faBullseye,
   faClipboardList,
   faHeartPulse,
   faPersonWalking,
-  faChild,
   faHands,
   faPerson,
   faBolt,
@@ -17,16 +17,36 @@ import {
   faCalendarCheck,
 } from "@fortawesome/free-solid-svg-icons";
 import { SERVICE_CATEGORIES, CATEGORY_ICONS } from "@/constants/services";
+import { FIRST_CALL_MESSAGE } from "@/constants/coaching";
+import { SERVICE_PHOTOS } from "@/constants/coaching-media";
 import { isSafeBackHref } from "@/lib/back-link-security";
+import { publicMetadata } from "@/lib/public-metadata";
+import { enquiryJourneyHref, enquirySourceFromLink, serviceEntryPoint } from "@/lib/enquiry-attribution.mjs";
 import HealthDisclaimer from "@/components/atoms/HealthDisclaimer";
+import HomepageMedia from "@/components/atoms/HomepageMedia";
+import "./service.css";
+
+const container = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+const BACK_LINK_CLASS = "inline-flex min-h-11 items-center gap-2 rounded text-blue-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:text-blue-300 dark:focus-visible:outline-blue-300";
+const HEALTH_FOCUSED_DISCLAIMER = "Exercise coaching supports general fitness and physical function alongside appropriate medical care. If you have a health condition or are returning after treatment or surgery, speak with your healthcare team about exercise guidance or clearance before starting. Follow their advice for diagnosis, treatment and rehabilitation.";
 
 const AREA_ICONS = {
   "strength-fitness-performance": [faDumbbell, faBullseye, faClipboardList],
-  "metabolic-bone-health": [faHeartPulse, faPersonWalking, faChild],
+  "metabolic-bone-health": [faHeartPulse, faDumbbell, faPersonWalking],
   "pain-posture-movement": [faHands, faPerson, faPersonWalking],
   "functional-fitness-life-stages": [faDumbbell, faGaugeHigh, faBolt],
   "fitness-education-independence": [faBookOpen, faChartLine, faCalendarCheck],
 };
+
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const category = SERVICE_CATEGORIES.find((item) => item.slug === slug);
+  if (!category) {
+    return publicMetadata(null, "Category Not Found", "Explore the available coaching services at NutriSculpt.");
+  }
+
+  return publicMetadata(`/services/category/${category.slug}`, category.title, category.description);
+}
 
 export default async function ServiceCategory({ params, searchParams }) {
   const { slug } = await params;
@@ -35,13 +55,13 @@ export default async function ServiceCategory({ params, searchParams }) {
 
   if (!category) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-10">
+      <div className="mx-auto max-w-4xl px-4 py-10">
         <div className="mb-6">
           <Link
             href="/#services"
-            className="inline-flex items-center gap-2 text-blue-600 hover:underline dark:text-blue-400"
+            className={BACK_LINK_CLASS}
           >
-            <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
+            <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" aria-hidden="true" />
             Back to Services
           </Link>
         </div>
@@ -51,18 +71,16 @@ export default async function ServiceCategory({ params, searchParams }) {
         <p className="text-gray-600 dark:text-gray-400">
           The requested service category could not be found.
         </p>
-      </main>
+      </div>
     );
   }
 
   const Icon = CATEGORY_ICONS[category.icon];
   const areaIcons = AREA_ICONS[category.slug] || [faDumbbell, faBullseye, faClipboardList];
+  const photo = SERVICE_PHOTOS[category.slug];
+  const accent = category.title.lastIndexOf(" & ");
 
-  // Resolve referral source: preserve calculator origin if present in URL
-  const urlSource = source || "";
-  const resolvedSource = /^calculator-(bmi|calories|macros|one-rm|ideal-weight|water-intake|heart-rate)$/.test(urlSource)
-    ? urlSource
-    : "service-category";
+  const resolvedSource = enquirySourceFromLink(source, serviceEntryPoint(category.slug));
 
   // Resolve context-aware return destination for the single top Back link.
   // Only validated internal routes are accepted; anything else falls back to
@@ -90,6 +108,11 @@ export default async function ServiceCategory({ params, searchParams }) {
   // Original return context survives the enquiry page; otherwise use the
   // direct back param; otherwise fall back to the homepage Services section.
   const finalBackHref = serviceReturnHref || backHref || "/#services";
+  const returnToJourney = finalBackHref === "/transformation" ||
+    (finalBackHref === "/#services" && Boolean(serviceReturnHref || backHref));
+  const returnHref = returnToJourney
+    ? enquiryJourneyHref(finalBackHref, { source: resolvedSource })
+    : finalBackHref;
 
   let backLabel = "Back to Our Services";
   if (finalBackHref === "/transformation") {
@@ -98,101 +121,84 @@ export default async function ServiceCategory({ params, searchParams }) {
     backLabel = "Back to Calculator";
   }
 
-  const METABOLIC_UNIVERSAL = (
-    <>
-      Exercise programs in this category are designed to support general health
-      and physical function. They are not a substitute for medical diagnosis,
-      treatment, or advice from a qualified healthcare professional. These
-      services do not promise to reverse, cure, or treat diabetes, osteoporosis,
-      osteopenia, or any metabolic condition, and they do not replace
-      physiotherapy or clinical treatment. Always consult your healthcare
-      provider before beginning a new exercise program, especially if you have
-      a medical condition.
-    </>
-  );
-
-  const METABOLIC_SPECIFIC = (
-    <>
-      If you have diabetes, a metabolic condition, osteopenia, or osteoporosis,
-      speak with your healthcare professional before starting exercise. Training
-      should complement, not replace, appropriate medical care.
-    </>
-  );
-
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
-      <div className="mb-6">
-        <Link
-          href={finalBackHref}
-          className="inline-flex items-center gap-2 text-blue-600 hover:underline dark:text-blue-400"
-        >
-          <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
+    <div className="ns-detail">
+      <div className={`${container} ns-detail-intro`}>
+        <Link href={returnHref} className="ns-detail-back">
+          <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4 shrink-0" aria-hidden="true" />
           {backLabel}
         </Link>
-      </div>
-
-      <div className="mb-3 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-          <FontAwesomeIcon icon={Icon} size="lg" />
-        </div>
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-          {category.title}
-        </h1>
-      </div>
-      <p className="max-w-3xl text-lg leading-relaxed text-gray-600 dark:text-gray-300">
-        {category.description}
-      </p>
-
-      {category.slug === "metabolic-bone-health" && (
-        <div className="mt-6">
-          <HealthDisclaimer
-            universalDisclaimer={METABOLIC_UNIVERSAL}
-            specificCaution={METABOLIC_SPECIFIC}
-          />
-        </div>
-      )}
-
-      <section className="mt-10">
-        <h2 className="mb-5 text-2xl font-bold text-gray-900 dark:text-white">
-          What We Help You With
-        </h2>
-        <div className="grid gap-5 md:grid-cols-3">
-          {category.areas.map((area, index) => (
-            <div
-              key={area.title}
-              className="flex h-full flex-col rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800"
-            >
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
-                <FontAwesomeIcon icon={areaIcons[index]} className="h-5 w-5" />
-              </div>
-              <h3 className="mb-2 text-lg font-semibold text-gray-900 dark:text-white">
-                {area.title}
-              </h3>
-              <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-                {area.description}
-              </p>
+        <div className="ns-detail-story">
+          <div>
+            <div className="ns-detail-symbol" aria-hidden="true">
+              <FontAwesomeIcon icon={Icon} className="h-6 w-6" />
             </div>
-          ))}
+            <h1>
+              {accent < 0 ? category.title : (
+                <>{category.title.slice(0, accent)}<span>{category.title.slice(accent)}</span></>
+              )}
+            </h1>
+            <p className="ns-detail-lead">{category.description}</p>
+          </div>
+          {photo && (
+            <HomepageMedia
+              photo={photo}
+              sizes="(min-width: 1280px) 548px, (min-width: 1024px) 43vw, (min-width: 640px) calc(100vw - 3rem), calc(100vw - 2rem)"
+              className="ns-detail-photo"
+            />
+          )}
+          <p className="ns-detail-voice">{category.detail}</p>
         </div>
-      </section>
+        {category.slug === "metabolic-bone-health" && (
+          <HealthDisclaimer className="ns-detail-disclaimer" universalDisclaimer={HEALTH_FOCUSED_DISCLAIMER} />
+        )}
+      </div>
 
-      <section className="mt-12 rounded-xl border border-gray-200 bg-gray-50 p-8 text-center dark:border-gray-700 dark:bg-gray-800/60">
-        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-          Ready to Work Toward Your Goals?
-        </h2>
-        <p className="mx-auto mt-3 max-w-2xl text-gray-600 dark:text-gray-300">
-          Tell us about your goals, experience and what support you&apos;re
-          looking for. We&apos;ll help you explore a suitable coaching approach.
-        </p>
-        <div className="mt-6">
+      <div className="ns-detail-support">
+        <div className={container}>
+          <section aria-labelledby="service-areas">
+            <h2 id="service-areas">{category.areasHeading ?? "What We Help You With"}</h2>
+            <div className="ns-detail-areas">
+              {category.areas.map((area, index) => (
+                <div key={area.title}>
+                  <span aria-hidden="true">
+                    <FontAwesomeIcon icon={areaIcons[index]} className="h-5 w-5" />
+                  </span>
+                  <h3>{area.heading ?? area.title}</h3>
+                  <p>{area.description}</p>
+                </div>
+              ))}
+            </div>
+            {category.areasNote && <p className="ns-detail-note">{category.areasNote}</p>}
+          </section>
+          {category.nutrition && (
+            <section aria-labelledby="nutrition-education" className="ns-detail-education">
+              <h2 id="nutrition-education">General nutrition education</h2>
+              <p>{category.nutrition}</p>
+            </section>
+          )}
+        </div>
+      </div>
+
+      <section aria-labelledby="service-enquiry" className="ns-detail-enquiry">
+        <div className={`${container} flex flex-wrap items-center justify-between gap-7`}>
+          <div className="min-w-0 flex-auto lg:flex-1">
+            <h2 id="service-enquiry">Ready to Work Toward Your Goals?</h2>
+            <p id="service-first-call" className="mt-4 max-w-prose">{FIRST_CALL_MESSAGE}</p>
+          </div>
           <Link
-            href={`/expert-connect?category=${encodeURIComponent(category.slug)}&source=${encodeURIComponent(resolvedSource)}&back=${encodeURIComponent(`/services/category/${category.slug}`)}&serviceReturnTo=${encodeURIComponent(finalBackHref)}`}
-            className="inline-block rounded-lg bg-blue-600 px-8 py-3 font-bold text-white shadow transition hover:bg-blue-700"
+            href={enquiryJourneyHref("/expert-connect", {
+              category: category.slug, source: resolvedSource,
+              back: `/services/category/${category.slug}`, serviceReturnTo: finalBackHref,
+            })}
+            aria-describedby="service-first-call"
+            className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg px-6 py-3 text-center font-semibold text-white sm:w-auto"
           >
             Connect to an Expert
+            <FontAwesomeIcon icon={faArrowRight} className="h-4 w-4 shrink-0" aria-hidden="true" />
           </Link>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

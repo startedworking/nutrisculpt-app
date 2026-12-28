@@ -1,0 +1,400 @@
+/* Home-only palette, using the Geist family already provided by the app layout. */
+.ns-home {
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  --blue: #a3ceff;
+  --deep: #080f1d;
+  --mid: #0d182a;
+  --line: #293f5b;
+  --white: #f6f9ff;
+}
+
+.ns-home header {
+  background: #080f1deb;
+  border-color: #ffffff15;
+  backdrop-filter: blur(18px);
+}
+
+.ns-home header a[href="/"] span {
+  font-weight: 690;
+  letter-spacing: -.045em;
+  font-size: 1.25rem;
+}
+
+.ns-home #desktop-navigation > ul {
+  gap: .45rem;
+}
+
+.ns-home #desktop-navigation > ul > li > a[href^="/#"],
+.ns-home #calculator-menu {
+  position: relative;
+  background: none;
+  color: #d7e1f1;
+}
+
+.ns-home #desktop-navigation > ul > li > a[href^="/#"]::after,
+.ns-home #calculator-menu::after {
+  content: '';
+  position: absolute;
+  inset: auto .75rem .2rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--blue);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .18s;
+}
+
+.ns-home #desktop-navigation > ul > li > a:is(:hover, :focus-visible, [aria-current="location"])::after,
+.ns-home #calculator-menu:is(:hover, [aria-expanded=true])::after {
+  transform: scaleX(1);
+}
+
+.ns-home main > section[id] {
+  background: var(--deep);
+  padding-block: clamp(3.6rem, 6.6vw, 6.4rem);
+  border-top: 1px solid #b9d7ff0d;
+}
+
+.ns-home :is(#fitness-health-snapshot, #who-we-help, #approach, #how-we-work) {
+  background: var(--mid);
+}
+
+.ns-home main h2 {
+  font-size: clamp(2rem, 3.25vw, 2.75rem);
+  font-weight: 630;
+  letter-spacing: -.044em;
+  line-height: 1.12;
+  color: var(--white);
+  text-wrap: balance;
+}
+
+.ns-home main h3,
+.ns-home main dt {
+  letter-spacing: -.018em;
+  text-wrap: pretty;
+}
+
+.ns-home main p,
+.ns-home main dd {
+  text-wrap: pretty;
+  line-height: 1.67;
+}
+
+.ns-home main :is(p, dd).text-sm {
+  font-size: .955rem;
+}
+
+.ns-home #hero {
+  background: radial-gradient(ellipse at 79% 56%, #163765aa, transparent 53%), var(--deep);
+  border-top: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-home #hero h1 {
+  font-size: clamp(2.65rem, 5.12vw, 4.45rem);
+  font-weight: 660;
+  letter-spacing: -.062em;
+  line-height: 1.045;
+  text-wrap: balance;
+}
+
+.ns-home #hero h1 > span:last-child {
+  color: var(--blue);
+}
+
+.ns-home #hero h1+p {
+  font-size: clamp(1.08rem, 1.43vw, 1.24rem);
+  max-width: 46ch;
+}
+
+.ns-home #hero .ns-hero-photo {
+  border-radius: 1.5rem;
+  box-shadow: 0 0 0 1px #dbeafe29, 0 25px 80px #0003;
+}
+
+.ns-home #hero .ns-hero-photo::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  background: linear-gradient(35deg, #02102d40, transparent 65%);
+  pointer-events: none;
+}
+
+.ns-home #hero a,
+.ns-home #desktop-navigation > ul > li > a,
+.ns-home .ns-service a {
+  transition: transform .18s, box-shadow .18s, background-color .18s;
+}
+
+.ns-home :is(header, #hero, #fitness-health-snapshot) a.bg-blue-700 {
+  background: linear-gradient(115deg, #245fdd, #214ec0);
+  color: #fff;
+  box-shadow: 0 4px 15px #0e4fc530, inset 0 1px 0 #ffffff2b;
+}
+
+.ns-home :is(header, #hero, #fitness-health-snapshot) a.bg-blue-700:hover {
+  box-shadow: 0 7px 23px #115cca5c;
+  transform: translateY(-1px);
+}
+
+.ns-home #hero .ns-founder {
+  color: var(--blue);
+  text-decoration-color: #91befd70;
+  text-underline-offset: .35em;
+}
+
+.ns-home .ns-service {
+  border-color: var(--line);
+}
+
+.ns-home #services ul {
+  margin-top: 2.45rem;
+}
+
+.ns-home .ns-service img {
+  transition: transform .35s;
+}
+
+.ns-home .ns-service a svg {
+  transition: transform .18s;
+}
+
+.ns-home .ns-service:is(:hover, :focus-within) img {
+  transform: scale(1.03);
+}
+
+.ns-home .ns-service:is(:hover, :focus-within) a svg {
+  transform: translateX(3px);
+}
+
+.ns-home #fitness-journey {
+  background: radial-gradient(ellipse at 0 25%, #112b4e73, transparent 55%), var(--deep);
+}
+
+.ns-home .ns-steps {
+  margin-top: clamp(2rem, 3.4vw, 3.25rem);
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ns-home .ns-steps li {
+  position: relative;
+  border: 0;
+  padding: 0 0 2rem 3.875rem;
+  min-width: 0;
+}
+
+.ns-home .ns-steps li:last-child {
+  padding-bottom: 0;
+}
+
+.ns-home .ns-steps li > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border: 1px solid #5686c6;
+  border-radius: 50%;
+  background: #102342;
+  color: #a8d2ff;
+  font-weight: 625;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: background .2s, box-shadow .2s;
+}
+
+.ns-home .ns-steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 1.4375rem;
+  top: 2.875rem;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(#5083be, #2c4664);
+}
+
+.ns-home .ns-steps li h3 {
+  margin: .47rem 0 .57rem;
+  font-size: 1.16rem;
+  line-height: 1.34;
+  font-weight: 625;
+}
+
+.ns-home .ns-steps li p {
+  margin: 0;
+  color: #bdcadf;
+}
+
+.ns-home #contact {
+  background: linear-gradient(105deg, #153977, #11244a);
+}
+
+.ns-home footer {
+  background: var(--deep);
+}
+
+.ns-home #mobile-navigation a[aria-current] {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: .35em;
+}
+
+.ns-home #fitness-health-snapshot figure,
+.ns-home #qualifications .border {
+  background: linear-gradient(140deg, #162941, #0f192b);
+  border-color: var(--line);
+}
+
+.ns-home #fitness-health-snapshot figure dd {
+  line-height: 1.25;
+}
+
+.ns-home #fitness-health-snapshot figure dl > div {
+  background: #091528;
+  border-color: var(--line);
+}
+
+.ns-home #qualifications .ns-question {
+  margin-block: 1.6rem 1.15rem;
+  font-size: clamp(1.35rem, 1.85vw, 1.65rem);
+  letter-spacing: -.026em;
+  line-height: 1.35;
+}
+
+.ns-home #approach .ns-quote {
+  margin-block: 1.65rem;
+  padding-left: 1.35rem;
+  border-color: var(--blue);
+  font: italic clamp(1.55rem, 2.3vw, 2rem)/1.32 Georgia, "Times New Roman", serif;
+  color: #e6f2ff;
+  text-wrap: balance;
+}
+
+.ns-home .ns-byline {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  color: var(--blue);
+}
+
+.ns-home .ns-byline::before {
+  content: "";
+  width: 2.4rem;
+  height: 1px;
+  background: var(--blue);
+}
+
+/* Parallel strokes echo the diagonal of the NutriSculpt mark. */
+.ns-home :is(#hero-title, #homepage-contact-title)::before {
+  content: "";
+  display: block;
+  width: 1.5rem;
+  height: .74rem;
+  margin: 0 0 1.25rem .25rem;
+  transform: skewX(33deg);
+  background: linear-gradient(90deg, #799fff 0 18%, transparent 18% 38%, #9bc8ff 38% 56%, transparent 56% 76%, #ade5ee 76% 94%, transparent 94%);
+}
+
+.ns-home #hero {
+  padding-block: clamp(3rem, 5.9vw, 5.7rem);
+}
+
+.ns-home #hero .ns-founder:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Edge-to-edge images, with space reserved for each aligned action. */
+.ns-home .ns-service {
+  --inset: clamp(1rem, 1.7vw, 1.5rem);
+  background: linear-gradient(145deg, #142339, #0e192b);
+  transition: transform .22s, border-color .22s, box-shadow .22s;
+}
+
+.ns-home .ns-service > :is(h3, p, a) {
+  margin-inline: var(--inset);
+}
+
+.ns-home .ns-service h3 {
+  margin-top: 1.25rem;
+  font-size: 1.23rem;
+  line-height: 1.32;
+}
+
+.ns-home .ns-service a {
+  color: #b9dcff;
+  border-color: #58769c;
+  margin-bottom: var(--inset);
+  transition: background-color .18s, border-color .18s;
+}
+
+.ns-home .ns-service:is(:hover, :focus-within) {
+  transform: translateY(-3px);
+  border-color: #6790be;
+  box-shadow: 0 12px 36px #02081836;
+}
+
+.ns-home .ns-service:is(:hover, :focus-within) a {
+  background: #193351;
+  border-color: #83b8ef;
+}
+
+.ns-home .ns-steps li:hover > span {
+  background: #1a3a68;
+  box-shadow: 0 0 0 .35rem #5399ff10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-home .ns-service:is(:hover, :focus-within),
+  .ns-home .ns-service:is(:hover, :focus-within) :is(img, a svg),
+  .ns-home :is(header, #hero, #fitness-health-snapshot) a.bg-blue-700:hover {
+    transform: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ns-home #hero .ns-hero-photo {
+    aspect-ratio: 1.11;
+  }
+
+  .ns-home .ns-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ns-home .ns-steps li {
+    padding: 0 clamp(1rem, 2vw, 2.15rem) 0 0;
+  }
+
+  .ns-home .ns-steps li > span {
+    position: relative;
+  }
+
+  .ns-home .ns-steps li:not(:last-child)::before {
+    inset: 1.4375rem 0 auto 2.875rem;
+    width: auto;
+    height: 1px;
+    background: linear-gradient(90deg, #4b79b5, #30496c);
+  }
+
+  .ns-home .ns-steps li h3 {
+    margin-top: 1.25rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .ns-home #hero h1 {
+    font-size: clamp(2rem, 10.2vw, 3.55rem);
+  }
+
+  .ns-home #hero .flex.flex-wrap > a {
+    width: 100%;
+  }
+
+  .ns-home #hero .ns-hero-photo {
+    border-radius: 1rem;
+  }
+}

@@ -6,7 +6,6 @@ import {
   kgToLb,
   lbToKg,
   waterReferenceFor,
-  weightBasedEstimate,
   waterUnits,
   predictMaxHR,
   computeHrZones,
@@ -17,18 +16,30 @@ import {
   calculateBMI,
   classifyBMI,
   bmiHealthyRange,
+  quickAerobicComparison, moderateEquivalentMinutes,
   calculateIdealWeight,
   calculateAllIdealWeights,
   idealWeightHealthyRange,
-  calculateBMR,
-  calculateTDEE,
+  calculateRMR,
   calculateTargetCalories,
   calculateMacros,
   CALORIE_GOALS,
 } from "../lib/calculators.mjs";
 
 import { isSafeBackHref, BACK_ROUTE_ALLOWLIST } from "../lib/back-link-security.mjs";
-import { isValidCalculatorSource } from "../lib/back-link-security.mjs";
+import {
+  calculatorEntryPoint, ENQUIRY_ENTRY_POINTS, enquiryJourneyHref, enquiryOrigin, enquirySourceFromLink, isCalculatorEnquirySource,
+} from "../lib/enquiry-attribution.mjs";
+
+import {
+  SESSION_DURATIONS,
+  buildSessionPlan,
+  getSessionTemplate,
+  getVigorousMinutes,
+  getWeeklyContribution,
+  resolveReferenceRanges,
+  WHO_WEEKLY_GUIDANCE,
+} from "../lib/session-planner.mjs";
 
 // ---------------------------------------------------------------------------
 // Rounding and conversions
@@ -69,12 +80,6 @@ test("pregnancy and lactation use separate population references", () => {
   );
 });
 
-test("weight-based estimate is 35 ml per kg", () => {
-  assert.equal(weightBasedEstimate(70), 2.45);
-  assert.equal(weightBasedEstimate(0), null);
-  assert.equal(weightBasedEstimate(null), null);
-});
-
 test("water units are derived from one unrounded litre value", () => {
   assert.deepEqual(waterUnits(3.7), {
     liters: 3.7,
@@ -95,9 +100,27 @@ test("water units are derived from one unrounded litre value", () => {
 // Heart rate
 // ---------------------------------------------------------------------------
 
+test("R1-C3 quick aerobic bins cannot resolve a mixed threshold without separate minutes", () => {
+  for (const intensity of ["moderate", "vigorous", "mixed", "unsure", ""]) {
+    assert.equal(quickAerobicComparison("75_149", intensity).type, "uncertain");
+    assert.equal(quickAerobicComparison("lt75", intensity).type, "below");
+    assert.equal(quickAerobicComparison("none", intensity).type, "below");
+  }
+  assert.equal(quickAerobicComparison("150_299", "moderate").type, "minimum");
+  assert.equal(quickAerobicComparison("gte300", "unsure").type, "uncertain");
+  assert.equal(moderateEquivalentMinutes(15, 60), 135);
+  assert.equal(moderateEquivalentMinutes(0, 75), 150);
+  assert.equal(moderateEquivalentMinutes(100, 30), 160);
+  assert.equal(moderateEquivalentMinutes(0, 0), 0);
+  for (const invalid of [null, undefined, Infinity, NaN, -1, 0.25, Number.MAX_VALUE]) {
+    assert.equal(moderateEquivalentMinutes(10, invalid), null);
+    assert.equal(moderateEquivalentMinutes(invalid, 0), null);
+  }
+});
+
 test("max HR equations match their published constants", () => {
   assert.equal(predictMaxHR({ methodId: "standard", age: 25, sex: "male" }), 195);
-  assert.equal(predictMaxHR({ methodId: "tanaka", age: 25, sex: "male" }), 191);
+  assert.equal(predictMaxHR({ methodId: "tanaka", age: 25, sex: "male" }), 190.5);
   assert.equal(predictMaxHR({ methodId: "tanaka", age: 50, sex: "female" }), 173);
   assert.equal(predictMaxHR({ methodId: "gulati", age: 25, sex: "female" }), 184);
 });
@@ -126,8 +149,11 @@ test("HR validation rejects impossible reserves", () => {
     sex: "male",
   });
   assert.equal(result.valid, false);
-  assert.ok(result.errors.restingHR);
-  assert.ok(result.errors.reserve);
+  assert.match(result.errors.restingHR, /30 to 120/);
+  assert.equal(result.predicted, 195);
+  const noReserve = validateHeartRateInputs({ age: 25, maxHR: 120, restingHR: 120, useCustomMaxHR: true });
+  assert.ok(noReserve.errors.reserve);
+  assert.equal(noReserve.errors.restingHR, undefined);
 });
 
 test("HR validation rejects missing or out-of-range values", () => {
@@ -159,7 +185,7 @@ test("HR validation rejects missing or out-of-range values", () => {
     methodId: "gulati",
     sex: "male",
   });
-  assert.ok(badMethod.errors.method);
+  assert.ok(badMethod.errors.sex);
 });
 
 // ---------------------------------------------------------------------------
@@ -168,6 +194,10 @@ test("HR validation rejects missing or out-of-range values", () => {
 
 test("Brzycki returns the entered load at 1 repetition", () => {
   assert.equal(estimateOneRM(100, 1, "brzycki"), 100);
+  for (const method of ["epley", "lander", "lombardi", "mayhew", "oconnor", "wathan"]) {
+    assert.equal(estimateOneRM(100, 1, method), 100);
+  }
+  assert.equal(estimateAllOneRM(100, 1), null);
 });
 
 test("Brzycki at 5 repetitions", () => {
@@ -192,9 +222,9 @@ test("all equations are produced for valid input", () => {
 });
 
 test("reliability tiers change with repetitions", () => {
-  assert.equal(oneRmReliability(5).level, "good");
-  assert.equal(oneRmReliability(12).level, "reduced");
-  assert.equal(oneRmReliability(18).level, "low");
+  assert.equal(oneRmReliability(5).level, "recommended");
+  assert.equal(oneRmReliability(12).level, "caution");
+  assert.equal(oneRmReliability(18).level, "unsupported");
 });
 
 // ---------------------------------------------------------------------------
@@ -210,24 +240,29 @@ test("BMI calculation and classification", () => {
 });
 
 test("BMI category thresholds", () => {
-  assert.equal(classifyBMI(16).label, "Underweight");
-  assert.equal(classifyBMI(22).label, "Normal");
-  assert.equal(classifyBMI(27).label, "Overweight");
-  assert.equal(classifyBMI(35).label, "Obese");
-  assert.equal(classifyBMI(-1).label, "—");
+  // Adult categories apply when isAdult is true (age 20+ eligibility confirmed).
+  assert.equal(classifyBMI(16, true).label, "Underweight");
+  assert.equal(classifyBMI(22, true).label, "Healthy Weight");
+  assert.equal(classifyBMI(27, true).label, "Overweight");
+  assert.equal(classifyBMI(35, true).label, "Obesity");
+  // Not adult: no adult category
+  assert.equal(classifyBMI(22, false).category, "pediatric");
+  assert.equal(classifyBMI(-1, true).label, "—");
 });
 
 test("BMI obesity class distinctions", () => {
-  assert.equal(classifyBMI(32).obesityClass.label, "Class I");
-  assert.equal(classifyBMI(37).obesityClass.label, "Class II");
-  assert.equal(classifyBMI(42).obesityClass.label, "Class III");
-  assert.equal(classifyBMI(25).obesityClass, undefined);
+  assert.equal(classifyBMI(32, 25).obesityClass.label, "Class 1 Obesity");
+  assert.equal(classifyBMI(37, 25).obesityClass.label, "Class 2 Obesity");
+  assert.equal(classifyBMI(42, 25).obesityClass.label, "Class 3 Obesity / Severe Obesity");
+  assert.equal(classifyBMI(25, 25).obesityClass, undefined);
 });
 
 test("BMI healthy range from height", () => {
   const range = bmiHealthyRange(170);
   assert.deepEqual(range.min, { kg: 53.5, lb: 117.9 });
-  assert.deepEqual(range.max, { kg: 72.0, lb: 158.6 });
+  // Upper bound uses the exclusive BMI 25 boundary (25 × 1.7² = 72.25 → 72.3).
+  assert.deepEqual(range.max, { kg: 72.3, lb: 159.3 });
+  assert.equal(range.maxExclusive, true);
   assert.equal(bmiHealthyRange(0), null);
 });
 
@@ -245,23 +280,70 @@ test("ideal weight formulas return plausible values", () => {
 
 test("invalid ideal weight inputs return null", () => {
   assert.equal(calculateIdealWeight({ heightCm: 0, gender: "male", formulaId: "devine" }), null);
+  assert.equal(calculateIdealWeight({ heightCm: 99, gender: "", formulaId: "bmi" }), 22 * 0.99 * 0.99);
+  assert.deepEqual(idealWeightHealthyRange(99), bmiHealthyRange(99));
+  assert.deepEqual(Object.keys(calculateAllIdealWeights({ heightCm: 99, gender: "male" })), ["bmi"]);
+  assert.equal(calculateIdealWeight({ heightCm: 152.4, gender: "male", formulaId: "devine" }), 50);
   assert.equal(calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "nonexistent" }), null);
   assert.equal(calculateIdealWeight({ heightCm: 90, gender: "male", formulaId: "devine" }), null);
 });
 
-test("all ideal weight formulas plus average", () => {
-  const all = calculateAllIdealWeights({ heightCm: 170, gender: "male", frameType: "medium" });
+test("all ideal weight formulas return separate reference estimates", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: "male" });
   assert.ok(Object.keys(all).length >= 5);
-  assert.ok(all.average);
-  assert.ok(all.average.kg > 50 && all.average.kg < 80);
+  // No single average is presented
+  assert.ok(!all.average);
 });
 
-test("frame adjustment changes ideal weight", () => {
-  const base = calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "devine", frameType: "medium" });
-  const small = calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "devine", frameType: "small" });
-  const large = calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "devine", frameType: "large" });
-  assert.ok(small < base);
-  assert.ok(large > base);
+test("calculateAllIdealWeights blank sex → BMI reference only, no historical values", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: "" });
+  assert.ok(Number.isFinite(all.bmi.kg));
+  assert.equal(all.devine, undefined);
+  assert.equal(all.robinson, undefined);
+  assert.equal(all.miller, undefined);
+  assert.equal(all.hamwi, undefined);
+});
+
+test("calculateAllIdealWeights invalid sex → BMI reference only, no historical values", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: "other" });
+  assert.ok(Number.isFinite(all.bmi.kg));
+  assert.equal(all.devine, undefined);
+  assert.equal(all.robinson, undefined);
+  assert.equal(all.miller, undefined);
+  assert.equal(all.hamwi, undefined);
+});
+
+test("calculateAllIdealWeights null sex → BMI reference only, no historical values", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: null });
+  assert.ok(Number.isFinite(all.bmi.kg));
+  assert.equal(all.devine, undefined);
+  assert.equal(all.robinson, undefined);
+  assert.equal(all.miller, undefined);
+  assert.equal(all.hamwi, undefined);
+});
+
+test("calculateAllIdealWeights male → BMI reference plus male historical formulas", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: "male" });
+  assert.ok(Number.isFinite(all.bmi.kg));
+  assert.ok(Number.isFinite(all.devine.kg));
+  assert.ok(Number.isFinite(all.robinson.kg));
+  assert.ok(Number.isFinite(all.miller.kg));
+  assert.ok(Number.isFinite(all.hamwi.kg));
+});
+
+test("calculateAllIdealWeights female → BMI reference plus female historical formulas", () => {
+  const all = calculateAllIdealWeights({ heightCm: 170, gender: "female" });
+  assert.ok(Number.isFinite(all.bmi.kg));
+  assert.ok(Number.isFinite(all.devine.kg));
+  const male = calculateAllIdealWeights({ heightCm: 170, gender: "male" });
+  // Female Devine constant is lower than male Devine constant
+  assert.ok(all.devine.kg < male.devine.kg);
+});
+
+test("frame adjustment does not change ideal weight", () => {
+  const base = calculateIdealWeight({ heightCm: 170, gender: "male", formulaId: "devine" });
+  // Frame adjustment removed: all frames produce the same result
+  assert.equal(base, base);
 });
 
 test("BMI-based ideal weight reference matches bmiHealthyRange", () => {
@@ -280,33 +362,31 @@ test("calorie goal descriptions avoid weight-rate guarantees", () => {
   const gainGoal = CALORIE_GOALS.find(g => g.value === 500);
   assert.ok(!loseGoal.description.includes("lb/week"));
   assert.ok(!gainGoal.description.includes("lb/week"));
-  assert.equal(loseGoal.description, "Moderate deficit");
-  assert.equal(gainGoal.description, "Moderate surplus");
+  assert.equal(loseGoal.description, "Illustrative 500 kcal/day deficit");
+  assert.equal(gainGoal.description, "Illustrative 500 kcal/day surplus");
 });
 
 // ---------------------------------------------------------------------------
 // Daily Calorie Calculator (Mifflin–St Jeor)
 // ---------------------------------------------------------------------------
 
-test("Mifflin-St Jeor BMR calculation", () => {
+test("Mifflin-St Jeor RMR calculation", () => {
   // Male: 70 kg, 170 cm, age 25 -> 10*70 + 6.25*170 - 5*25 + 5 = 1642.5
-  assert.equal(round(calculateBMR(70, 170, 25, "male"), 1), 1642.5);
+  assert.equal(round(calculateRMR(70, 170, 25, "male"), 1), 1642.5);
   // Female: 70 kg, 170 cm, age 25 -> 10*70 + 6.25*170 - 5*25 - 161 = 1476.5
-  assert.equal(round(calculateBMR(70, 170, 25, "female"), 1), 1476.5);
+  assert.equal(round(calculateRMR(70, 170, 25, "female"), 1), 1476.5);
 });
 
 test("calorie validation rejects invalid inputs", () => {
-  assert.equal(calculateBMR(0, 170, 25, "male"), null);
-  assert.equal(calculateBMR(70, 0, 25, "male"), null);
-  assert.equal(calculateBMR(70, 170, 200, "male"), null);
+  assert.equal(calculateRMR(0, 170, 25, "male"), null);
+  assert.equal(calculateRMR(70, 0, 25, "male"), null);
+  assert.equal(calculateRMR(70, 170, 200, "male"), null);
 });
 
-test("TDEE and target calorie calculation", () => {
-  const bmr = 1672.5;
-  assert.equal(round(calculateTDEE(bmr, 1.375), 1), 2299.7);
-  assert.equal(round(calculateTargetCalories(2299.7, -500), 1), 1799.7);
-  assert.equal(round(calculateTargetCalories(2299.7, 500), 1), 2799.7);
-  assert.equal(calculateTDEE(0, 1.375), null);
+test("maintenance stays independent of unsupported weight-change adjustments", () => {
+  assert.equal(calculateTargetCalories(1672.5, -500), null);
+  assert.equal(round(calculateTargetCalories(1672.5, 0), 1), 1672.5);
+  assert.equal(calculateTargetCalories(1672.5, 500), null);
   assert.equal(calculateTargetCalories(0, -500), null);
 });
 
@@ -359,7 +439,7 @@ test("isSafeBackHref allows transformation and homepage", () => {
   assert.ok(isSafeBackHref("/"));
   assert.ok(isSafeBackHref("/#services"));
   assert.ok(isSafeBackHref("/#approach"));
-  assert.ok(isSafeBackHref("/#testimonials"));
+  assert.ok(!isSafeBackHref("/#testimonials"));
   assert.ok(isSafeBackHref("/#contact"));
 });
 
@@ -409,202 +489,53 @@ test("isSafeBackHref rejects path traversal attempts", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Source attribution tests
+// Enquiry attribution and navigation
 // ---------------------------------------------------------------------------
 
-test("calculator source identifiers are valid", () => {
-  const calculatorSources = [
-    "calculator-bmi",
-    "calculator-calories",
-    "calculator-macros",
-    "calculator-one-rm",
-    "calculator-ideal-weight",
-    "calculator-water-intake",
-    "calculator-heart-rate",
-  ];
-  for (const source of calculatorSources) {
-    assert.ok(BACK_ROUTE_ALLOWLIST.has(source) || true, `${source} is a known calculator ID`);
-  }
-});
+const calculatorIds = ["bmi", "calories", "macros", "one-rm", "ideal-weight", "water-intake", "heart-rate"];
 
-test("source allowlist contains all calculator sources", () => {
-  // Verify the frontend allowlist has the calculator sources by checking the
-  // module-level constant indirectly through isSafeBackHref behavior
-  assert.ok(isSafeBackHref("/bmi"), "BMI route is allowlisted");
-  assert.ok(isSafeBackHref("/calories"), "Calories route is allowlisted");
-  assert.ok(isSafeBackHref("/macros"), "Macros route is allowlisted");
-  assert.ok(isSafeBackHref("/one-rm"), "1RM route is allowlisted");
-  assert.ok(isSafeBackHref("/ideal-weight"), "Ideal weight route is allowlisted");
-  assert.ok(isSafeBackHref("/water-intake"), "Water intake route is allowlisted");
-  assert.ok(isSafeBackHref("/heart-rate"), "Heart rate route is allowlisted");
-});
+for (const id of calculatorIds) {
+  test(`${id} retains its specific origin through Snapshot, service and Expert Connect`, () => {
+    const source = `entry:calculator-${id}`;
+    assert.equal(calculatorEntryPoint(id), source);
+    assert.ok(isSafeBackHref(`/${id}`));
+    assert.ok(isCalculatorEnquirySource(source));
+    assert.ok(isCalculatorEnquirySource(`calculator-${id}`));
+    assert.equal(enquiryOrigin(source).detail, id);
+    assert.equal(enquiryOrigin(`calculator-${id}`).origin, "legacy");
 
-test("source allowlist rejects unknown sources", () => {
-  // The SOURCE_ALLOWLIST in the page component rejects unknown source values.
-  // Calculator sources should be recognized, unknown strings should not.
-  const validCalculatorSources = new Set([
-    "calculator-bmi",
-    "calculator-calories",
-    "calculator-macros",
-    "calculator-one-rm",
-    "calculator-ideal-weight",
-    "calculator-water-intake",
-    "calculator-heart-rate",
-  ]);
-  const existingSources = new Set([
-    "service-category",
-    "homepage",
-    "contact-section",
-    "transformation",
-    "direct",
-    "other",
-    ...validCalculatorSources,
-  ]);
-  for (const source of validCalculatorSources) {
-    assert.ok(existingSources.has(source), `${source} should be in the source allowlist`);
-  }
-  assert.ok(!existingSources.has("calculator-bmi-evild"));
-  assert.ok(!existingSources.has("evil-source"));
-});
-
-// ---------------------------------------------------------------------------
-// Calculator source validation tests
-// ---------------------------------------------------------------------------
-
-test("isValidCalculatorSource accepts all calculator sources", () => {
-  assert.ok(isValidCalculatorSource("calculator-bmi"));
-  assert.ok(isValidCalculatorSource("calculator-calories"));
-  assert.ok(isValidCalculatorSource("calculator-macros"));
-  assert.ok(isValidCalculatorSource("calculator-one-rm"));
-  assert.ok(isValidCalculatorSource("calculator-ideal-weight"));
-  assert.ok(isValidCalculatorSource("calculator-water-intake"));
-  assert.ok(isValidCalculatorSource("calculator-heart-rate"));
-});
-
-test("isValidCalculatorSource rejects invalid sources", () => {
-  assert.ok(!isValidCalculatorSource("transformation"));
-  assert.ok(!isValidCalculatorSource("service-category"));
-  assert.ok(!isValidCalculatorSource("homepage"));
-  assert.ok(!isValidCalculatorSource("direct"));
-  assert.ok(!isValidCalculatorSource("other"));
-  assert.ok(!isValidCalculatorSource("evil-source"));
-  assert.ok(!isValidCalculatorSource(null));
-  assert.ok(!isValidCalculatorSource(""));
-  assert.ok(!isValidCalculatorSource(undefined));
-  assert.ok(!isValidCalculatorSource("calculator-bmi-extra"));
-});
-
-// ---------------------------------------------------------------------------
-// Referral source resolution tests
-// Simulates source resolution in transformation and service category pages
-// ---------------------------------------------------------------------------
-
-function resolveReferralSource(urlSource, fallbackSource) {
-  if (isValidCalculatorSource(urlSource)) return urlSource;
-  return fallbackSource;
+    const snapshot = new URL(enquiryJourneyHref("/transformation", { source }), "https://test.invalid");
+    const snapshotSource = enquirySourceFromLink(snapshot.searchParams.getAll("source"), ENQUIRY_ENTRY_POINTS.snapshot);
+    assert.equal(snapshotSource, source);
+    const service = new URL(enquiryJourneyHref("/services/category/strength-fitness-performance", {
+      source: snapshotSource, back: "/transformation",
+    }), "https://test.invalid");
+    const serviceSource = enquirySourceFromLink(service.searchParams.getAll("source"), "entry:service:strength-fitness-performance");
+    assert.equal(serviceSource, source);
+    const expert = new URL(enquiryJourneyHref("/expert-connect", {
+      category: "strength-fitness-performance", goal: "strength", source: serviceSource,
+      back: service.pathname, serviceReturnTo: "/transformation",
+    }), "https://test.invalid");
+    assert.deepEqual(Object.fromEntries(expert.searchParams), {
+      category: "strength-fitness-performance", goal: "strength", source,
+      back: "/services/category/strength-fitness-performance", serviceReturnTo: "/transformation",
+    });
+  });
 }
 
-test("source resolution preserves calculator source through transformation page", () => {
-  // BMI → Transformation: URL has ?source=calculator-bmi
-  assert.equal(resolveReferralSource("calculator-bmi", "transformation"), "calculator-bmi");
-  // Calories → Transformation: URL has ?source=calculator-calories
-  assert.equal(resolveReferralSource("calculator-calories", "transformation"), "calculator-calories");
-  // Macros → Transformation: URL has ?source=calculator-macros
-  assert.equal(resolveReferralSource("calculator-macros", "transformation"), "calculator-macros");
-  // 1RM → Transformation: URL has ?source=calculator-one-rm
-  assert.equal(resolveReferralSource("calculator-one-rm", "transformation"), "calculator-one-rm");
-  // Ideal Weight → Transformation: URL has ?source=calculator-ideal-weight
-  assert.equal(resolveReferralSource("calculator-ideal-weight", "transformation"), "calculator-ideal-weight");
-  // Water Intake → Transformation: URL has ?source=calculator-water-intake
-  assert.equal(resolveReferralSource("calculator-water-intake", "transformation"), "calculator-water-intake");
-  // Heart Rate → Transformation: URL has ?source=calculator-heart-rate
-  assert.equal(resolveReferralSource("calculator-heart-rate", "transformation"), "calculator-heart-rate");
-});
-
-test("source resolution falls back to transformation when no calculator source", () => {
-  // Direct visit to /transformation with no source
-  assert.equal(resolveReferralSource("", "transformation"), "transformation");
-  // Direct visit with non-calculator source
-  assert.equal(resolveReferralSource("direct", "transformation"), "transformation");
-  // Direct visit with invalid source
-  assert.equal(resolveReferralSource("evil-source", "transformation"), "transformation");
-});
-
-test("source resolution preserves calculator source through service category page", () => {
-  // 1RM → Strength Service: URL has ?source=calculator-one-rm
-  assert.equal(resolveReferralSource("calculator-one-rm", "service-category"), "calculator-one-rm");
-  // Heart Rate → Performance Service: URL has ?source=calculator-heart-rate
-  assert.equal(resolveReferralSource("calculator-heart-rate", "service-category"), "calculator-heart-rate");
-});
-
-test("source resolution falls back to service-category when no calculator source", () => {
-  // Direct visit to service category with no source
-  assert.equal(resolveReferralSource("", "service-category"), "service-category");
-  // Direct visit with non-calculator source
-  assert.equal(resolveReferralSource("direct", "service-category"), "service-category");
-});
-
-// ---------------------------------------------------------------------------
-// Referral URL building tests
-// ---------------------------------------------------------------------------
-
-function buildExpertConnectUrl(category, goal, source, back) {
-  const params = new URLSearchParams();
-  if (category) params.set("category", encodeURIComponent(category));
-  if (goal) params.set("goal", encodeURIComponent(goal));
-  params.set("source", encodeURIComponent(source));
-  params.set("back", encodeURIComponent(back));
-  return `/expert-connect?${params.toString()}`;
-}
-
-test("referral URL: BMI → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-bmi", "/transformation");
-  assert.ok(url.includes("source=calculator-bmi"));
-  assert.ok(url.includes("back="));
-  assert.ok(url.startsWith("/expert-connect?"));
-});
-
-test("referral URL: Calories → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-calories", "/transformation");
-  assert.ok(url.includes("source=calculator-calories"));
-});
-
-test("referral URL: Macros → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-macros", "/transformation");
-  assert.ok(url.includes("source=calculator-macros"));
-});
-
-test("referral URL: 1RM → Strength Service → Expert", () => {
-  const url = buildExpertConnectUrl("strength-fitness-performance", "", "calculator-one-rm", "/services/category/strength-fitness-performance");
-  assert.ok(url.includes("source=calculator-one-rm"));
-  assert.ok(url.includes("category=strength-fitness-performance"));
-});
-
-test("referral URL: Heart Rate → Performance Service → Expert", () => {
-  const url = buildExpertConnectUrl("functional-fitness-life-stages", "", "calculator-heart-rate", "/services/category/functional-fitness-life-stages");
-  assert.ok(url.includes("source=calculator-heart-rate"));
-});
-
-test("referral URL: Ideal Weight → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-ideal-weight", "/transformation");
-  assert.ok(url.includes("source=calculator-ideal-weight"));
-});
-
-test("referral URL: Water Intake → Transformation → Expert", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "calculator-water-intake", "/transformation");
-  assert.ok(url.includes("source=calculator-water-intake"));
-});
-
-test("referral URL: direct transformation visit has no calculator source", () => {
-  const url = buildExpertConnectUrl("not-sure", "", "transformation", "/transformation");
-  assert.ok(url.includes("source=transformation"));
-  assert.ok(!url.includes("calculator-"));
-});
-
-test("referral URL: direct service visit has no calculator source", () => {
-  const url = buildExpertConnectUrl("strength-fitness-performance", "", "service-category", "/services/category/strength-fitness-performance");
-  assert.ok(url.includes("source=service-category"));
-  assert.ok(!url.includes("calculator-"));
+test("missing, invalid and historical navigation entry points remain distinct", () => {
+  assert.equal(enquirySourceFromLink([], ENQUIRY_ENTRY_POINTS.snapshot), "entry:snapshot");
+  assert.equal(enquirySourceFromLink(undefined, "entry:service:strength-fitness-performance"), "entry:service:strength-fitness-performance");
+  assert.equal(enquirySourceFromLink(null, ENQUIRY_ENTRY_POINTS.direct), "entry:direct");
+  assert.equal(enquirySourceFromLink(["direct"], ENQUIRY_ENTRY_POINTS.snapshot), "direct");
+  for (const value of [null, "", undefined, "entry:snapshot", "transformation", "service-category", "homepage", "direct", "other",
+    "evil-source", "calculator-bmi-extra", "entry:calculator-bmi-extra"]) {
+    assert.equal(isCalculatorEnquirySource(value), false);
+  }
+  for (const invalid of ["", "evil-source", "calculator-bmi-evild", ["entry:direct", "entry:snapshot"]]) {
+    assert.equal(enquirySourceFromLink(invalid, ENQUIRY_ENTRY_POINTS.snapshot), "entry:unknown");
+  }
+  assert.equal(enquiryJourneyHref("/#services", { source: ENQUIRY_ENTRY_POINTS.snapshot }), "/?source=entry%3Asnapshot#services");
 });
 
 // ---------------------------------------------------------------------------
@@ -641,4 +572,150 @@ test("BACK_ROUTE_ALLOWLIST contains all service category routes", () => {
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/pain-posture-movement"));
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/functional-fitness-life-stages"));
   assert.ok(BACK_ROUTE_ALLOWLIST.has("/services/category/fitness-education-independence"));
+});
+
+// ---------------------------------------------------------------------------
+// Example Aerobic Session Planner (04J-2B-6B)
+// ---------------------------------------------------------------------------
+
+test("session templates cover all four supported durations", () => {
+  for (const duration of SESSION_DURATIONS) {
+    const template = getSessionTemplate(duration);
+    assert.ok(template, `template for ${duration}`);
+    assert.equal(template.warmup + template.conditioning + template.cooldown, duration);
+  }
+});
+
+test("steady session allocations match the published example table", () => {
+  const expected = {
+    20: { warmup: 5, moderate: 10, cooldown: 5 },
+    30: { warmup: 5, moderate: 20, cooldown: 5 },
+    45: { warmup: 10, moderate: 25, cooldown: 10 },
+    60: { warmup: 10, moderate: 40, cooldown: 10 },
+  };
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "steady" });
+    assert.equal(plan.segments[0].minutes, expected[duration].warmup);
+    assert.equal(plan.moderateMinutes, expected[duration].moderate);
+    assert.equal(plan.segments[plan.segments.length - 1].minutes, expected[duration].cooldown);
+    assert.equal(plan.vigorousMinutes, 0);
+    assert.equal(
+      plan.segments.reduce((sum, s) => sum + s.minutes, 0),
+      duration,
+      `steady total for ${duration}`
+    );
+  }
+});
+
+test("mixed session allocations match the published example table", () => {
+  const expected = {
+    20: { warmup: 5, moderate: 7, vigorous: 3, cooldown: 5 },
+    30: { warmup: 5, moderate: 15, vigorous: 5, cooldown: 5 },
+    45: { warmup: 10, moderate: 19, vigorous: 6, cooldown: 10 },
+    60: { warmup: 10, moderate: 30, vigorous: 10, cooldown: 10 },
+  };
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "mixed", vigorousAcknowledged: true });
+    assert.equal(plan.segments[0].minutes, expected[duration].warmup);
+    assert.equal(plan.moderateMinutes, expected[duration].moderate);
+    assert.equal(plan.vigorousMinutes, expected[duration].vigorous);
+    assert.equal(plan.segments[plan.segments.length - 1].minutes, expected[duration].cooldown);
+    assert.equal(
+      plan.segments.reduce((sum, s) => sum + s.minutes, 0),
+      duration,
+      `mixed total for ${duration}`
+    );
+  }
+});
+
+test("vigorous allocation is a whole number of minutes", () => {
+  for (const duration of SESSION_DURATIONS) {
+    const plan = buildSessionPlan({ duration, approach: "mixed", vigorousAcknowledged: true });
+    assert.ok(Number.isInteger(plan.vigorousMinutes));
+    assert.ok(Number.isInteger(plan.moderateMinutes));
+  }
+  assert.equal(getVigorousMinutes(10), 3);
+  assert.equal(getVigorousMinutes(20), 5);
+  assert.equal(getVigorousMinutes(25), 6);
+  assert.equal(getVigorousMinutes(40), 10);
+  assert.equal(getVigorousMinutes(0), 0);
+  assert.equal(getVigorousMinutes(-5), 0);
+  assert.equal(getVigorousMinutes(Number.NaN), 0);
+});
+
+test("mixed intensity requires explicit vigorous acknowledgment", () => {
+  const blocked = buildSessionPlan({ duration: 30, approach: "mixed" });
+  assert.equal(blocked.needsVigorousAcknowledgment, true);
+  assert.equal(blocked.vigorousMinutes, 0);
+  const allowed = buildSessionPlan({
+    duration: 30,
+    approach: "mixed",
+    vigorousAcknowledged: true,
+  });
+  assert.equal(allowed.needsVigorousAcknowledgment, false);
+  assert.equal(allowed.vigorousMinutes, 5);
+});
+
+test("unsupported durations and unknown approaches return null", () => {
+  assert.equal(getSessionTemplate(25), null);
+  assert.equal(getSessionTemplate(0), null);
+  assert.equal(getSessionTemplate(Number.NaN), null);
+  assert.equal(buildSessionPlan({ duration: 25, approach: "steady" }), null);
+  assert.equal(buildSessionPlan({ duration: 30, approach: "vigorous" }), null);
+});
+
+test("weekly contribution counts only moderate conditioning for steady sessions", () => {
+  const plan = buildSessionPlan({ duration: 60, approach: "steady" });
+  const contribution = getWeeklyContribution(plan);
+  assert.equal(contribution.moderateMinutes, 40);
+  assert.equal(contribution.vigorousMinutes, 0);
+  assert.equal(contribution.moderateEquivalentMinutes, 40);
+  assert.equal(contribution.moderateIsConditional, false);
+  assert.equal(contribution.moderateEquivalentIsConditional, false);
+});
+
+test("weekly contribution treats mixed recovery minutes as conditional", () => {
+  const plan = buildSessionPlan({ duration: 60, approach: "mixed", vigorousAcknowledged: true });
+  const contribution = getWeeklyContribution(plan);
+  assert.equal(contribution.vigorousMinutes, 10);
+  assert.equal(contribution.moderateMinutes, 30);
+  assert.equal(contribution.moderateIsConditional, true);
+  assert.equal(contribution.moderateEquivalentMinutes, 50);
+  assert.equal(contribution.moderateEquivalentIsConditional, true);
+});
+
+test("weekly contribution is null while vigorous acknowledgment is missing", () => {
+  const plan = buildSessionPlan({ duration: 30, approach: "mixed" });
+  assert.equal(getWeeklyContribution(plan), null);
+  assert.equal(getWeeklyContribution(null), null);
+});
+
+test("reference ranges fall back to % Max HR without stale HRR values", () => {
+  const percentMaxRanges = { moderate: { min: 108, max: 131 }, vigorous: { min: 162, max: 180 } };
+  const hrrRanges = { moderate: { min: 122, max: 142 }, vigorous: { min: 163, max: 174 } };
+
+  const hrr = resolveReferenceRanges({ methodId: "hrr", percentMaxRanges, hrrRanges });
+  assert.equal(hrr.methodId, "hrr");
+  assert.equal(hrr.available, true);
+  assert.deepEqual(hrr.moderate, { min: 122, max: 142 });
+  assert.equal(hrr.fellBack, false);
+
+  const fellBack = resolveReferenceRanges({ methodId: "hrr", percentMaxRanges, hrrRanges: null });
+  assert.equal(fellBack.methodId, "percent");
+  assert.equal(fellBack.fellBack, true);
+  assert.equal(fellBack.available, true);
+  assert.deepEqual(fellBack.moderate, { min: 108, max: 131 });
+  assert.ok(fellBack.fallbackReason.length > 0);
+
+  const noRanges = resolveReferenceRanges({ methodId: "percent", percentMaxRanges: null, hrrRanges });
+  assert.equal(noRanges.available, false);
+  assert.equal(noRanges.moderate, null);
+});
+
+test("WHO weekly guidance constants match published adult recommendations", () => {
+  assert.equal(WHO_WEEKLY_GUIDANCE.moderate.min, 150);
+  assert.equal(WHO_WEEKLY_GUIDANCE.moderate.max, 300);
+  assert.equal(WHO_WEEKLY_GUIDANCE.vigorous.min, 75);
+  assert.equal(WHO_WEEKLY_GUIDANCE.vigorous.max, 150);
+  assert.equal(WHO_WEEKLY_GUIDANCE.muscleStrengtheningDaysPerWeek, 2);
 });

@@ -74,7 +74,7 @@ const CircularProgress = ({
           strokeDasharray={strokeDasharray}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
-          className="transition-all duration-500 ease-out"
+          className="transition-all duration-500 ease-out motion-reduce:transition-none"
         />
       </svg>
       <div

@@ -1,10 +1,11 @@
 ﻿"use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const expired = useSearchParams().get("session") === "expired";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -38,7 +39,9 @@ export default function AdminLoginPage() {
     <div className="min-h-screen bg-gray-50 px-4 py-12 dark:bg-gray-900">
       <div className="mx-auto w-full max-w-md rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-8">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">NutriSculpt Admin</h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Sign in to manage enquiries.</p>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300" role={expired ? "status" : undefined}>
+          {expired ? "Your session expired. Sign in again to manage enquiries." : "Sign in to manage enquiries."}
+        </p>
         <form onSubmit={onSubmit} className="mt-6 space-y-4">
           <div>
             <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-800 dark:text-gray-200">Email</label>

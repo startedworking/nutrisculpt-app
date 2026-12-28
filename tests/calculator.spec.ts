@@ -1,104 +1,68 @@
-import { test, expect } from "@playwright/test";
-import * as fs from "fs";
+import { expect, test } from "@playwright/test";
+import {
+  calculatorShareButton, closeCalculatorShare, downloadCalculatorPreview,
+  openCalculatorShare, selectCalculatorResults, waitForCalculatorPreview,
+} from "./fixtures/calculator-sharing";
 
-const weightInput = (page, label) =>
-  page.locator(`label:has-text('${label}') + input`);
+const confirmAdult = (page) => page.getByLabel("I am 20 years of age or older.");
 
-test.describe("NutriSculpt calculator interactions & PNG export", () => {
-  test("BMI: defaults, valid entry, unit switch, validation, result update", async ({
-  page,
-}) => {
-    await page.goto("/bmi");
+async function bmiMeasurements(page) {
+  await page.goto("/bmi");
+  await page.getByLabel("Weight (kg)").fill("80");
+  await page.getByLabel("Height (cm)").fill("175");
+}
 
-    await expect(weightInput(page, "Weight (kg)")).toHaveValue("70");
-    await expect(weightInput(page, "Height (cm)")).toHaveValue("170");
-    await expect(page.getByPlaceholder("25")).toHaveValue("25");
+test.describe("NutriSculpt calculator interactions and PNG export", () => {
+  test("BMI: adult confirmation gates the result and personal sharing", async ({ page }) => {
+    await bmiMeasurements(page);
+    const panel = page.getByRole("region", { name: "Your BMI Result" });
+    await expect(confirmAdult(page)).not.toBeChecked();
+    await expect(panel.getByText(/Please confirm that you are 20 years/)).toBeVisible();
+    await expect(panel.getByText("26.1", { exact: true })).not.toBeVisible();
+    let dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeDisabled();
+    await closeCalculatorShare(dialog);
 
-    await weightInput(page, "Weight (kg)").fill("80");
-    await weightInput(page, "Height (cm)").fill("175");
-
-    await expect(page.getByText("Your BMI Result")).toBeVisible();
-    await expect(page.getByText("26.1", { exact: true }).first()).toBeVisible();
-
-    await page.getByRole("button", { name: /Imperial/i }).click();
-    await expect(weightInput(page, "Weight (lb)")).toHaveValue("176.4");
-    await expect(page.getByPlaceholder("Feet")).toBeVisible();
-
-    await page.getByRole("button", { name: /Metric/i }).click();
-    await page.getByPlaceholder("25").fill("16");
-    await expect(
-      page.getByText(/intended for adults age 18 and older/),
-    ).toBeVisible();
+    await confirmAdult(page).check();
+    await expect(panel.locator("[data-result-value]").first()).toHaveText("26.1 kg/m²");
+    dialog = await openCalculatorShare(page);
+    await expect(await selectCalculatorResults(dialog)).toHaveAttribute("alt", /26\.1 kg\/m²/);
   });
 
-  test("BMI shareable preview, menu open/close, PNG download, copy link", async ({
-  page,
-}) => {
-    await page.goto("/bmi");
-    await weightInput(page, "Weight (kg)").fill("80");
-    await weightInput(page, "Height (cm)").fill("175");
-
-    await expect(
-      page.getByRole("heading", { name: "Your Shareable Result" }),
-    ).toBeVisible();
-    await expect(page.getByText("Your BMI Result")).toBeVisible();
-
-    const shareBtn = page.getByRole("button", { name: /Share Result/i });
-    await shareBtn.click();
-    await expect(
-      page.getByRole("heading", { name: "Share Your Result" }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: /Download Image/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Copy Link/i })).toBeVisible();
-
-    await page.getByRole("button", { name: "×" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Share Your Result" }),
-    ).not.toBeVisible();
-
-    await shareBtn.click();
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: /Download Image/i }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toMatch(/_result\.png$/);
-    expect(await download.path()).toBeTruthy();
-    // eslint-disable-next-line no-console
-    console.log("PNG downloaded:", download.suggestedFilename());
-
-    await shareBtn.click();
-    await page.getByRole("button", { name: /Copy Link/i }).click();
-    try {
-      await expect(
-        page.getByRole("button", { name: /Copied!/i }),
-      ).toBeVisible({ timeout: 5000 });
-      // eslint-disable-next-line no-console
-      console.log("Copy-to-clipboard: succeeded");
-    } catch {
-      // eslint-disable-next-line no-console
-      console.log("Copy-to-clipboard: not supported in headless browser (expected limitation)");
-    }
+  test("BMI: valid adults receive a neutral image before disclosing a result", async ({ page }) => {
+    await bmiMeasurements(page);
+    await confirmAdult(page).check();
+    const dialog = await openCalculatorShare(page);
+    const preview = await waitForCalculatorPreview(dialog);
+    await expect(preview).toHaveAttribute("alt", /Body Mass Index/);
+    await expect(preview).not.toHaveAttribute("alt", /26\.1|Overweight/);
+    await expect(dialog.getByRole("radio", { name: "Include my results" })).toBeEnabled();
   });
 
-  test("downloaded PNG is a valid, readable image matching the preview", async ({
-    page,
-  }) => {
-    await page.goto("/bmi");
-    await weightInput(page, "Weight (kg)").fill("80");
-    await weightInput(page, "Height (cm)").fill("175");
+  test("BMI: share dialog close and reopen reset disclosure, and the public link stays unavailable", async ({ page }) => {
+    await bmiMeasurements(page);
+    await confirmAdult(page).check();
+    let dialog = await openCalculatorShare(page);
+    await selectCalculatorResults(dialog);
+    await expect(dialog.getByRole("button", { name: "Copy calculator link" })).toHaveCount(0);
+    await expect(dialog.getByText(/public calculator link is unavailable/)).toBeVisible();
+    await closeCalculatorShare(dialog);
 
-    const shareBtn = page.getByRole("button", { name: /Share Result/i });
-    await shareBtn.click();
-    const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: /Download Image/i }).click();
-    const download = await downloadPromise;
-    const path = await download.path();
-    expect(path).toBeTruthy();
-    const buffer = fs.readFileSync(path!);
-    // PNG signature: 89 50 4E 47 0D 0A 1A 0A
-    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    expect(buffer.subarray(0, 8).equals(pngSignature)).toBe(true);
-    expect(buffer.length).toBeGreaterThan(1000);
-    // eslint-disable-next-line no-console
-    console.log(`PNG valid, ${buffer.length} bytes, file: ${download.suggestedFilename()}`);
+    await expect(calculatorShareButton(page)).toBeFocused();
+    dialog = await openCalculatorShare(page);
+    await expect(dialog.getByRole("radio", { name: /Share calculator/ })).toBeChecked();
+    // Reopening starts a fresh PNG encode. Only the new neutral image can be downloadable.
+    const preview = await waitForCalculatorPreview(dialog);
+    await expect(preview).toHaveAttribute("alt", /^NutriSculpt · Body Mass Index\. See how body mass index relates weight to height/);
+    await expect(preview).not.toHaveAttribute("alt", /26\.1|Overweight/);
+    await expect(dialog.getByRole("button", { name: "Download image" })).toBeEnabled();
+  });
+
+  test("downloaded BMI PNG is a valid image matching the displayed preview", async ({ page }) => {
+    await bmiMeasurements(page);
+    await confirmAdult(page).check();
+    const dialog = await openCalculatorShare(page);
+    await selectCalculatorResults(dialog);
+    await downloadCalculatorPreview(page, dialog, "nutrisculpt-bmi.png");
   });
 });
