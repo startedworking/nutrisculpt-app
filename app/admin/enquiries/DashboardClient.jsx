@@ -10,6 +10,7 @@ import {
   enquiryContactActions, followUpBucket, formatAdminDate, formatAdminTimestamp, formatAppointment, formatEnquiryCount, isCalendarDate,
 } from "@/lib/admin-enquiry-workspace.mjs";
 import { enquiryOrigin } from "@/lib/enquiry-attribution.mjs";
+import BulkSelection from "./BulkSelection";
 import EnquiryDialogs from "./EnquiryDialogs";
 import { useAdminSummary } from "./AdminShell";
 import { dateField, EnquiryContactLinks, EnquiryStatus, field, muted, panel, primary, secondary, serviceLabel, WorkspaceHeading, WorkspaceRefresh } from "./AdminPrimitives";
@@ -30,7 +31,7 @@ const followUpColors = {
 const cell = "min-w-0 xl:px-4 xl:py-3";
 const tableHeading = "px-4 py-3 text-left text-xs font-semibold text-slate-700 dark:text-slate-200";
 
-function EnquiryTable({ items, today, trashed, consultations, appointmentReady, onSelect }) {
+function EnquiryTable({ items, today, trashed, consultations, appointmentReady, onSelect, checkbox, chosen }) {
   return (
     <table role="table" className="block w-full xl:table xl:table-fixed" aria-label={trashed ? "Trashed enquiries" : "Enquiry results"}>
       <thead role="rowgroup" className="sr-only bg-slate-50 dark:bg-slate-800/60 xl:not-sr-only xl:table-header-group">
@@ -49,9 +50,12 @@ function EnquiryTable({ items, today, trashed, consultations, appointmentReady, 
           const origin = enquiryOrigin(record.source);
           return (
             <tr role="row" key={record.id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 text-sm xl:table-row xl:p-0
-              ${followUp === "overdue" ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+              ${chosen.includes(record) ? "bg-blue-500/10" : followUp === "overdue" ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
               <td role="cell" className={cell}>
-                <p className="break-words font-semibold">{record.fullName || "Unnamed enquiry"}</p>
+                <div className="flex items-center gap-1">
+                  {checkbox(record)}
+                  <p className="min-w-0 break-words font-semibold">{record.fullName || "Unnamed enquiry"}</p>
+                </div>
                 {record.submittedAt && <time dateTime={record.submittedAt} className="mt-0.5 block text-xs text-slate-600 dark:text-slate-300">
                   Received {formatAdminTimestamp(record.submittedAt)} IST
                 </time>}
@@ -129,6 +133,7 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
   const [result, setResult] = useState({ state: "loading" });
   const [selected, setSelected] = useState(null);
   const [feedback, setFeedback] = useState("");
+  const [bulkError, setBulkError] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
   const resultsHeading = useRef(null);
   const invalidDates = Boolean(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo);
@@ -137,6 +142,7 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
   const expireListSession = useCallback(() => {
     setSelected(null);
     setFeedback("");
+    setBulkError("");
     setResult({ state: "expired" });
     expireSession();
   }, [expireSession]);
@@ -177,6 +183,7 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
     setFilters((current) => ({ ...current, page: 1, ...updates }));
     setResult({ state: "loading" });
     setFeedback("");
+    setBulkError("");
   }
 
   function submitSearch(event) {
@@ -202,8 +209,9 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
     refreshSummary();
   }
 
-  function actionSucceeded(message) {
-    setFeedback(message);
+  function actionSucceeded(message, failed = false) {
+    setFeedback(failed ? "" : message);
+    setBulkError(failed ? message : "");
     refresh();
   }
 
@@ -291,6 +299,7 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
           </div>
         </div>
 
+        {bulkError && <p role="alert" className="mt-4 text-sm text-red-300">{bulkError}</p>}
         {feedback && <p role="status" className="mt-4 text-sm font-semibold text-teal-800 dark:text-teal-300">{feedback}</p>}
         <section className={`${panel} mt-5 overflow-hidden`} aria-labelledby="results-heading">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
@@ -303,7 +312,9 @@ export default function DashboardClient({ view, initialStatus, initialFollowUp, 
               <p role="alert" className="text-sm font-semibold text-red-800 dark:text-red-300">Enquiries are temporarily unavailable.</p>
               <button type="button" className={`mt-3 ${secondary}`} onClick={refresh}>Retry</button>
             </div>
-            : data?.items.length ? <EnquiryTable items={data.items} today={data.asOfDate} trashed={trashed} consultations={consultations} appointmentReady={appointmentReady} onSelect={setSelected} />
+            : data?.items.length ? <BulkSelection key={attempt} items={data.items} trashed={trashed} onDone={actionSucceeded} onUnauthorized={expireListSession}>
+              {(checkbox, chosen) => <EnquiryTable items={data.items} today={data.asOfDate} trashed={trashed} consultations={consultations} appointmentReady={appointmentReady} onSelect={setSelected} checkbox={checkbox} chosen={chosen} />}
+            </BulkSelection>
             : data && <p className={`p-4 ${muted}`}>{isFiltered ? "No enquiries match these filters." : emptyMessage}</p>}
           {data && data.totalPages > 1 && <nav aria-label="Enquiry result pages" className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 p-3 dark:border-slate-800">
             <button type="button" disabled={data.page === 1} className={secondary} onClick={() => goToPage(data.page - 1)}>Previous</button>

@@ -13,6 +13,7 @@ import {
 } from "@/lib/admin-enquiry-workspace.mjs";
 import { enquiryOrigin } from "@/lib/enquiry-attribution.mjs";
 import { useAdminSummary } from "./AdminShell";
+import BulkSelection from "./BulkSelection";
 import EnquiryDialogs from "./EnquiryDialogs";
 import { dateField, EnquiryStatus, muted, panel, secondary, serviceLabel, WorkspaceHeading, WorkspaceRefresh } from "./AdminPrimitives";
 
@@ -169,6 +170,7 @@ export default function AdminOverview() {
   const [openingId, setOpeningId] = useState(null);
   const [detailError, setDetailError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [bulkError, setBulkError] = useState("");
   const request = useRef(null);
   const data = summary.data;
   useEffect(() => () => request.current?.abort(), []);
@@ -180,6 +182,7 @@ export default function AdminOverview() {
     setOpeningId(id);
     setDetailError("");
     setFeedback("");
+    setBulkError("");
     try {
       const response = await fetch("/api/admin/enquiries", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -214,6 +217,7 @@ export default function AdminOverview() {
         <p role="alert" className="text-sm font-semibold text-red-800 dark:text-red-300">Enquiry totals are temporarily unavailable.</p>
         <button type="button" onClick={refreshSummary} className={`mt-3 ${secondary}`}>Retry</button>
       </div>}
+      {bulkError && summary.state !== "expired" && <p role="alert" className="mb-3 text-sm text-red-300">{bulkError}</p>}
       {feedback && <p role="status" className="mb-3 text-sm font-semibold text-teal-800 dark:text-teal-300">{feedback}</p>}
       {data && <>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" aria-label="Primary enquiry statistics">
@@ -266,11 +270,20 @@ export default function AdminOverview() {
             {openingId && <p role="status" className={muted}>Loading enquiry details…</p>}
             {detailError && <p role="alert" className="mb-2 text-sm font-medium text-red-800 dark:text-red-300">{detailError}</p>}
             {data.recent.length > 0 ? (
-              <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-800">
-                {data.recent.map(({ id, fullName, submittedAt, category, status }) => (
-                  <li key={id}>
+              <BulkSelection recent items={data.recent} onUnauthorized={expireSession} disabled={Boolean(openingId)}
+                onDone={(message, failed) => {
+                  setFeedback(failed ? "" : message);
+                  setBulkError(failed ? message : "");
+                  setDetailError("");
+                  refreshSummary();
+                }}>
+                {(checkbox, chosen) => <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-800">
+                {data.recent.map((item) => {
+                  const { id, fullName, submittedAt, category, status } = item;
+                  return <li key={id} className={`flex items-center ${chosen.includes(item) ? "bg-blue-500/10" : ""}`}>
+                    {checkbox(item)}
                     <button type="button" onClick={() => openRecent(id)} aria-busy={openingId === id}
-                      className="grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1.5 py-2 text-left hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:bg-slate-800 dark:focus-visible:outline-sky-400">
+                      className="grid min-h-12 min-w-0 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md px-1.5 py-2 text-left hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:bg-slate-800 dark:focus-visible:outline-sky-400">
                       <span className="min-w-0">
                         <span className="block break-words font-semibold text-blue-800 dark:text-blue-200">{fullName || "Unnamed enquiry"}</span>
                         <span className="block break-words">{serviceLabel(category)}</span>
@@ -278,9 +291,10 @@ export default function AdminOverview() {
                       </span>
                       <EnquiryStatus status={status} />
                     </button>
-                  </li>
-                ))}
-              </ul>
+                  </li>;
+                })}
+                </ul>}
+              </BulkSelection>
             ) : <p className={`mt-3 ${muted}`}>No recent enquiries with a recorded submission date.</p>}
           </section>
         </div>
