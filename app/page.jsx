@@ -8,6 +8,8 @@ import {
   faCheck,
   faHeartPulse,
   faPersonWalking,
+  faPersonRunning,
+  faVideo,
   faRulerCombined,
 } from "@fortawesome/free-solid-svg-icons";
 import ContactSection from "@/components/atoms/ContactUs";
@@ -51,6 +53,25 @@ const journey = [
   ["Review and adjust together", "We’ll revisit your one-, three- and six-month goals. I’ll also ask what feels easier in your day and which exercises you actually look forward to."],
 ];
 
+// Ankit’s anonymised accounts of three different clients, in his own voice.
+const clientStories = [
+  {
+    icon: faPersonWalking,
+    title: "A second walk",
+    story: "When we started, even a short walk was difficult. Over time, this client could walk for 25 minutes. And after a short break, they could go for another 25.",
+  },
+  {
+    icon: faVideo,
+    title: "Ten squats over video",
+    story: "One client I coached online found everyday movements difficult. As their range of motion improved, so did their squat. They worked up to ten full squats.",
+  },
+  {
+    icon: faPersonRunning,
+    title: "Back to running",
+    story: "One client wanted to get back to running and do a pull-up without help. They got back to running 5 km. And that one pull-up? They could do several on their own.",
+  },
+];
+
 const formats = [
   ["In-person one-to-one coaching", "Train with Ankit in South Mumbai and get feedback as you practise."],
   ["Online coaching", "Train one to one over video with exercises that fit the space and equipment you have."],
@@ -84,7 +105,7 @@ function HomeHero({ photo }) {
             Meet Ankit, your coach
           </a>
         </div>
-        <HomepageMedia photo={photo} sizes="(min-width: 1280px) 525px, (min-width: 1024px) 44vw, calc(100vw - 2rem)" priority className="ns-hero-photo aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.25]">
+        <HomepageMedia photo={photo} unoptimized priority className="ns-hero-photo">
           <div aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-600 via-blue-800 to-slate-950">
             <div className="absolute h-[115%] aspect-square rounded-full border border-white/25" />
             <div className="absolute h-[88%] aspect-square rounded-full border border-white/30" />
@@ -283,6 +304,22 @@ export default async function Home({ searchParams }) {
               </div>
             ))}
           </dl>
+        </div>
+      </section>
+
+      <section id="client-stories" aria-labelledby="stories-title">
+        <div className={container}>
+          <h2 id="stories-title" className={heading}>Client stories</h2>
+          <p className={`mt-4 max-w-prose ${body}`}>I’ve shared these stories in my own words and left out names to protect each client’s privacy.</p>
+          <div className="ns-stories">
+            {clientStories.map(({ icon, title, story }) => (
+              <article key={title}>
+                <FontAwesomeIcon icon={icon} aria-hidden="true" />
+                <h3>{title}</h3>
+                <p>{story}</p>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 

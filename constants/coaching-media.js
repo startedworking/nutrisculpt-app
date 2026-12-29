@@ -1,6 +1,6 @@
 export const HERO_PHOTO = {
-  src: "/coaching/home-hero.webp",
-  alt: "A training bench and a rack of dumbbells in a sunlit gym",
+  src: "/coaching/ankit-gym.webp",
+  alt: "Ankit Yadav sitting on a training bench in the gym",
 };
 
 export const APPROACH_PHOTO = {

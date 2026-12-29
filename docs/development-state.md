@@ -2,6 +2,15 @@
 
 ## Resume point
 
+**Hero and client stories** · Review on `dev` at `c83c163ca3d2dab7e401405e00309257e0415fb8`, which includes the preceding public refinements. Keep production promotion and admin activation separate.
+
+- The home hero uses Ankit’s original WebP at `public/coaching/ankit-gym.webp`. The full 1536 × 2048 photo is served directly without re-encoding. The 10:9 hero frame aligns with the desktop copy and shares the service cards’ corner radius and border colour. The 420px maximum width and 15% zoom remain. The revised crop centres Ankit and trims ceiling and floor without blur or overlays. The old gym asset remains unused by the hero. The other six photographs are unchanged.
+- Three anonymised accounts from Ankit’s coaching notes follow How We Work With You. Ankit narrates them. There are no client quotes, aliases, ratings or diagnoses. Confirm the wording and client permissions before publication.
+- An isolated homepage production build passed eight desktop and mobile Chromium checks, focused lint and a homepage return-link test. At 320, 412, 768, 1024 and 1366 px with standard and doubled text, the portrait stayed in frame with no horizontal page overflow.
+- Review the portrait framing and story text locally before Git closure. Check the full production build with configured fonts and confirm the hero uses the original file while other images retain normal optimisation.
+
+## Earlier public refinements
+
 **Public refinements**. Review patch against `dev` at `023066fe47d2cf40858eb1fc97f3d0116833a9e4`. AS-4B is committed on dev. Production promotion and admin activation remain deferred.
 
 Ankit confirms nine years of training, five years of coaching, 100+ one-to-one clients and three years coaching people with specific health or movement needs. Expert Connect asks for an optional South Mumbai neighbourhood using the existing city field. Other coaching preferences still omit the location value. The macro meal selector reserves room for its arrow. An isolated production-mode build with local font fallback passed focused Chromium checks for the coach text, mocked enquiry submissions and the selector at up to 200% text. Run a full local build and review before any Git closure.

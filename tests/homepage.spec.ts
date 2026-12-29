@@ -121,12 +121,23 @@ test.describe("NutriSculpt homepage", () => {
     await expect(page.getByRole("heading", { name: /Nourishing Bodies/ })).toBeVisible();
   });
 
+  test("anonymised coach accounts appear before the contact section", async ({ page }) => {
+    await page.goto("/");
+    const stories = page.getByRole("region", { name: "Client stories" });
+    await expect(stories).toContainText("in my own words");
+    await expect(stories.getByRole("heading", { level: 3 })).toHaveText([
+      "A second walk", "Ten squats over video", "Back to running",
+    ]);
+    await expect(stories.locator("blockquote, img")).toHaveCount(0);
+    await expect(page.locator("#client-stories + #contact")).toHaveCount(1);
+  });
+
   test("homepage introduces the Snapshot before the coach and shows the approved qualifications", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page.locator("main > section[aria-labelledby]").getByRole("heading", { level: 2 })).toHaveText([
       "Discover Your Fitness & Health Snapshot", "Meet Your Coach", "Who We Help", "Our Services",
-      "The NutriSculpt Approach", "Your Journey with NutriSculpt", "How We Work With You", "Connect to an Expert",
+      "The NutriSculpt Approach", "Your Journey with NutriSculpt", "How We Work With You", "Client stories", "Connect to an Expert",
     ]);
     const feature = page.getByRole("region", { name: "Discover Your Fitness & Health Snapshot" });
     await expect(feature.getByRole("heading", { level: 3 })).toHaveText([
