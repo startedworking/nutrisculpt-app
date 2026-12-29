@@ -30,8 +30,9 @@ const AGE_GROUPS = [
   "Prefer not to say",
 ];
 
+const IN_PERSON = "In-person 1:1 coaching";
 const COACHING_OPTIONS = [
-  "In-person 1:1 coaching",
+  IN_PERSON,
   "Online coaching",
   "Individualized workout plan",
   "Fitness assessment / consultation",
@@ -200,7 +201,7 @@ function ExpertConnectForm() {
   const idempotencyKeyRef = useRef(null);
   const submissionInFlight = useRef(false);
 
-  const showCity = form.coachingPreference === "In-person 1:1 coaching";
+  const inPerson = form.coachingPreference === IN_PERSON;
   const showUnder18Notice = form.ageGroup === "Under 18";
   const discoverySource = normalizeDiscoverySource(form.discoverySource);
 
@@ -326,7 +327,7 @@ function ExpertConnectForm() {
         coachingPreference: form.coachingPreference,
         ageGroup: form.ageGroup,
       ...(form.ageGroup === "Under 18" && { under18Guardian: form.under18Guardian }),
-        city: showCity ? form.city.trim() : "",
+        city: inPerson ? form.city.trim() : "",
         ...(clientTimeZone && { clientTimeZone }),
         ...(discoverySource && { discoverySource }),
         source,
@@ -527,15 +528,21 @@ function ExpertConnectForm() {
               <ReadableSelect id="coachingPreference" name="coachingPreference" value={form.coachingPreference} onChange={handleChange} className={inputClass}>
                 <option value="">Select an option (optional)</option>
                 {COACHING_OPTIONS.map((option) => (
-                  <option key={option} value={option}>{option}</option>
+                  <option key={option} value={option}>
+                    {option === IN_PERSON ? `${option} (South Mumbai)` : option}
+                  </option>
                 ))}
               </ReadableSelect>
             </div>
 
-            {showCity && (
+            {inPerson && (
               <div>
-                <label htmlFor="city" className={labelClass}>Which city are you based in? (optional)</label>
-                <input id="city" name="city" value={form.city} onChange={handleChange} className={inputClass} autoComplete="address-level2" />
+                <label htmlFor="city" className={labelClass}>Where in South Mumbai would you like to train? (optional)</label>
+                <p id="training-area-help" className="enquiry-help mb-3">
+                  I offer in-person coaching only in South Mumbai. Just the neighbourhood is enough, like Colaba or Worli.
+                </p>
+                <input id="city" name="city" value={form.city} onChange={handleChange} className={inputClass}
+                  aria-describedby="training-area-help" maxLength={120} autoComplete="off" />
               </div>
             )}
 

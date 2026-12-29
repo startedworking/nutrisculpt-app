@@ -172,6 +172,63 @@ main:has(> .ns-calculator) {
   background-position: right 22px center, right 16px center;
 }
 
+/* Reserve the chevron gutter even when the widest option is one digit. */
+.calc-macros #meals-per-day {
+  width: 5.5rem;
+  padding-inline: 1rem 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-macros .meal-pattern {
+  min-inline-size: 0;
+  container-type: inline-size;
+  max-width: 32rem;
+  margin: 0 auto 1.5rem;
+}
+
+.calc-macros .meal-pattern > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.calc-macros .meal-pattern label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .55rem;
+  border: 1px solid #637e98;
+  border-radius: .75rem;
+  background: #0a1628;
+  color: #dae5f3;
+  font-size: .875rem;
+  accent-color: var(--accent);
+}
+
+@container (max-width: 30rem) {
+  .calc-macros .meal-pattern > div {
+    grid-template-columns: 1fr;
+  }
+
+  .calc-macros .meal-pattern label {
+    justify-content: flex-start;
+    padding-inline: 1rem;
+  }
+}
+
+.calc-macros .meal-pattern label:has(:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #12303b;
+}
+
+.calc-macros .meal-pattern label:has(:focus-visible) {
+  outline: 2px solid #a3ceff;
+  outline-offset: 2px;
+}
+
 .ns-calculator [data-selected-value] {
   color: #c3d7f2;
   line-height: 1.55;

@@ -6,6 +6,7 @@ import {
   calculateMacros,
   isValidMacroDistribution,
   distributeMeals,
+  mealShares,
   evaluateFitnessProtein,
   MACRO_PRESETS,
 } from "../lib/calculators.mjs";
@@ -15,6 +16,25 @@ const sum = (arr) => arr.reduce((a, b) => a + b, 0);
 // ---------------------------------------------------------------------------
 // Meal distribution helper
 // ---------------------------------------------------------------------------
+
+test("illustrative meal patterns preserve daily totals and mirror one another", () => {
+  for (let count = 2; count <= 6; count++) {
+    const shares = mealShares(count, "later");
+    assert.equal(shares.length, count);
+    assert.equal(sum(shares), 100);
+    assert.deepEqual(mealShares(count, "earlier"), [...shares].reverse());
+    for (const total of [0, 1, 7, 67, 125, 225, 2000, 3414]) {
+      const later = distributeMeals(total, count, "later");
+      assert.equal(sum(later), total);
+      assert.deepEqual(later, [...later].sort((a, b) => a - b));
+      assert.deepEqual(distributeMeals(total, count, "earlier"), [...later].reverse());
+      assert.deepEqual(distributeMeals(total, count, "even"), distributeMeals(total, count));
+    }
+  }
+  assert.deepEqual(distributeMeals(2000, 3, "later"), [500, 700, 800]);
+  assert.equal(distributeMeals(2000, 7, "later"), null);
+  assert.equal(distributeMeals(2000, 3, "unknown"), null);
+});
 
 test("distributeMeals: 125 g protein across 3 meals reconciles to 125", () => {
   const meals = distributeMeals(125, 3);

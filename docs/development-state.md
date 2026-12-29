@@ -2,6 +2,12 @@
 
 ## Resume point
 
+**Public refinements**. Review patch against `dev` at `023066fe47d2cf40858eb1fc97f3d0116833a9e4`. AS-4B is committed on dev. Production promotion and admin activation remain deferred.
+
+Ankit confirms nine years of training, five years of coaching, 100+ one-to-one clients and three years coaching people with specific health or movement needs. Expert Connect asks for an optional South Mumbai neighbourhood using the existing city field. Other coaching preferences still omit the location value. The macro meal selector reserves room for its arrow. An isolated production-mode build with local font fallback passed focused Chromium checks for the coach text, mocked enquiry submissions and the selector at up to 200% text. Run a full local build and review before any Git closure.
+
+## Earlier security checkpoint
+
 **AS-4A · 29 December 2026**. Await Ankit’s review on `dev` at `636db1c866db8e9628ddf1d96151f4a98bdc35e1`. All 33 AS-1 through AS-3 files matched the supplied patches before this documentation update (15 modified, 18 new, +2078/−60). The index remains empty. [Local review](../test-results/as4a/report.md) · [Proposed inventory](../test-results/as4a/inventory.txt) · [Integrity receipt](../test-results/as4a/receipt.json).
 
 The full local AS-3 production build `LE3mg0RLQ9Rg0_O9UcV6k` generated 39 static pages. All 191 recorded inputs matched. Reused evidence covers focused lint, 17 offline Node checks and two mocked confirmation cases. Three additional offline route tests passed for login, logout, throttling, malformed sessions and access control. The SQL and delivery simulations below are patch-supplied history. This review inspected migration text only.

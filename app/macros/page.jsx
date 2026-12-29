@@ -21,6 +21,7 @@ import {
   calculateMacros,
   isValidMacroDistribution,
   distributeMeals,
+  mealShares,
   fitnessProteinGramsPerKg,
   ADULT_PAL_CATEGORIES,
   ADULT_PAL_DESCRIPTION_NOTE,
@@ -59,6 +60,7 @@ export default function MacroCalculator() {
   // Display-only preference for the illustrative meal distribution (not a
   // nutritional recommendation). Changing this never alters daily totals.
   const [mealCount, setMealCount] = useState(3);
+  const [mealPattern, setMealPattern] = useState("even");
 
   // Interaction-aware validation: only show required-field warnings after the
   // visitor has meaningfully interacted with (blurred) a field.
@@ -181,18 +183,19 @@ export default function MacroCalculator() {
 
   // Illustrative meal distribution. Whole-gram totals reconcile exactly with
   // the displayed daily totals via the shared distributeMeals helper. Changing
-  // the meal count affects only this section, never daily totals.
+  // the count or pattern affects only this section, never daily totals.
+  const shares = mealShares(mealCount, mealPattern);
   const mealPlan = useMemo(() => {
     if (!macroBreakdown) return null;
-    const protein = distributeMeals(macroBreakdown.protein.grams, mealCount);
-    const carbs = distributeMeals(macroBreakdown.carbs.grams, mealCount);
-    const fat = distributeMeals(macroBreakdown.fat.grams, mealCount);
+    const protein = distributeMeals(macroBreakdown.protein.grams, mealCount, mealPattern);
+    const carbs = distributeMeals(macroBreakdown.carbs.grams, mealCount, mealPattern);
+    const fat = distributeMeals(macroBreakdown.fat.grams, mealCount, mealPattern);
     const totalCalories = useCalculatedCalories ? calculatedCalories : calories;
     const kcal =
-      totalCalories != null ? distributeMeals(totalCalories, mealCount) : null;
+      totalCalories != null ? distributeMeals(totalCalories, mealCount, mealPattern) : null;
     if (!protein || !carbs || !fat) return null;
     return { protein, carbs, fat, kcal };
-  }, [macroBreakdown, mealCount, useCalculatedCalories, calculatedCalories, calories]);
+  }, [macroBreakdown, mealCount, mealPattern, useCalculatedCalories, calculatedCalories, calories]);
 
   const mealLabels =
     mealCount === 3
@@ -583,9 +586,10 @@ export default function MacroCalculator() {
           </p>
 
           <div className="mb-6 flex justify-center">
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <label className="flex min-w-0 flex-wrap items-center justify-center gap-3 text-sm text-gray-700 dark:text-gray-300">
               <span>Meals per day</span>
               <select
+                id="meals-per-day"
                 value={mealCount}
                 onChange={(e) => setMealCount(parseInt(e.target.value, 10))}
                 className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white"
@@ -599,10 +603,38 @@ export default function MacroCalculator() {
             </label>
           </div>
 
+          <fieldset className="meal-pattern">
+            <legend className="mx-auto mb-2 text-sm font-medium">Meal sizes</legend>
+            <div>
+              {[
+                ["even", "Even split"],
+                ["earlier", "Larger earlier"],
+                ["later", "Larger later"],
+              ].map(([value, label]) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="mealPattern"
+                    value={value}
+                    checked={mealPattern === value}
+                    onChange={() => setMealPattern(value)}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-center text-xs text-gray-400">
+              Your daily totals stay the same.
+            </p>
+          </fieldset>
+
           <div className="grid gap-4 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
             {mealLabels.map((meal, i) => (
               <div key={meal} className="rounded-lg bg-gray-50 p-4 dark:bg-gray-700/50">
-                <h3 className="mb-3 text-center font-semibold">{meal}</h3>
+                <div className="mb-3 text-center">
+                  <h3 className="font-semibold">{meal}</h3>
+                  {shares && <p className="mt-1 text-xs text-teal-200">{shares[i]}% of daily totals</p>}
+                </div>
                 <div className="space-y-2 text-sm">
                   <div className="flex flex-wrap justify-between gap-x-2">
                     <span>Protein:</span>

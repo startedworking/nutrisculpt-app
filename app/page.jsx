@@ -160,7 +160,7 @@ function MeetYourCoach({ photo }) {
           {photo && <HomepageMedia photo={photo} sizes="(min-width: 1024px) 40vw, 100vw" className="mt-5 aspect-[4/3] max-w-md rounded-2xl bg-slate-100 dark:bg-slate-900" />}
           <p className="ns-question mt-5 max-w-prose text-xl font-medium leading-snug text-slate-950 dark:text-white">What’s something you’d love to be able to do again? Or try for the very first time?</p>
           <p className={`mt-3 max-w-prose ${body}`}>Maybe it’s getting up from the floor after playing with your kids. Maybe it’s going for a run again. That’s where I’d like us to start.</p>
-          <p className={`mt-3 max-w-prose ${body}`}>I’ve been training for nine years and coaching for four. I’ve worked one to one with 50+ clients and spent two of those four years coaching people with specific health or movement needs.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I’ve been training for nine years and coaching for five. I’ve worked one to one with 100+ clients and spent three of those five years coaching people with specific health or movement needs.</p>
           <p className={`mt-3 max-w-prose ${body}`}>I still learn from the people I coach. Sometimes a question you ask me during a session sends me back to the research.</p>
           <p className={`mt-3 max-w-prose ${body}`}>I coach in English and Hindi, online and in person in South Mumbai.</p>
           <Link href="#approach" className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-blue-800 underline underline-offset-4 dark:text-blue-300 ${focus}`}>

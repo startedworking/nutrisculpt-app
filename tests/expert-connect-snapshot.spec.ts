@@ -72,6 +72,31 @@ async function submitEnquiry(page: Page) {
   await page.locator('button[type="submit"]').click();
 }
 
+for (const online of [false, true]) {
+  test(`South Mumbai training area stays optional and is sent only for in-person coaching (online: ${online})`, async ({ page }) => {
+    const posts = await interceptEnquiries(page, { enabled: false });
+    await page.goto("/expert-connect");
+    await fillEnquiry(page);
+    const preference = page.locator("#coachingPreference");
+    const area = page.getByLabel("Where in South Mumbai would you like to train? (optional)");
+    await expect(area).toHaveCount(0);
+    await preference.selectOption({ label: "In-person 1:1 coaching (South Mumbai)" });
+    await expect(area).toHaveAccessibleDescription(/only in South Mumbai/);
+    await expect(area).toHaveJSProperty("required", false);
+    await area.fill("  Colaba  ");
+    if (online) {
+      await preference.selectOption("Online coaching");
+      await expect(area).toHaveCount(0);
+    }
+    await submitEnquiry(page);
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toMatchObject({
+      coachingPreference: online ? "Online coaching" : "In-person 1:1 coaching",
+      city: online ? "" : "Colaba",
+    });
+  });
+}
+
 test("production defaults off, retains the original referral and rejects injected attachments", async ({ page, request }) => {
   const status = await request.get(api);
   expect(await status.json()).toEqual({ snapshotAttachments: false });

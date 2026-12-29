@@ -186,6 +186,17 @@ test.describe("Calorie & macro refinements", () => {
     // Daily protein total unchanged.
     await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
 
+    // The custom chevron occupies the rightmost 28px. Keep the digit outside it.
+    const count = page.getByRole("combobox", { name: "Meals per day" });
+    const fits = await count.evaluate((element: HTMLSelectElement) => {
+      const style = getComputedStyle(element);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = style.font;
+      const available = element.clientWidth - parseFloat(style.paddingLeft) - Math.max(28, parseFloat(style.paddingRight));
+      return Array.from(element.options).every(option => ctx.measureText(option.text).width <= available);
+    });
+    expect(fits).toBe(true);
+
     // Switch to 4 meals.
     await page.locator('label:has-text("Meals per day") select').selectOption("4");
     await expect(page.getByText("Meal 1", { exact: true })).toBeVisible();
@@ -196,6 +207,29 @@ test.describe("Calorie & macro refinements", () => {
     await expect(page.getByText("225g", { exact: true }).first()).toBeVisible();
     // 125 g protein across 4 meals → 32/31/31/31 (sum 125).
     await expect(page.getByText("32g", { exact: true })).toBeVisible();
+  });
+
+  test("Macro: meal size patterns change only the example cards", async ({ page }) => {
+    await page.goto("/macros");
+    await page.getByRole("radio", { name: "Enter manually" }).click();
+    await page.getByLabel("Age", { exact: true }).fill("25");
+    await page.locator("#nutrition-stage").selectOption("neither");
+    await page.getByLabel("Daily Calorie Target").fill("2000");
+
+    const even = page.getByRole("radio", { name: "Even split" });
+    const breakfast = page.getByRole("heading", { name: "Breakfast" }).locator("../..");
+    await expect(even).toBeChecked();
+    await page.getByRole("radio", { name: "Larger later" }).check();
+    await expect(breakfast).toContainText("25% of daily totals");
+    await expect(breakfast).toContainText("≈ 500");
+    await page.getByRole("radio", { name: "Larger later" }).press("ArrowLeft");
+    await expect(breakfast).toContainText("≈ 800");
+    await expect(page.getByText("125g", { exact: true }).first()).toBeVisible();
+    await page.locator("#meals-per-day").selectOption("4");
+    await expect(page.getByText("35% of daily totals")).toBeVisible();
+    await even.check();
+    await expect(page.getByText(/% of daily totals/)).toHaveCount(0);
+    await expect(page.getByText("≈ 500", { exact: true })).toHaveCount(4);
   });
 
   // ------------------------------------------------------------------

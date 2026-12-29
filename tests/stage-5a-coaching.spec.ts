@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(approach.getByRole("heading", { level: 2 })).toBeVisible();
     await expect(coach).toContainText(/English and Hindi/i);
     await expect(coach).toContainText(/South Mumbai/i);
-    await expect(coach.getByText(/training for nine years and coaching for four/i)).toBeVisible();
+    await expect(coach.getByText("I’ve been training for nine years and coaching for five. I’ve worked one to one with 100+ clients and spent three of those five years coaching people with specific health or movement needs.", { exact: true })).toBeVisible();
     await expect(coach.getByText(/back to the research/i)).toBeVisible();
     await expect(approach).toContainText(/joy in being able to move/i);
     await expect(approach).toContainText(/people close to me struggle with everyday movement/i);
