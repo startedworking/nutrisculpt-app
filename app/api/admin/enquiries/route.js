@@ -29,8 +29,8 @@ function isID(value) {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 }
 
-function authorized(request, sameOrigin = false) {
-  const auth = requireAdmin(request);
+async function authorized(request, sameOrigin = false) {
+  const auth = await requireAdmin(request);
   if (!auth.ok) return respond({ error: auth.error }, auth.status);
   if (sameOrigin && !isSameOriginRequest(request)) return respond({ error: "Request rejected." }, 403);
   return null;
@@ -78,7 +78,7 @@ async function fetchEnquiries({ search = "", status = "all", category = "all", d
 }
 
 export async function GET(request) {
-  const denied = authorized(request);
+  const denied = await authorized(request);
   if (denied) return denied;
   const { searchParams } = new URL(request.url);
   if (searchParams.has("search")) return respond({ error: "Use the enquiry search request body." }, 400);
@@ -97,7 +97,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const denied = authorized(request, true);
+  const denied = await authorized(request, true);
   if (denied) return denied;
   const { body, oversized } = await readBoundedEnquiryBody(request);
   if (!body) return respond({ error: "Invalid enquiry filters." }, oversized ? 413 : 400);
@@ -115,7 +115,7 @@ export async function POST(request) {
 }
 
 export async function PATCH(request) {
-  const denied = authorized(request, true);
+  const denied = await authorized(request, true);
   if (denied) return denied;
   const { body, oversized } = await readBoundedEnquiryBody(request);
   if (!body || !isID(body.id) || !isRevision(body.expectedUpdatedAt)) {
@@ -184,7 +184,7 @@ export async function PATCH(request) {
 }
 
 export async function DELETE(request) {
-  const denied = authorized(request, true);
+  const denied = await authorized(request, true);
   if (denied) return denied;
   const { body, oversized } = await readBoundedEnquiryBody(request);
   if (!body || !isID(body.id)) {

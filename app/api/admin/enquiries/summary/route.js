@@ -4,7 +4,7 @@ import { getAdminEnquirySummary, getEnquiryReadErrorCode } from "@/lib/enquiries
 import { isCalendarDate } from "@/lib/admin-enquiry-workspace.mjs";
 
 export async function GET(request) {
-  const auth = requireAdmin(request);
+  const auth = await requireAdmin(request);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status, headers: ADMIN_PRIVATE_HEADERS });
   }

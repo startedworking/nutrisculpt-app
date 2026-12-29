@@ -360,6 +360,26 @@ test("admin workspace is protected and uses responsive navigation in dark mode",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("email approvals in the same tab require separate confirmation and remove fragments", async ({ page }) => {
+  const actions: string[] = [];
+  await page.route("**/api/admin/recovery", async route => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    await route.fulfill({ status: action === "current" ? 202 : 200, json: { message: "Confirmed " + action } });
+  });
+  const destination = origin + "/admin/confirm";
+  for (const [index, kind] of ["current", "next"].entries()) {
+    await page.goto(destination + "#" + kind + "." + randomBytes(32).toString("base64url"));
+    const button = page.getByRole("button", { name: "Approve email change" });
+    await expect(button).toBeVisible();
+    await expect(page).toHaveURL(destination);
+    expect(actions).toHaveLength(index);
+    await button.click();
+    await expect(page.getByRole("status")).toHaveText("Confirmed " + kind);
+  }
+  expect(actions).toEqual(["current", "next"]);
+});
+
 test("admin login issues a private session and logout clears it", async ({ request }) => {
   const credentials = { email: admin, password: fixturePassword };
   const crossOrigin = { Origin: "https://outside.invalid" };

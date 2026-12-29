@@ -10,7 +10,7 @@ function respond(body, status = 200) {
 
 async function handle(request, remove) {
   try {
-    const auth = requireAdmin(request);
+    const auth = await requireAdmin(request);
     if (!auth.ok) return respond({ error: auth.error }, auth.status);
     if (!isSameOriginRequest(request)) return respond({ error: "Request rejected." }, 403);
 

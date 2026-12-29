@@ -1,3 +1,6 @@
+import { EmailAccess } from "./EmailAccess";
+import { mailAvailable } from "@/lib/admin-mail.mjs";
+
 export const dynamic = "force-dynamic";
 
 export const metadata = {
@@ -8,5 +11,5 @@ export const metadata = {
 };
 
 export default function AdminLayout({ children }) {
-  return children;
+  return <EmailAccess enabled={mailAvailable()}>{children}</EmailAccess>;
 }
