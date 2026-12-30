@@ -2,6 +2,9 @@
 
 ## Resume point
 
+**Vercel build check** · Local on `dev` at `34e7d39`. Production migrations 008–010 were applied and verified separately. Admin activation is pending.
+The Vercel build validates both production Neon URL targets without connecting or logging values. Local npm builds remain unchanged. Focused lint and 20 synthetic checks passed with the build step stubbed. Existing application evidence was reused. Confirm the production build log reports both targets matched before owner sign-in. This check cannot verify database access or Gmail delivery.
+
 **Admin multi-select** · Local review on `dev` after the approved centred hero and three client stories. Ankit confirmed the framing, accuracy and permission to publish all three. Production promotion remains on hold until database sign-in, authenticator recovery and verified email recovery are ready.
 
 - Select visible rows in Overview or an enquiry list. Close open enquiries first. Only closed records can move to Trash. Restore from Trash or type DELETE and the exact count to delete permanently. Selected attachments are removed by the existing cascade. No schema change is needed for bulk actions.
