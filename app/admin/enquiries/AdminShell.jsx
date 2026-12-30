@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowRightFromBracket, faArrowUpRightFromSquare, faCalendarCheck,
-  faCircleCheck, faClock, faHouse, faInbox, faTrashCan,
+  faCircleCheck, faClock, faShieldHalved, faHouse, faInbox, faTrashCan,
 } from "@fortawesome/free-solid-svg-icons";
 import { ADMIN_VIEWS, adminViewHref, EXPIRED_ADMIN_LOGIN, formatEnquiryCount, isEnquirySummary } from "@/lib/admin-enquiry-workspace.mjs";
 
@@ -18,7 +18,7 @@ export function useAdminSummary() {
   return useContext(SummaryContext);
 }
 
-export default function AdminShell({ view, email, children }) {
+export default function AdminShell({ view, email, securityEnabled, children }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +27,17 @@ export default function AdminShell({ view, email, children }) {
   const [revision, setRevision] = useState(0);
   const signingOut = useRef(false);
   const includeRecent = view === "overview";
+  const securityView = view === "security";
   const sessionExpired = summary.state === "expired";
+
+  useEffect(() => {
+    if (!securityEnabled) return;
+    function onRestore(event) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener("pageshow", onRestore);
+    return () => window.removeEventListener("pageshow", onRestore);
+  }, [securityEnabled]);
 
   const expireSession = useCallback(() => {
     setSummary({ state: "expired" });
@@ -36,7 +46,7 @@ export default function AdminShell({ view, email, children }) {
   }, [router]);
 
   useEffect(() => {
-    if (sessionExpired) return;
+    if (sessionExpired || securityView) return;
     const abort = new AbortController();
     setSummary({ state: "loading" });
     fetch(includeRecent ? "/api/admin/enquiries/summary" : "/api/admin/enquiries/summary?recent=0",
@@ -53,7 +63,7 @@ export default function AdminShell({ view, email, children }) {
         }
       }).catch(() => { if (!abort.signal.aborted) setSummary({ state: "unavailable" }); });
     return () => abort.abort();
-  }, [expireSession, includeRecent, revision, sessionExpired]);
+  }, [expireSession, includeRecent, revision, sessionExpired, securityView]);
 
   function refreshSummary() {
     if (!sessionExpired) {
@@ -79,8 +89,7 @@ export default function AdminShell({ view, email, children }) {
     try {
       const result = await fetch("/api/admin/logout", { method: "POST", cache: "no-store" });
       if (!result.ok) throw new Error();
-      router.replace("/admin/login");
-      router.refresh();
+      window.location.replace("/admin/login");
     } catch {
       setError("Sign out failed. Please retry.");
       signingOut.current = false;
@@ -116,6 +125,14 @@ export default function AdminShell({ view, email, children }) {
                 </Link>
               );
             })}
+            {securityEnabled && (
+              <Link href="/admin/enquiries?view=security" prefetch={false}
+                aria-current={view === "security" ? "page" : undefined}
+                className={`${control} ${view === "security" ? "bg-blue-700 !text-white hover:bg-blue-600" : ""}`}>
+                <FontAwesomeIcon icon={faShieldHalved} aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Security &amp; Account
+              </Link>
+            )}
           </nav>
           <div className="mt-3 border-t border-slate-700 pt-3 lg:mt-auto lg:pt-4">
             <div className="flex flex-wrap gap-1 lg:flex-col">

@@ -360,6 +360,26 @@ test("admin workspace is protected and uses responsive navigation in dark mode",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("email approvals in the same tab require separate confirmation and remove fragments", async ({ page }) => {
+  const actions: string[] = [];
+  await page.route("**/api/admin/recovery", async route => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    await route.fulfill({ status: action === "current" ? 202 : 200, json: { message: "Confirmed " + action } });
+  });
+  const destination = origin + "/admin/confirm";
+  for (const [index, kind] of ["current", "next"].entries()) {
+    await page.goto(destination + "#" + kind + "." + randomBytes(32).toString("base64url"));
+    const button = page.getByRole("button", { name: "Approve email change" });
+    await expect(button).toBeVisible();
+    await expect(page).toHaveURL(destination);
+    expect(actions).toHaveLength(index);
+    await button.click();
+    await expect(page.getByRole("status")).toHaveText("Confirmed " + kind);
+  }
+  expect(actions).toEqual(["current", "next"]);
+});
+
 test("admin login issues a private session and logout clears it", async ({ request }) => {
   const credentials = { email: admin, password: fixturePassword };
   const crossOrigin = { Origin: "https://outside.invalid" };
@@ -1286,4 +1306,105 @@ test("appointment conflict recovery applies the saved date and time together", a
   await drawer.getByRole("button", { name: "Save changes" }).click();
   await expect(drawer.getByRole("status").filter({ hasText: "Changes saved." })).toBeVisible();
   expect(edits[1]).toEqual({ id: item.id, expectedUpdatedAt: latest, adminNotes: "Synthetic draft notes" });
+});
+
+test("bulk route protects authentication, request origin and typed deletion count", async ({ request }) => {
+  const url = origin + "/api/admin/enquiries/bulk";
+  const headers = { Cookie: `ns_admin_session=${createSessionToken(admin, adminSecret)}` };
+  const data = { action: "delete", items: [{ id: "a", status: "closed", revision: "2026-01-01T00:00:00.000Z" }], confirm: "DELETE 2" };
+  expect((await request.post(url, { data })).status()).toBe(401);
+  expect((await request.post(url, { headers: { ...headers, Origin: "https://outside.invalid" }, data })).status()).toBe(403);
+  const invalid = await request.post(url, { headers, data });
+  expect(invalid.status()).toBe(400);
+  expect(invalid.headers()["cache-control"]).toBe("no-store, private");
+});
+
+test("bulk controls scope selection to visible records and confirm destructive changes", async ({ page, context }) => {
+  test.setTimeout(90000);
+  await adminSession(context);
+  const updatedAt = "2026-01-01T10:00:00.000Z";
+  const items = ["a", "b"].map(id => ({ id, fullName: "Synthetic " + id, status: "new", submittedAt: updatedAt, updatedAt }));
+  const actions: string[] = [];
+  let conflict = false;
+  let expired = false;
+  await page.route("**/api/admin/enquiries/summary*", route => route.fulfill({ json: {
+    total: 2, open: 2, new: 2, contacted: 0, consultations: 0, closed: 0, dueToday: 0, overdue: 0, upcoming: 0,
+    trash: 2, asOfDate: businessDay, byCategory: {}, bySource: {}, bySourceStatus: {},
+    recent: items.map(({ id, fullName, status, submittedAt }) => ({ id, fullName, status, submittedAt, category: "not-sure" })),
+  } }));
+  await page.route("**/api/admin/enquiries", route => {
+    const { trashed, status } = route.request().postDataJSON();
+    return route.fulfill({ json: result(items.map((item, index) => ({
+      ...item, status: trashed || status === "closed" || (status === "all" && index) ? "closed" : "new",
+      deletedAt: trashed ? updatedAt : null,
+    }))) });
+  });
+  await page.route("**/api/admin/enquiries/bulk", route => {
+    const body = route.request().postDataJSON();
+    expect(route.request().method()).toBe("POST");
+    expect(JSON.stringify(body)).not.toContain("Synthetic");
+    expect(body.items.map((row: { id: string }) => row.id)).toEqual(["a", "b"]);
+    actions.push(body.action);
+    if (expired || conflict) return route.fulfill({ status: expired ? 401 : 409, json: {} });
+    if (body.action === "review") return route.fulfill({ json: { revisions: items.map(({ id }) => ({ id, revision: updatedAt })) } });
+    for (const entry of body.items) expect(entry.revision).toBe(updatedAt);
+    if (body.action === "delete") expect(body.confirm).toBe("DELETE 2");
+    return route.fulfill({ json: { action: body.action, count: 2 } });
+  });
+  const visit = (view: string) => page.goto(origin + "/admin/enquiries?view=" + view);
+  const select = page.getByRole("checkbox", { name: "Select page" });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const complete = async (name: string) => {
+    await button(name).click();
+    await expect(dialog).toContainText("2 enquiries selected");
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await visit("overview");
+  await page.getByRole("checkbox", { name: "Select recent enquiries" }).check();
+  await complete("Close selected");
+  await expect(page.getByText("Closed · 2 enquiries")).toBeVisible();
+  expect(actions).toEqual(["review", "close"]);
+  await visit("enquiries&status=all");
+  await page.getByRole("checkbox", { name: /Select Synthetic a/ }).check();
+  await expect(select).toHaveJSProperty("indeterminate", true);
+  await select.check();
+  await expect(page.getByText("Select open or closed enquiries separately.")).toBeVisible();
+  await expect(button("Move to Trash")).toHaveCount(0);
+  await page.getByLabel("Sort by").selectOption("oldest");
+  await expect(select).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Select Synthetic a/ })).not.toBeChecked();
+  await visit("closed");
+  await select.check();
+  await complete("Move to Trash");
+  await visit("trash");
+  await select.check();
+  await complete("Restore selected");
+  await expect(page.getByText("Restored · 2 enquiries")).toBeVisible();
+  await select.check();
+  await button("Delete permanently").click();
+  const input = dialog.getByLabel("Type DELETE 2 to confirm");
+  await input.fill("DELETE 1");
+  const remove = dialog.getByRole("button", { name: "Delete permanently" });
+  await expect(remove).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(actions).toEqual(["review", "close", "trash", "restore"]);
+  await button("Delete permanently").click();
+  await expect(input).toHaveValue("");
+  await input.fill("DELETE 2");
+  await remove.click();
+  await expect(page.getByText("Permanently deleted · 2 enquiries")).toBeVisible();
+  expect(actions.at(-1)).toBe("delete");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  conflict = true;
+  await select.check();
+  await complete("Restore selected");
+  await expect(page.getByText(/Selection changed/)).toBeVisible();
+  expired = true;
+  await select.check();
+  await complete("Restore selected");
+  await expect(page.getByText(/session expired/i).first()).toBeVisible();
+  await expect(select).toHaveCount(0);
 });

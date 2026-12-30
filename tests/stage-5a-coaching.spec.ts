@@ -70,14 +70,47 @@ async function inspectPhoto(page: Page, image: Locator) {
   const url = new URL(measurement.url);
   expect(url.origin).toBe(new URL(page.url()).origin);
   expect(measurement.alt.trim().length).toBeGreaterThan(15);
-  expect(measurement.alt).not.toMatch(/Ankit Yadav|testimonial/i);
+  const source = url.searchParams.get("url") ?? url.pathname;
+  const portrait = source === "/coaching/ankit-gym.webp";
+  if (portrait) {
+    expect(measurement.alt).toBe("Ankit Yadav sitting on a training bench in the gym");
+  } else {
+    expect(measurement.alt).not.toMatch(/Ankit Yadav|testimonial/i);
+  }
   expect(measurement.frameWidth).toBeGreaterThan(0);
   expect(measurement.frameHeight).toBeGreaterThan(0);
   expect(measurement.frameLeft).toBeGreaterThanOrEqual(0);
   expect(measurement.frameRight).toBeLessThanOrEqual(measurement.viewportWidth);
-  expect(measurement.imageWidth).toBeCloseTo(measurement.frameWidth, 1);
-  expect(measurement.imageHeight).toBeCloseTo(measurement.frameHeight, 1);
+  const zoom = portrait ? 1.15 : 1;
+  expect(measurement.imageWidth).toBeCloseTo(measurement.frameWidth * zoom, 1);
+  expect(measurement.imageHeight).toBeCloseTo(measurement.frameHeight * zoom, 1);
   expect(measurement.objectFit).toBe("cover");
+  if (portrait) {
+    expect(url.pathname).toBe(source);
+    expect(measurement.frameWidth).toBeLessThanOrEqual(420);
+    expect(measurement.frameHeight).toBeCloseTo(measurement.frameWidth * 0.9, 1);
+    expect(measurement.objectPosition).toBe("50% 38%");
+    const original = await image.evaluate((element: HTMLImageElement) => {
+      const frame = element.parentElement!;
+      const style = getComputedStyle(element);
+      const photo = element.getBoundingClientRect();
+      const bounds = frame.getBoundingClientRect();
+      // The centre of the seated pose is near x=702 in the 1536px source.
+      const coachX = photo.left + photo.width * 702 / 1536;
+      return {
+        centred: Math.abs(coachX - (bounds.left + bounds.width / 2)) < 2,
+        size: [element.naturalWidth, element.naturalHeight],
+        filter: style.filter,
+        mask: style.maskImage,
+        corners: getComputedStyle(frame).borderRadius,
+        overlay: getComputedStyle(frame, "::after").content,
+      };
+    });
+    expect(original).toEqual({
+      centred: true, size: [1536, 2048], filter: "none", mask: "none",
+      corners: "16px", overlay: "none",
+    });
+  }
   expect(measurement.frameOverflow).toBe("hidden");
 
   const response = await page.request.get(url.href, {
@@ -87,7 +120,7 @@ async function inspectPhoto(page: Page, image: Locator) {
   expect(response.headers()["content-type"]).toMatch(/^image\//);
   const bytes = (await response.body()).byteLength;
   expect(bytes).toBeLessThan(325 * 1024);
-  return { ...measurement, bytes, source: url.searchParams.get("url") ?? url.pathname };
+  return { ...measurement, bytes, source };
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -145,7 +178,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(approach.getByRole("heading", { level: 2 })).toBeVisible();
     await expect(coach).toContainText(/English and Hindi/i);
     await expect(coach).toContainText(/South Mumbai/i);
-    await expect(coach.getByText(/training for nine years and coaching for four/i)).toBeVisible();
+    await expect(coach.getByText("I’ve been training for nine years and coaching for five. I’ve worked one to one with 100+ clients and spent three of those five years coaching people with specific health or movement needs.", { exact: true })).toBeVisible();
     await expect(coach.getByText(/back to the research/i)).toBeVisible();
     await expect(approach).toContainText(/joy in being able to move/i);
     await expect(approach).toContainText(/people close to me struggle with everyday movement/i);
@@ -172,6 +205,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await photoFrame(photo)).toEqual(reservedFrames[index]);
       measurements.push(measurement);
     }
+    expect(measurements[0].source).toBe("/coaching/ankit-gym.webp");
     for (const [index, [slug, title]] of categories.entries()) {
       const card = cards.nth(index);
       await expect(card.getByRole("heading", { level: 3 })).toHaveText(title);

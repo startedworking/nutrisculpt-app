@@ -4,6 +4,8 @@ import { isAdminConfigured, verifyAdminSession, SESSION_COOKIE_NAME } from "@/li
 import { ADMIN_VIEWS, APPOINTMENT_WINDOWS, ENQUIRY_FILTER_LABELS, FOLLOW_UP_LABELS } from "@/lib/admin-enquiry-workspace.mjs";
 import DashboardClient from "./DashboardClient";
 import AdminShell from "./AdminShell";
+import AccountSettings from "./AccountSettings";
+import { databaseAdminEnabled } from "@/lib/admin-account.mjs";
 import AdminOverview from "./AdminOverview";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +14,11 @@ export const metadata = { title: "NutriSculpt Enquiry Manager" };
 async function getSession() {
   if (!isAdminConfigured()) return { configured: false, session: null };
   const cookieStore = await cookies();
-  return { configured: true, session: verifyAdminSession(cookieStore.get(SESSION_COOKIE_NAME)?.value) };
+  try {
+    return { configured: true, session: await verifyAdminSession(cookieStore.get(SESSION_COOKIE_NAME)?.value) };
+  } catch {
+    return { configured: false, session: null };
+  }
 }
 
 export default async function AdminEnquiriesPage({ searchParams }) {
@@ -34,7 +40,9 @@ export default async function AdminEnquiriesPage({ searchParams }) {
   }
   const params = await searchParams;
   const requested = params?.view;
-  const view = typeof requested === "string" && Object.hasOwn(ADMIN_VIEWS, requested) ? requested : "enquiries";
+  const securityEnabled = databaseAdminEnabled();
+  const view = securityEnabled && requested === "security" ? "security"
+    : typeof requested === "string" && Object.hasOwn(ADMIN_VIEWS, requested) ? requested : "enquiries";
   const initialStatus = view === "enquiries"
     ? (typeof params?.status === "string" && Object.hasOwn(ENQUIRY_FILTER_LABELS, params.status) ? params.status : "open")
     : view === "closed" ? "closed" : "all";
@@ -43,8 +51,9 @@ export default async function AdminEnquiriesPage({ searchParams }) {
   const initialAppointmentWindow = view === "consultations" && typeof params?.appointmentWindow === "string" &&
     Object.hasOwn(APPOINTMENT_WINDOWS, params.appointmentWindow) ? params.appointmentWindow : "today";
   return (
-    <AdminShell view={view} email={session.sub}>
-      {view === "overview" ? <AdminOverview /> : (
+    <AdminShell view={view} email={session.sub} securityEnabled={securityEnabled}>
+      {view === "security" ? <AccountSettings email={session.sub} verified={!!session.verified}
+        activity={JSON.parse(session.activity)} mailError={session.mail_error} enabled={!!session.enabled} remaining={session.remaining} recovered={!!session.recovered} /> : view === "overview" ? <AdminOverview /> : (
         <DashboardClient key={`${view}-${initialStatus}-${initialFollowUp}-${initialAppointmentWindow}`}
           view={view} initialStatus={initialStatus} initialFollowUp={initialFollowUp} initialAppointmentWindow={initialAppointmentWindow} />
       )}

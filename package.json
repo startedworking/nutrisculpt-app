@@ -21,6 +21,8 @@
     "framer-motion": "^11.17.0",
     "html-to-image": "^1.11.13",
     "next": "^15.5.31",
+    "otpauth": "9.6.0",
+    "qrcode.react": "4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

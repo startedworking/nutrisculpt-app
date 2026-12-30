@@ -158,7 +158,7 @@ export default function EnquiryDetails({ enquiry, onDismiss, onUnauthorized, onS
   const rebased = latestDraft && rebaseEnquiryDraft(baseline, draft, latestDraft, choices);
   const inTrash = Boolean(record.deletedAt);
   const origin = enquiryOrigin(record.source);
-  const basicDetails = [["Age group", record.ageGroup], ["City", record.city], ["Coaching preference", record.coachingPreference]]
+  const basicDetails = [["Age group", record.ageGroup], ["Training area or city", record.city], ["Coaching preference", record.coachingPreference]]
     .filter(([, value]) => value);
   const receivedTimes = formatEnquiryLocalTimes(record.submittedAt, record.clientTimeZone);
   const contactedTimes = formatEnquiryLocalTimes(record.contactedAt, record.clientTimeZone);

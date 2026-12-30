@@ -109,16 +109,17 @@
 }
 
 .ns-home #hero .ns-hero-photo {
-  border-radius: 1.5rem;
-  box-shadow: 0 0 0 1px #dbeafe29, 0 25px 80px #0003;
+  width: min(100%, 420px);
+  justify-self: center;
+  aspect-ratio: 10 / 9;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 1px var(--line), 0 16px 44px #0209154d;
 }
 
-.ns-home #hero .ns-hero-photo::after {
-  position: absolute;
-  content: '';
-  inset: 0;
-  background: linear-gradient(35deg, #02102d40, transparent 65%);
-  pointer-events: none;
+/* Center the seated coach in the crop while retaining the original photo. */
+.ns-home #hero .ns-hero-photo > img {
+  object-position: 50% 38%;
+  transform: translateX(5%) scale(1.15);
 }
 
 .ns-home #hero a,
@@ -228,6 +229,56 @@
 .ns-home .ns-steps li p {
   margin: 0;
   color: #bdcadf;
+}
+
+.ns-home .ns-stories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.5rem, 3.5vw, 3.5rem);
+  margin-top: 2.25rem;
+  overflow-wrap: anywhere;
+}
+
+.ns-home .ns-stories article {
+  border-top: 1px solid var(--line);
+  padding-top: 1.5rem;
+}
+
+.ns-home .ns-stories svg {
+  color: var(--blue);
+  height: 1.25rem;
+  width: auto;
+}
+
+.ns-home .ns-stories h3 {
+  font-weight: 625;
+  font-size: 1.3rem;
+  margin-block: 1rem .5rem;
+}
+
+.ns-home .ns-stories p {
+  color: #c2cee1;
+  line-height: 1.7;
+  max-width: 46ch;
+}
+
+.ns-home #client-stories > div {
+  container-type: inline-size;
+}
+
+@container (max-width: 54rem) {
+  .ns-home .ns-stories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ns-home .ns-stories svg {
+    float: left;
+    margin: .3rem .875rem .25rem 0;
+  }
+
+  .ns-home .ns-stories h3 {
+    margin-top: 0;
+  }
 }
 
 .ns-home #contact {
@@ -357,8 +408,9 @@
 }
 
 @media (min-width: 1024px) {
+  /* Align the portrait with the text below the decorative brand strokes. */
   .ns-home #hero .ns-hero-photo {
-    aspect-ratio: 1.11;
+    margin-block-start: 1.75rem;
   }
 
   .ns-home .ns-steps {
@@ -392,9 +444,5 @@
 
   .ns-home #hero .flex.flex-wrap > a {
     width: 100%;
-  }
-
-  .ns-home #hero .ns-hero-photo {
-    border-radius: 1rem;
   }
 }

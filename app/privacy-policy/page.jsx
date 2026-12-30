@@ -37,7 +37,7 @@ export default function PrivacyPolicy() {
             selection, which can be “Not sure”. A goal category may also carry over from the Snapshot.
             Please leave out diagnoses, medication lists, medical records and other sensitive details.</li>
           <li><strong>Optional context.</strong> Age group and coaching preference help me tailor my reply.
-            You can add your city for in-person coaching. A time zone helps us discuss convenient times.
+            For in-person coaching, you can share your preferred training area in South Mumbai. A time zone helps us discuss convenient times.
             Your device’s suggested zone is included only if you choose it.</li>
           <li><strong>How you found me.</strong> You can say how you heard about NutriSculpt.
             Separately, the site records the entry point for your enquiry, such as a calculator or

@@ -8,6 +8,8 @@ import {
   faCheck,
   faHeartPulse,
   faPersonWalking,
+  faPersonRunning,
+  faVideo,
   faRulerCombined,
 } from "@fortawesome/free-solid-svg-icons";
 import ContactSection from "@/components/atoms/ContactUs";
@@ -51,6 +53,25 @@ const journey = [
   ["Review and adjust together", "We’ll revisit your one-, three- and six-month goals. I’ll also ask what feels easier in your day and which exercises you actually look forward to."],
 ];
 
+// Ankit’s anonymised accounts of three different clients, in his own voice.
+const clientStories = [
+  {
+    icon: faPersonWalking,
+    title: "A second walk",
+    story: "When we started, even a short walk was difficult. Over time, this client could walk for 25 minutes. And after a short break, they could go for another 25.",
+  },
+  {
+    icon: faVideo,
+    title: "Ten squats over video",
+    story: "One client I coached online found everyday movements difficult. As their range of motion improved, so did their squat. They worked up to ten full squats.",
+  },
+  {
+    icon: faPersonRunning,
+    title: "Back to running",
+    story: "One client wanted to get back to running and do a pull-up without help. They got back to running 5 km. And that one pull-up? They could do several on their own.",
+  },
+];
+
 const formats = [
   ["In-person one-to-one coaching", "Train with Ankit in South Mumbai and get feedback as you practise."],
   ["Online coaching", "Train one to one over video with exercises that fit the space and equipment you have."],
@@ -84,7 +105,7 @@ function HomeHero({ photo }) {
             Meet Ankit, your coach
           </a>
         </div>
-        <HomepageMedia photo={photo} sizes="(min-width: 1280px) 525px, (min-width: 1024px) 44vw, calc(100vw - 2rem)" priority className="ns-hero-photo aspect-[1.65] rounded-[1.75rem] bg-blue-900 sm:aspect-[1.8] lg:aspect-[1.25]">
+        <HomepageMedia photo={photo} unoptimized priority className="ns-hero-photo">
           <div aria-hidden="true" className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-blue-600 via-blue-800 to-slate-950">
             <div className="absolute h-[115%] aspect-square rounded-full border border-white/25" />
             <div className="absolute h-[88%] aspect-square rounded-full border border-white/30" />
@@ -160,7 +181,7 @@ function MeetYourCoach({ photo }) {
           {photo && <HomepageMedia photo={photo} sizes="(min-width: 1024px) 40vw, 100vw" className="mt-5 aspect-[4/3] max-w-md rounded-2xl bg-slate-100 dark:bg-slate-900" />}
           <p className="ns-question mt-5 max-w-prose text-xl font-medium leading-snug text-slate-950 dark:text-white">What’s something you’d love to be able to do again? Or try for the very first time?</p>
           <p className={`mt-3 max-w-prose ${body}`}>Maybe it’s getting up from the floor after playing with your kids. Maybe it’s going for a run again. That’s where I’d like us to start.</p>
-          <p className={`mt-3 max-w-prose ${body}`}>I’ve been training for nine years and coaching for four. I’ve worked one to one with 50+ clients and spent two of those four years coaching people with specific health or movement needs.</p>
+          <p className={`mt-3 max-w-prose ${body}`}>I’ve been training for nine years and coaching for five. I’ve worked one to one with 100+ clients and spent three of those five years coaching people with specific health or movement needs.</p>
           <p className={`mt-3 max-w-prose ${body}`}>I still learn from the people I coach. Sometimes a question you ask me during a session sends me back to the research.</p>
           <p className={`mt-3 max-w-prose ${body}`}>I coach in English and Hindi, online and in person in South Mumbai.</p>
           <Link href="#approach" className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-blue-800 underline underline-offset-4 dark:text-blue-300 ${focus}`}>
@@ -283,6 +304,22 @@ export default async function Home({ searchParams }) {
               </div>
             ))}
           </dl>
+        </div>
+      </section>
+
+      <section id="client-stories" aria-labelledby="stories-title">
+        <div className={container}>
+          <h2 id="stories-title" className={heading}>Client stories</h2>
+          <p className={`mt-4 max-w-prose ${body}`}>I’ve shared these stories in my own words and left out names to protect each client’s privacy.</p>
+          <div className="ns-stories">
+            {clientStories.map(({ icon, title, story }) => (
+              <article key={title}>
+                <FontAwesomeIcon icon={icon} aria-hidden="true" />
+                <h3>{title}</h3>
+                <p>{story}</p>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 

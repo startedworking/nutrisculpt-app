@@ -2,6 +2,71 @@
 
 ## Resume point
 
+**Vercel build check** · Local on `dev` at `34e7d39`. Production migrations 008–010 were applied and verified separately. Admin activation is pending.
+The Vercel build validates both production Neon URL targets without connecting or logging values. Local npm builds remain unchanged. Focused lint and 20 synthetic checks passed with the build step stubbed. Existing application evidence was reused. Confirm the production build log reports both targets matched before owner sign-in. This check cannot verify database access or Gmail delivery.
+
+**Admin multi-select** · Local review on `dev` after the approved centred hero and three client stories. Ankit confirmed the framing, accuracy and permission to publish all three. Production promotion remains on hold until database sign-in, authenticator recovery and verified email recovery are ready.
+
+- Select visible rows in Overview or an enquiry list. Close open enquiries first. Only closed records can move to Trash. Restore from Trash or type DELETE and the exact count to delete permanently. Selected attachments are removed by the existing cascade. No schema change is needed for bulk actions.
+- The API checks authorisation and the database uses a single statement with ordered row locks, matching statuses and revisions. The operation rejects a stale batch together. Overview requests current revisions separately. Bulk actions require PostgreSQL. Selections are local to the current page.
+- Verification used synthetic data. The production builds completed 39 and then 40 pages. Ten homepage browser checks passed. Twelve distinct admin browser checks passed across desktop and mobile emulation, including two existing navigation checks rerun serially with a longer wait after timing out. Focused lint, two bulk tests including in-memory PostgreSQL, and 129 offline admin and enquiry tests passed.
+- On the isolated Preview branch only, migrations 008–010 produced one pending owner, two fresh counters, no sessions and an enabled proof invalidation trigger. Two existing duplicate-protection rows were preserved. No live enquiries were edited. Keep deployment and production migrations separate. Verify isolated environment bindings, private bootstrap, key backup, authenticator enrolment, send-only test mail, recovery and revocation before promotion.
+
+## Earlier homepage review
+
+**Hero and client stories** · Review on `dev` at `c83c163ca3d2dab7e401405e00309257e0415fb8`, which includes the preceding public refinements. Keep production promotion and admin activation separate.
+
+- The home hero uses Ankit’s original WebP at `public/coaching/ankit-gym.webp`. The full 1536 × 2048 photo is served directly without re-encoding. The 10:9 hero frame aligns with the desktop copy and shares the service cards’ corner radius and border colour. The 420px maximum width and 15% zoom remain. The revised crop centres Ankit and trims ceiling and floor without blur or overlays. The old gym asset remains unused by the hero. The other six photographs are unchanged.
+- Three anonymised accounts from Ankit’s coaching notes follow How We Work With You. Ankit narrates them. There are no client quotes, aliases, ratings or diagnoses. Ankit confirmed the wording and permissions for all three stories.
+- An isolated homepage production build passed eight desktop and mobile Chromium checks, focused lint and a homepage return-link test. At 320, 412, 768, 1024 and 1366 px with standard and doubled text, the portrait stayed in frame with no horizontal page overflow.
+- The full production build passed with the configured fonts. The hero uses the original file while other images retain normal optimisation.
+
+## Earlier public refinements
+
+**Public refinements**. Review patch against `dev` at `023066fe47d2cf40858eb1fc97f3d0116833a9e4`. AS-4B is committed on dev. Production promotion and admin activation remain deferred.
+
+Ankit confirms nine years of training, five years of coaching, 100+ one-to-one clients and three years coaching people with specific health or movement needs. Expert Connect asks for an optional South Mumbai neighbourhood using the existing city field. Other coaching preferences still omit the location value. The macro meal selector reserves room for its arrow. An isolated production-mode build with local font fallback passed focused Chromium checks for the coach text, mocked enquiry submissions and the selector at up to 200% text. Run a full local build and review before any Git closure.
+
+## Earlier security checkpoint
+
+**AS-4A · 29 December 2026**. Await Ankit’s review on `dev` at `636db1c866db8e9628ddf1d96151f4a98bdc35e1`. All 33 AS-1 through AS-3 files matched the supplied patches before this documentation update (15 modified, 18 new, +2078/−60). The index remains empty. [Local review](../test-results/as4a/report.md) · [Proposed inventory](../test-results/as4a/inventory.txt) · [Integrity receipt](../test-results/as4a/receipt.json).
+
+The full local AS-3 production build `LE3mg0RLQ9Rg0_O9UcV6k` generated 39 static pages. All 191 recorded inputs matched. Reused evidence covers focused lint, 17 offline Node checks and two mocked confirmation cases. Three additional offline route tests passed for login, logout, throttling, malformed sessions and access control. The SQL and delivery simulations below are patch-supplied history. This review inspected migration text only.
+
+Environment authentication remains the default. Treat the [release checklist](controlled-release-checklist.md) email and password hash entries as environment or initial bootstrap requirements only. Follow the [account guide](admin-account.md) for any separately approved cutover. Database sessions require 008–010 in order even with email off. Isolate all deployment aliases and database targets, retire bootstrap and legacy credentials after enrolment, protect the authenticator key and agree an owner recovery plan before enabling 2FA. Never roll back to a password-only deployment after enrolment.
+
+Verify ingress limits for two-step sign-in and public recovery. Keep mail off pending separate approval, a trusted environment-specific link origin and verification of delivery and recovery. Login unavailability alone does not switch off email recovery. Hosted concurrency, revocation across devices and real authenticator checks remain open.
+
+Next, review the combined unstaged changes for Git closure only. Activation and release require separate decisions.
+
+## Previous email checkpoint
+
+**AS-3 · 29 December 2026**. Incremental review patch against `dev` at `636db1c866db8e9628ddf1d96151f4a98bdc35e1` with AS-1 and AS-2 still unstaged. The owner reported a successful full AS-2 build with 38 static pages and all 16 basic authentication tests passing. [Account guidance](admin-account.md) now covers verified email recovery, two-inbox approval, security activity and alert delivery. Email is opt-in and requires database mode, migrations 008–010 and server-only Gmail configuration. No hosted services were changed.
+
+The AS-3 isolated checks used synthetic accounts, in-memory PostgreSQL and intercepted OAuth and Gmail endpoints. All 33 authentication checks passed, including 16 SQL cases. The 17 basic checks also passed with SQL disabled. The admin-only production build used a minimal root layout. Six existing browser cases passed before a correction confined to the confirmation page. The local database adapter initially serialized timestamps in a format the Neon driver could not read. The adapter now emits PostgreSQL format. The approval page now handles two links opened successively in the same tab. On the final isolated build, both new desktop and mobile regression cases passed. The browser journey also verified 320 px reset, link reuse rejection, session revocation, dual approval, both notifications, activity history and sign-in at the new address. Focused lint passed.
+
+Next, apply and check this patch over AS-1 and AS-2 locally. Keep the working environment login and the current deployment intact. Full-site integration, live email delivery, hosted concurrency and testing with an actual authenticator still require separate verification.
+
+## Previous authenticator checkpoint
+
+**AS-2 · 29 December 2026**. Incremental review patch for `dev` at `636db1c866db8e9628ddf1d96151f4a98bdc35e1` with the accepted AS-1 changes still unstaged. The owner reported the complete AS-1 local build passed for all 38 static pages. [Admin account guidance](admin-account.md) now covers setup, replacement, recovery and revocation. The existing environment login remains the default.
+
+Isolated AS-2 verification passed 26 Node checks, including ten in-memory SQL scenarios, six existing Playwright cases and focused database-mode browser journeys. A production-mode admin build used a minimal root layout with synthetic data and an offline Neon adapter. Desktop and 320 px browser tests decoded each locally generated QR, matched the manual key, and exercised enrolment, app sign-in, recovery, replacement, rejection of old codes and disabling. Focused lint and a lockfile dry run passed. A physical authenticator, real Neon concurrency, production configuration and the full AS-2 application build remain unverified.
+
+Next, apply the incremental patch over AS-1 and review locally. Leave migrations 008 and 009 and the server key for separate approval. Prevent access through old password-only deployments before enabling two-factor authentication. AS-3 covers verified email operations.
+
+## Previous account checkpoint
+
+**AS-1 · 29 December 2026**. Prepared a review patch against `dev` at `636db1c866db8e9628ddf1d96151f4a98bdc35e1`. The earlier UI work was committed in `7144282`, followed by the Vercel origin update in `3776a13a` and calculator sharing in `636db1c8`.
+
+The [single-owner account](admin-account.md) adds optional database authentication, password changes, visibility controls and revocable sessions. Environment login remains the default. Migration 008 and activation are separate, unapplied steps. Enquiry migrations 004 and 005 remain independent.
+
+Isolated verification covered 116 Node tests including in-memory PostgreSQL, an admin-only Next.js production build with a minimal root layout, six existing desktop/mobile Playwright cases and a two-browser database-mode exercise. The latter used the Neon client with a local PostgreSQL response adapter and synthetic data. Password changes, session revocation, CSRF rejection and protected API access passed. A test adapter rejected a serialized boolean in the initial run. The final query checks for a replacement hash directly. Full application build, live hosting, real Neon concurrency and device checks remain outstanding.
+
+Next, apply and review the patch locally on `dev`. Keep production unchanged. Authenticator enrolment and recovery codes are reserved for AS-2.
+
+## Historical UI checkpoint
+
 **UI-5 · 27 December 2026**. Ankit's final review of the [consolidated verification](../test-results/ui-5/report.md) and [contact sheet](../test-results/ui-5/contact-sheet.png) is next. Visual development is frozen for launch. The combined UI work and this update remain local and unstaged on `dev` at `d88b03d21ab8fda2951797f132f8abb893780f90`. The index is empty. The [inventory](../test-results/ui-5/checks/receipt.json) includes the four new stylesheets and excludes all 35 unrelated files. A combined Git closure needs separate approval.
 
 - Launch 4B committed the R1 and Launch work through 4A.1 in `a79772b3`. The permanent dark theme and removal of the coaching example followed in `d88b03d2`. Earlier local status notes below describe those checkpoints at the time.

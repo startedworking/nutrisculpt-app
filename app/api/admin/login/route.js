@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+﻿import { after, NextResponse } from "next/server";
 import {
   isAdminConfigured,
   verifyPassword,
@@ -8,6 +8,8 @@ import {
   isSameOriginRequest,
   ADMIN_PRIVATE_HEADERS,
 } from "@/lib/admin-auth";
+import { databaseAdminEnabled, loginAccount, verifyLoginChallenge } from "@/lib/admin-account.mjs";
+import { recordEvent, recordFailure } from "@/lib/admin-mail.mjs";
 import { readBoundedEnquiryBody } from "@/lib/snapshot-attachment-server.mjs";
 
 const WINDOW_MS = 5 * 60 * 1000;
@@ -25,19 +27,40 @@ export async function POST(request) {
   }
   const { body, oversized } = await readBoundedEnquiryBody(request);
   if (oversized) return respond({ error: "Invalid request." }, 413);
-  if (typeof body?.email !== "string" || body.email.length > 254 ||
-      typeof body.password !== "string" || body.password.length > 1024) {
+  const challenge = databaseAdminEnabled() && body?.challenge !== undefined;
+  if (!challenge && (typeof body?.email !== "string" || body.email.length > 254 ||
+      typeof body.password !== "string" || body.password.length > 1024)) {
     return respond({ error: "Invalid request." }, 400);
   }
-  const email = body.email.trim().toLowerCase();
+  const email = challenge ? "" : body.email.trim().toLowerCase();
   const { password } = body;
-  const configuredEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const configuredHash = String(process.env.ADMIN_PASSWORD_HASH || "");
-
-  if (!email || !password) {
+  if (!challenge && (!email || !password)) {
     return respond({ error: "Email and password are required." }, 400);
   }
 
+  if (databaseAdminEnabled()) {
+    try {
+      if (!request.headers.get("origin")) return respond({ error: "Request rejected." }, 403);
+      const result = challenge ? await verifyLoginChallenge(body.challenge, body.code) : await loginAccount(email, password);
+      if ((!challenge && result.status === 401) || (challenge && result.status === 403)) after(recordFailure);
+      if (result.status === 202) return respond({ challenge: result.challenge }, 202);
+      if (challenge && result.status === 403) return respond({ error: "Invalid or used code. Try a fresh code." }, 403);
+      if (challenge && [400, 401].includes(result.status)) return respond({ error: "Please start sign-in again." }, 401);
+      if (result.status === 429) return respond({ error: "Too many sign-in attempts. Try again in five minutes." }, 429, { "Retry-After": "300" });
+      if (result.status === 401) return respond({ error: "Invalid credentials." }, 401);
+      if (result.status !== 200) throw new Error();
+      const kind = !challenge ? "login" : body.code.length === 6 ? "app" : "recovery";
+      after(() => recordEvent(kind));
+      const response = respond({ success: true }, 200);
+      response.cookies.set(SESSION_COOKIE_NAME, result.token, sessionCookieOptions());
+      return response;
+    } catch {
+      return respond({ error: "Admin sign-in is temporarily unavailable." }, 503);
+    }
+  }
+
+  const configuredEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const configuredHash = String(process.env.ADMIN_PASSWORD_HASH || "");
   const now = Date.now();
   failureTimes = failureTimes.filter((time) => time + WINDOW_MS > now);
   if (failureTimes.length >= MAX_FAILURES) {
